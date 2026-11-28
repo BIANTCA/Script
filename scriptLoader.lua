@@ -1,7 +1,60 @@
-local Tumblr = loadstring(game:HttpGet('https://pastebin.com/raw/2BGUWvbd'))()
 local HttpService = game:GetService("HttpService")
 local MarketplaceService = game:GetService("MarketplaceService")
 local CoreGui = game:GetService("CoreGui")
+
+local function httpGetRetry(url, tries)
+	tries = tries or 3
+	for i = 1, tries do
+		local ok, res = pcall(function()
+			return game:HttpGet(url)
+		end)
+		if ok and type(res) == "string" and #res > 0 then
+			return res
+		end
+		task.wait(0.5 * i)
+	end
+	return nil
+end
+
+local function compileSource(src, chunkName)
+	if type(src) ~= "string" or #src == 0 then
+		return nil, "empty source"
+	end
+	local fn, err = loadstring(src, chunkName or "=chunk")
+	if not fn then
+		return nil, tostring(err)
+	end
+	return fn
+end
+
+local function loadRemote(url, tries)
+	local lastErr = "unknown error"
+	for attempt = 1, (tries or 3) do
+		local src = httpGetRetry(url, 2)
+		if src then
+			local fn, err = compileSource(src, "=remote")
+			if fn then
+				local ok, res = pcall(fn)
+				if ok then
+					return res
+				end
+				lastErr = tostring(res)
+			else
+				lastErr = err
+			end
+		else
+			lastErr = "HttpGet failed: " .. url
+		end
+		task.wait(0.6 * attempt)
+	end
+	return nil, lastErr
+end
+
+local Tumblr, tumblrErr = loadRemote("https://pastebin.com/raw/2BGUWvbd", 3)
+if not Tumblr then
+	warn("[ScriptLoader] Failed to load GUI library: " .. tostring(tumblrErr))
+	error("[ScriptLoader] GUI library not loaded: " .. tostring(tumblrErr))
+end
 
 local gameInfo
 local ok, info = pcall(function()
@@ -35,7 +88,6 @@ end
 
 local favoritesFilePath = favoritesFolderName .. "/" .. favoritesFileName
 
--- Load favorites
 local function loadFavorites()
 	if not isfile(favoritesFilePath) then
 		return {}
@@ -52,7 +104,6 @@ local function loadFavorites()
 	return {}
 end
 
--- Save favorites
 local function saveFavorites()
 	local success = pcall(function()
 		writefile(favoritesFilePath, HttpService:JSONEncode(favoriteScripts))
@@ -63,7 +114,6 @@ local function saveFavorites()
 	end
 end
 
--- Check if script is favorited
 local function isFavorited(scriptTitle)
 	for _, fav in ipairs(favoriteScripts) do
 		if fav.title == scriptTitle then
@@ -73,7 +123,6 @@ local function isFavorited(scriptTitle)
 	return false
 end
 
--- Add to favorites
 local function addToFavorites(scriptData)
 	if not isFavorited(scriptData.title) then
 		table.insert(favoriteScripts, {
@@ -94,7 +143,6 @@ local function addToFavorites(scriptData)
 	return false
 end
 
--- Remove from favorites
 local function removeFromFavorites(scriptTitle)
 	for i, fav in ipairs(favoriteScripts) do
 		if fav.title == scriptTitle then
@@ -106,10 +154,8 @@ local function removeFromFavorites(scriptTitle)
 	return false
 end
 
--- Load saved favorites
 favoriteScripts = loadFavorites()
 
--- CoreGui Snapshot Utils
 local function snapshotCoreGui()
 	local t = {}
 	for _, v in ipairs(CoreGui:GetChildren()) do
@@ -128,7 +174,61 @@ local function diffCoreGui(before)
 	return added
 end
 
--- ScriptBlox API
+local function waitForNewGuis(before, timeout)
+	timeout = timeout or 8
+	local startTime = tick()
+	local lastCount = 0
+	local stableSince = nil
+
+	while tick() - startTime < timeout do
+		local added = diffCoreGui(before)
+		local count = #added
+
+		if count > 0 then
+			if count ~= lastCount then
+				lastCount = count
+				stableSince = tick()
+			elseif stableSince and tick() - stableSince >= 0.6 then
+				return added
+			end
+		end
+
+		task.wait(0.1)
+	end
+
+	return diffCoreGui(before)
+end
+
+local function runSource(src)
+	local fn, err = compileSource(src, "=script")
+	if not fn then
+		return false, err
+	end
+
+	local finished = false
+	local success, result = true, nil
+
+	task.spawn(function()
+		local ok2, res2 = xpcall(fn, function(e)
+			return tostring(e)
+		end)
+		success = ok2
+		result = res2
+		finished = true
+	end)
+
+	local t = tick()
+	while not finished and tick() - t < 2 do
+		task.wait(0.05)
+	end
+
+	if finished and not success then
+		return false, tostring(result)
+	end
+
+	return true
+end
+
 ScriptTab:CreateSection("ScriptBlox Search")
 local currentQuery = gameInfo
 
@@ -154,15 +254,13 @@ local function fetchScripts(query)
 	while hasNext do
 		local url = ("https://scriptblox.com/api/script/search?q=%s&page=%d")
 			:format(HttpService:UrlEncode(query), page)
-		local success, result = pcall(function()
-			return game:HttpGet(url)
-		end)
-		if not success then break end
+		local result = httpGetRetry(url, 3)
+		if not result then break end
 
-		local ok, data = pcall(function()
+		local ok2, data = pcall(function()
 			return HttpService:JSONDecode(result)
 		end)
-		if not ok or not data.result or not data.result.scripts then break end
+		if not ok2 or not data.result or not data.result.scripts then break end
 
 		for _, s in ipairs(data.result.scripts) do
 			table.insert(scripts, s)
@@ -192,7 +290,35 @@ local function formatScriptInfo(s)
 	return table.concat(lines, "\n")
 end
 
--- Execute script with key confirmation
+local function runNow(scriptData, onSuccess, notifyKeyHint)
+	local before = snapshotCoreGui()
+
+	local okRun, err = runSource(scriptData.script)
+
+	if not okRun then
+		Tumblr:Notify({
+			Title = "Error",
+			Content = tostring(err),
+			Duration = 5
+		})
+		return
+	end
+
+	local spawnedGuis = waitForNewGuis(before, 8)
+
+	if onSuccess then
+		onSuccess(spawnedGuis)
+	end
+
+	if notifyKeyHint then
+		Tumblr:Notify({
+			Title = "Script Executed",
+			Content = "Key system script loaded. Complete the key to use.",
+			Duration = 3
+		})
+	end
+end
+
 local function executeScript(scriptData, onSuccess)
 	if scriptData.key then
 		Tumblr:ConfirmationAction({
@@ -207,33 +333,7 @@ local function executeScript(scriptData, onSuccess)
 			ConfirmText = "Continue",
 			CancelText = "Cancel",
 			OnConfirm = function()
-				local before = snapshotCoreGui()
-
-				local ok, err = pcall(function()
-					loadstring(scriptData.script)()
-				end)
-
-				if not ok then
-					Tumblr:Notify({
-						Title = "Error",
-						Content = tostring(err),
-						Duration = 4
-					})
-					return
-				end
-
-				task.wait(0.2)
-				local spawnedGuis = diffCoreGui(before)
-
-				if onSuccess then
-					onSuccess(spawnedGuis)
-				end
-
-				Tumblr:Notify({
-					Title = "Script Executed",
-					Content = "Key system script loaded. Complete the key to use.",
-					Duration = 3
-				})
+				task.spawn(runNow, scriptData, onSuccess, true)
 			end,
 			OnCancel = function()
 				Tumblr:Notify({
@@ -244,35 +344,13 @@ local function executeScript(scriptData, onSuccess)
 			end
 		})
 	else
-		local before = snapshotCoreGui()
-
-		local ok, err = pcall(function()
-			loadstring(scriptData.script)()
-		end)
-
-		if not ok then
-			Tumblr:Notify({
-				Title = "Error",
-				Content = tostring(err),
-				Duration = 4
-			})
-			return
-		end
-
-		task.wait(0.2)
-		local spawnedGuis = diffCoreGui(before)
-
-		if onSuccess then
-			onSuccess(spawnedGuis)
-		end
+		task.spawn(runNow, scriptData, onSuccess, false)
 	end
 end
 
--- Run button registry: satu tombol + satu status per script (kunci = judul script)
-local runButtons = {}   -- runButtons["Judul Script"] = tombol
-local runStates = {}    -- runStates["Judul Script"] = {running=false, guis={}}
+local runButtons = {}
+local runStates = {}
 
--- Kalau judul sama muncul lagi (misal di search dan favorites), tambah "(2)", "(3)", dst
 local function getKey(title)
 	local key = title
 	local n = 2
@@ -283,7 +361,6 @@ local function getKey(title)
 	return key
 end
 
--- Create script button
 local function createScriptButton(s, isFavorite)
 	local gameName = (s.game and s.game.name) or "Unknown Game"
 	local title = s.title or "Untitled"
@@ -296,7 +373,6 @@ local function createScriptButton(s, isFavorite)
 		Content = formatScriptInfo(s)
 	})
 
-	-- Tombol run: nama sesuai judul script, status berjalan sendiri-sendiri
 	local key = getKey(title)
 	runStates[key] = { running = false, guis = {} }
 
@@ -348,7 +424,6 @@ local function createScriptButton(s, isFavorite)
 		end
 	})
 
-	-- Tombol favorite: berubah Favorite <-> Unfavorite saat ditekan
 	local favButton
 	local function refreshFavButton()
 		local fav = isFavorited(title)
@@ -374,14 +449,12 @@ local function createScriptButton(s, isFavorite)
 	})
 end
 
--- Show loaded scripts
 local function showScripts(scripts)
 	for i, s in ipairs(scripts) do
 		createScriptButton(s, false)
 	end
 end
 
--- Show favorites
 local function showFavorites()
 	if #favoriteScripts > 0 then
 		for _, fav in ipairs(favoriteScripts) do
@@ -411,7 +484,6 @@ ScriptTab:CreateButton({
 	end
 })
 
--- Show favorites on load
 showFavorites()
 
 ScriptTab:CreateButton({
@@ -438,7 +510,6 @@ ScriptTab:CreateButton({
 				favoriteScripts = {}
 				saveFavorites()
 
-				-- Refresh Script tab
 				for _, child in ipairs(ScriptTab.TabContent:GetChildren()) do
 					if child:IsA("Frame") and not child:IsA("UIListLayout") and not child:IsA("UIPadding") then
 						child:Destroy()
@@ -455,11 +526,33 @@ ScriptTab:CreateButton({
 	end
 })
 
--- Load Universal Tab
-local Universal = loadstring(game:HttpGet("https://pastebin.com/raw/436invAL"))()
-Universal.CreateUniversalTab(
-	Window,
-	Tumblr,
-	game:GetService("Players"),
-	game:GetService("RunService")
-)
+task.spawn(function()
+	local Universal, uniErr = loadRemote("https://pastebin.com/raw/436invAL", 3)
+	if not Universal then
+		warn("[ScriptLoader] Failed to load Universal tab: " .. tostring(uniErr))
+		Tumblr:Notify({
+			Title = "Universal Tab Error",
+			Content = tostring(uniErr),
+			Duration = 5
+		})
+		return
+	end
+
+	local okUni, errUni = pcall(function()
+		Universal.CreateUniversalTab(
+			Window,
+			Tumblr,
+			game:GetService("Players"),
+			game:GetService("RunService")
+		)
+	end)
+
+	if not okUni then
+		warn("[ScriptLoader] Universal tab error: " .. tostring(errUni))
+		Tumblr:Notify({
+			Title = "Universal Tab Error",
+			Content = tostring(errUni),
+			Duration = 5
+		})
+	end
+end)
