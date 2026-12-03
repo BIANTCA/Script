@@ -65,6 +65,9 @@ gameInfo = (ok and info and info.Name) or "Unknown Game"
 local Window = Tumblr:Init({
 	Name = "Bulb Hub",
 	Subtitle = "Script loader Beta",
+ HoldToDelete = false,
+ NotifyPosition = "RightTop",
+ DefaultTab = "Script",
 	FolderName = "TumblrConfigs",
 	FileName = tostring(game.GameId)..".json"
 })
