@@ -4,7 +4,7 @@ local HttpService = game:GetService("HttpService")
 local localPlayer = Players.LocalPlayer
 
 local BULB_URL = "https://pastebin.com/raw/2BGUWvbd"
-local LOADER_URL = ""
+local LOADER_URL = "https://raw.githubusercontent.com/BIANTCA/Script/refs/heads/main/FW%20Script/fwLoader.lua"
 
 local ALL_GAMES = loadstring(game:HttpGet("https://pasteblox.com/raw/8pae2y7gfe"))()
 
