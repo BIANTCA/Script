@@ -17,16 +17,17 @@ It consists of three parts:
 
 1. [Architecture](#architecture)
 2. [Is this really a framework?](#is-this-really-a-framework)
-3. [Quick Start](#quick-start)
-4. [Script Loader](#script-loader)
-5. [Writing a Framework Script](#writing-a-framework-script)
-6. [BulbGui API Reference](#bulbgui-api-reference)
-7. [Themes](#themes)
-8. [Config and Flags](#config-and-flags)
-9. [Lifecycle and Unload](#lifecycle-and-unload)
-10. [Best Practices](#best-practices)
-11. [Project Structure](#project-structure)
-12. [FAQ](#faq)
+3. [Simplest Usage](#simplest-usage)
+4. [Quick Start](#quick-start)
+5. [Script Loader](#script-loader)
+6. [Writing a Framework Script](#writing-a-framework-script)
+7. [BulbGui API Reference](#bulbgui-api-reference)
+8. [Themes](#themes)
+9. [Config and Flags](#config-and-flags)
+10. [Lifecycle and Unload](#lifecycle-and-unload)
+11. [Best Practices](#best-practices)
+12. [Project Structure](#project-structure)
+13. [FAQ](#faq)
 
 ---
 
@@ -91,7 +92,21 @@ So "framework" is a fair name for the whole system, with the honest qualifier th
 
 ---
 
+## Simplest Usage
+
+Paste this single line into your executor and run it. The loader creates the window, detects the current game, and loads the matching framework script automatically:
+
+```lua
+loadstring(game:HttpGet("https://raw.githubusercontent.com/BIANTCA/Script/refs/heads/main/FW%20Script/fwLoader.lua"))()
+```
+
+If the current game is not supported, the loader shows a notification instead of loading a script.
+
+---
+
 ## Quick Start
+
+Prefer to build your own loader? Follow these steps.
 
 1. Host `BulbGui.lua` (or use a raw GitHub URL).
 2. Create a loader (see below) or run this minimal example in your executor:
