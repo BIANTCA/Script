@@ -1,7 +1,13 @@
 local Framework = {}
+local PREFIX = "RS_"
+local _controller = nil
+
 function Framework.AddScript(Window, Gui)
+    if _controller then return _controller end
+
     local Players = game:GetService("Players")
     local ReplicatedStorage = game:GetService("ReplicatedStorage")
+    local VirtualUser = game:GetService("VirtualUser")
     local LocalPlayer = Players.LocalPlayer
 
     local connections = {}
@@ -9,10 +15,15 @@ function Framework.AddScript(Window, Gui)
     local toggles = {}
     local state = {
         SelectedEgg = "Egg1",
+        HatchAmount = 1,
         PlaytimeIndex = 0,
         StatisticsDirty = true,
         CurrentLeaderstats = nil,
     }
+
+    local loopDelay = 1.0
+    local walkSpeed, jumpPower = 16, 50
+    local movementReady, movementTouched = false, false
 
     local GameData = {
         Abbreviations = {
@@ -329,34 +340,38 @@ function Framework.AddScript(Window, Gui)
     local function resolve(root, ...)
         local cur = root
         for _, name in ipairs({...}) do
+            cur = cur and cur:FindFirstChild(name)
             if not cur then return nil end
-            cur = cur:FindFirstChild(name)
         end
         return cur
     end
 
-    local function fire(remote, ...)
-        if not remote then return false, "missing" end
-        if remote:IsA("RemoteEvent") or remote:IsA("UnreliableRemoteEvent") then
-            local ok, err = pcall(function() remote:FireServer(...) end)
-            return ok, err
-        elseif remote:IsA("RemoteFunction") then
-            local ok, res = pcall(function() return remote:InvokeServer(...) end)
-            if ok then return true, res end
-            return false, res
-        end
-        return false, "invalid"
+    local function pick(opt)
+        if type(opt) == "table" then return opt[1] or next(opt) end
+        return opt
     end
 
-    local function setLoop(name, isActive, intervalFn, fn)
+    local function fire(remote, ...)
+        if not remote then return false, "missing remote" end
+        if remote:IsA("RemoteEvent") or remote:IsA("UnreliableRemoteEvent") then
+            return pcall(remote.FireServer, remote, ...)
+        elseif remote:IsA("RemoteFunction") then
+            return pcall(remote.InvokeServer, remote, ...)
+        end
+        return false, "wrong type"
+    end
+
+    local function setLoop(name, active, interval, fn)
         generation[name] = (generation[name] or 0) + 1
-        local myGen = generation[name]
-        if not isActive then return end
+        if not active then return end
+        local mine = generation[name]
+        local function alive() return generation[name] == mine end
         task.spawn(function()
-            while generation[name] == myGen do
-                local ok, err = pcall(fn)
-                if not ok then warn("[RS_" .. tostring(name) .. "] " .. tostring(err)) end
-                task.wait(intervalFn())
+            while alive() do
+                local ok, err = pcall(fn, alive)
+                if not ok then warn("[" .. PREFIX .. name .. "] " .. tostring(err)) end
+                local waitTime = type(interval) == "function" and interval() or interval
+                task.wait(waitTime)
             end
         end)
     end
@@ -367,6 +382,14 @@ function Framework.AddScript(Window, Gui)
 
     local function setToggle(t, v)
         if t then pcall(t.Set, v) end
+    end
+
+    local function remoteMissing(key, label, toggleKey, active)
+        if not active then return false end
+        if remotes[key] then return false end
+        Gui:Notify({Title = label, Content = "Remote missing: " .. key, Duration = 4})
+        task.defer(function() setToggle(toggles[toggleKey], false) end)
+        return true
     end
 
     for key, schema in pairs(RemoteSchema) do
@@ -409,6 +432,27 @@ function Framework.AddScript(Window, Gui)
         return (neg and "-" or "") .. formatted
     end
 
+    local eggInfo
+
+    local function updateEggInfo()
+        if not eggInfo then return end
+        local egg = GameData.Eggs[state.SelectedEgg]
+        if not egg then
+            eggInfo:SetContent("Unknown egg: " .. tostring(state.SelectedEgg))
+            return
+        end
+        local rebirths = readStat("Rebirths")
+        local gems = readStat("Gems")
+        local unlocked = "unknown"
+        if rebirths then unlocked = (rebirths >= egg.Rebirths) and "yes" or "no" end
+        local afford = "unknown"
+        if gems then afford = (gems >= egg.Cost * state.HatchAmount) and "yes" or "no" end
+        eggInfo:SetContent(string.format(
+            "Egg: %s (%s)\nCost: %s Gems\nRequires: %s Rebirths\nUnlocked: %s\nAffordable: %s\nPer Hatch: %d",
+            egg.Name, state.SelectedEgg, plainCommas(egg.Cost), plainCommas(egg.Rebirths),
+            unlocked, afford, state.HatchAmount))
+    end
+
     local function attachLeaderstats(folder)
         if state.CurrentLeaderstats == folder then return end
         state.CurrentLeaderstats = folder
@@ -437,13 +481,28 @@ function Framework.AddScript(Window, Gui)
     local existingLS = LocalPlayer:FindFirstChild("leaderstats")
     if existingLS then attachLeaderstats(existingLS) end
 
+    local function applyMovement()
+        local char = LocalPlayer.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if hum then
+            hum.WalkSpeed = walkSpeed
+            hum.UseJumpPower = true
+            hum.JumpPower = jumpPower
+        end
+    end
+
+    table.insert(connections, LocalPlayer.CharacterAdded:Connect(function()
+        task.wait(0.5)
+        if movementTouched then applyMovement() end
+    end))
+
     local Tabs = {}
-    local statisticsTab = Window:CreateTab("Statistics")
-    local autoFarmTab = Window:CreateTab("Auto Farm")
-    local eggsTab = Window:CreateTab("Eggs & Pets")
-    local rewardsTab = Window:CreateTab("Rewards")
-    local rebirthTab = Window:CreateTab("Rebirth & Progress")
-    local utilsTab = Window:CreateTab("Utils")
+    local statisticsTab = Window:CreateTab("Statistics", 4483362458)
+    local autoFarmTab = Window:CreateTab("Auto Farm", 4483362458)
+    local eggsTab = Window:CreateTab("Eggs & Pets", 4483362458)
+    local rewardsTab = Window:CreateTab("Rewards", 4483362458)
+    local rebirthTab = Window:CreateTab("Rebirth & Progress", 4483362458)
+    local utilsTab = Window:CreateTab("Utils", 4483362458)
     Tabs.Statistics = statisticsTab
     Tabs.AutoFarm = autoFarmTab
     Tabs.Eggs = eggsTab
@@ -451,13 +510,13 @@ function Framework.AddScript(Window, Gui)
     Tabs.Rebirth = rebirthTab
     Tabs.Utils = utilsTab
 
-    statisticsTab:CreateSection({Name = "Live Statistics", Description = "Leaderstats and attributes, refreshed on change"})
+    statisticsTab:CreateSection("Live Statistics")
     local _, _, _, statsCtrl = statisticsTab:CreateParagraph({Title = "Leaderstats", Content = "No data"})
     local _, _, _, attrsCtrl = statisticsTab:CreateParagraph({Title = "Player Attributes", Content = "No data"})
 
     local _, _, _, nextGoalCtrl = rebirthTab:CreateParagraph({Title = "Next Goal", Content = "No data"})
 
-    setLoop("StatisticsRefresh", true, function() return 0.75 end, function()
+    setLoop("StatisticsRefresh", true, 0.75, function()
         if not state.StatisticsDirty then return end
         state.StatisticsDirty = false
 
@@ -516,25 +575,35 @@ function Framework.AddScript(Window, Gui)
             nextGoalCtrl:SetContent(string.format(
                 "Current Rebirths: %s\nAll known eggs unlocked by rebirths", plainCommas(rebirths)))
         end
+
+        updateEggInfo()
     end)
 
-    autoFarmTab:CreateSection({Name = "Farming", Description = "Automations that enable server-side farming"})
+    autoFarmTab:CreateSection("Settings")
+    autoFarmTab:CreateSlider({
+        Name = "Loop Delay",
+        Description = "Base delay used by every auto loop",
+        Range = {1, 50},
+        Increment = 1,
+        CurrentValue = 10,
+        Suffix = "x0.1s",
+        Flag = PREFIX .. "LoopDelay",
+        Callback = function(v) loopDelay = v * 0.1 end,
+    })
+
+    autoFarmTab:CreateSection("Farming")
     toggles.AutoFarm = autoFarmTab:CreateToggle({
         Name = "Auto Farm",
         Description = "Enables the server-side auto farm flag",
-        Flag = "RS_AutoFarm",
+        Flag = PREFIX .. "AutoFarm",
         CurrentValue = false,
         Callback = function(v)
-            local r = remotes.AutoFarm
-            if not r then
-                Gui:Notify({Title = "Auto Farm", Content = "Unverified: needs more data", Duration = 4})
-                return
-            end
-            fire(r, v)
+            if remoteMissing("AutoFarm", "Auto Farm", "AutoFarm", v) then return end
+            fire(remotes.AutoFarm, v)
         end,
     })
 
-    eggsTab:CreateSection({Name = "Hatch Settings", Description = "Select egg and hatch automatically"})
+    eggsTab:CreateSection("Hatch Settings")
 
     local eggList = {}
     for id, egg in pairs(GameData.Eggs) do
@@ -548,7 +617,7 @@ function Framework.AddScript(Window, Gui)
     end
 
     local function eggOptionToId(opt)
-        if type(opt) == "table" then opt = opt[1] or next(opt) end
+        opt = pick(opt)
         if type(opt) ~= "string" then return "Egg1" end
         return opt:match("^(%S+)%s") or "Egg1"
     end
@@ -559,90 +628,106 @@ function Framework.AddScript(Window, Gui)
         Options = eggOptions,
         CurrentOption = eggOptions[1],
         MultipleOptions = false,
-        Flag = "RS_EggSelect",
+        Flag = PREFIX .. "EggSelect",
         Callback = function(opt)
             state.SelectedEgg = eggOptionToId(opt)
+            updateEggInfo()
         end,
     })
     state.SelectedEgg = eggOptionToId(eggDropdown.State())
 
-    eggsTab:CreateSection({Name = "Auto Hatch", Description = "Fires HatchPet periodically on the selected egg"})
+    eggsTab:CreateSlider({
+        Name = "Hatch Amount",
+        Description = "Eggs per HatchPet call (more than 1 may need the 3 Open Eggs pass)",
+        Range = {1, GameData.MaxHatchAmount},
+        Increment = 1,
+        CurrentValue = 1,
+        Flag = PREFIX .. "HatchAmount",
+        Callback = function(v)
+            state.HatchAmount = v
+            updateEggInfo()
+        end,
+    })
+
+    local _, _, _, eggInfoCtrl = eggsTab:CreateParagraph({Title = "Egg Info", Content = "Loading..."})
+    eggInfo = eggInfoCtrl
+    updateEggInfo()
+
+    eggsTab:CreateSection("Auto Hatch")
     toggles.AutoHatch = eggsTab:CreateToggle({
         Name = "Auto Hatch",
-        Description = "Calls HatchPet(egg, 1, true) every 2 seconds",
-        Flag = "RS_AutoHatch",
+        Description = "Calls HatchPet(egg, amount, true) on interval",
+        Flag = PREFIX .. "AutoHatch",
         CurrentValue = false,
         Callback = function(v)
-            local r = remotes.HatchPet
-            if not r then
-                if v then Gui:Notify({Title = "Auto Hatch", Content = "Unverified: needs more data", Duration = 4}) end
+            if remoteMissing("HatchPet", "Auto Hatch", "AutoHatch", v) then return end
+            setLoop("AutoHatch", v, function() return math.max(0.7, loopDelay * 2) end, function()
+                fire(remotes.HatchPet, state.SelectedEgg, state.HatchAmount, true)
+            end)
+        end,
+    })
+
+    eggsTab:CreateButton({
+        Name = "Hatch Once",
+        Description = "Sends a single HatchPet call for the selected egg",
+        Interact = "Hatch",
+        Callback = function()
+            if not remotes.HatchPet then
+                Gui:Notify({Title = "Hatch", Content = "Remote missing: HatchPet", Duration = 3})
                 return
             end
-            setLoop("AutoHatch", v, function() return 2 end, function()
-                fire(r, state.SelectedEgg, 1, true)
-            end)
+            fire(remotes.HatchPet, state.SelectedEgg, state.HatchAmount, true)
+            Gui:Notify({Title = "Hatch", Content = "Sent HatchPet " .. state.SelectedEgg, Duration = 2})
         end,
     })
 
     eggsTab:CreateToggle({
         Name = "Auto Equip Pets",
         Description = "Not automated - pet UUID source is not verified",
-        Flag = "RS_AutoEquip",
+        Flag = PREFIX .. "AutoEquip",
         CurrentValue = false,
         Callback = function(v)
             if v then Gui:Notify({Title = "Auto Equip Pets", Content = "Unverified: needs more data", Duration = 4}) end
         end,
     })
 
-    rewardsTab:CreateSection({Name = "Daily & Playtime", Description = "Automatic reward claiming"})
+    rewardsTab:CreateSection("Daily & Playtime")
     toggles.AutoPlaytime = rewardsTab:CreateToggle({
         Name = "Auto Playtime Rewards",
-        Description = "Cycles PlaytimeRewards(1..8) every 10 seconds",
-        Flag = "RS_AutoPlaytime",
+        Description = "Cycles PlaytimeRewards(1..8) on interval",
+        Flag = PREFIX .. "AutoPlaytime",
         CurrentValue = false,
         Callback = function(v)
-            local r = remotes.PlaytimeRewards
-            if not r then
-                if v then Gui:Notify({Title = "Auto Playtime", Content = "Unverified: needs more data", Duration = 4}) end
-                return
-            end
-            setLoop("AutoPlaytimeRewards", v, function() return 10 end, function()
+            if remoteMissing("PlaytimeRewards", "Auto Playtime", "AutoPlaytime", v) then return end
+            setLoop("AutoPlaytimeRewards", v, function() return math.max(1, loopDelay * 10) end, function()
                 state.PlaytimeIndex = state.PlaytimeIndex % 8 + 1
-                fire(r, state.PlaytimeIndex)
+                fire(remotes.PlaytimeRewards, state.PlaytimeIndex)
             end)
         end,
     })
 
     toggles.AutoDailyStreak = rewardsTab:CreateToggle({
         Name = "Auto Daily Streak",
-        Description = "Claims daily login streak every 60 seconds",
-        Flag = "RS_AutoStreak",
+        Description = "Claims daily login streak on interval",
+        Flag = PREFIX .. "AutoStreak",
         CurrentValue = false,
         Callback = function(v)
-            local r = remotes.DailyStreak
-            if not r then
-                if v then Gui:Notify({Title = "Auto Daily Streak", Content = "Unverified: needs more data", Duration = 4}) end
-                return
-            end
-            setLoop("AutoDailyStreak", v, function() return 60 end, function()
-                fire(r, 1)
+            if remoteMissing("DailyStreak", "Auto Daily Streak", "AutoDailyStreak", v) then return end
+            setLoop("AutoDailyStreak", v, function() return math.max(1, loopDelay * 60) end, function()
+                fire(remotes.DailyStreak, 1)
             end)
         end,
     })
 
     toggles.AutoDailyChest = rewardsTab:CreateToggle({
         Name = "Auto Daily Chest",
-        Description = "Claims daily chest every 60 seconds",
-        Flag = "RS_AutoDailyChest",
+        Description = "Claims daily chest on interval",
+        Flag = PREFIX .. "AutoDailyChest",
         CurrentValue = false,
         Callback = function(v)
-            local r = remotes.DailyChest
-            if not r then
-                if v then Gui:Notify({Title = "Auto Daily Chest", Content = "Unverified: needs more data", Duration = 4}) end
-                return
-            end
-            setLoop("AutoDailyChest", v, function() return 60 end, function()
-                fire(r)
+            if remoteMissing("DailyChest", "Auto Daily Chest", "AutoDailyChest", v) then return end
+            setLoop("AutoDailyChest", v, function() return math.max(1, loopDelay * 60) end, function()
+                fire(remotes.DailyChest)
             end)
         end,
     })
@@ -650,27 +735,66 @@ function Framework.AddScript(Window, Gui)
     rewardsTab:CreateToggle({
         Name = "Auto Spin Wheel",
         Description = "Not automated - SpinWheel parameters are unverified",
-        Flag = "RS_AutoSpin",
+        Flag = PREFIX .. "AutoSpin",
         CurrentValue = false,
         Callback = function(v)
             if v then Gui:Notify({Title = "Auto Spin Wheel", Content = "Unverified: needs more data", Duration = 4}) end
         end,
     })
 
-    rebirthTab:CreateSection({Name = "Rebirth", Description = "Server-side requirement unknown; script retries"})
-    toggles.AutoRebirth = rebirthTab:CreateToggle({
-        Name = "Auto Rebirth",
-        Description = "Fires RebirthPlayer(false) every 30s; server rejects if ineligible",
-        Flag = "RS_AutoRebirth",
-        CurrentValue = false,
-        Callback = function(v)
-            local r = remotes.RebirthPlayer
-            if not r then
-                if v then Gui:Notify({Title = "Auto Rebirth", Content = "Unverified: needs more data", Duration = 4}) end
+    rewardsTab:CreateSection("Claim Now")
+    rewardsTab:CreateButton({
+        Name = "Claim All Playtime Rewards",
+        Interact = "Claim",
+        Callback = function()
+            if not remotes.PlaytimeRewards then
+                Gui:Notify({Title = "Playtime", Content = "Remote missing: PlaytimeRewards", Duration = 3})
                 return
             end
-            setLoop("AutoRebirth", v, function() return 30 end, function()
-                fire(r, false)
+            task.spawn(function()
+                for i = 1, 8 do
+                    fire(remotes.PlaytimeRewards, i)
+                    task.wait(0.25)
+                end
+            end)
+            Gui:Notify({Title = "Playtime", Content = "Sent PlaytimeRewards 1-8", Duration = 2})
+        end,
+    })
+    rewardsTab:CreateButton({
+        Name = "Claim Daily Streak",
+        Interact = "Claim",
+        Callback = function()
+            if not remotes.DailyStreak then
+                Gui:Notify({Title = "Daily Streak", Content = "Remote missing: DailyStreak", Duration = 3})
+                return
+            end
+            fire(remotes.DailyStreak, 1)
+            Gui:Notify({Title = "Daily Streak", Content = "Sent DailyStreak", Duration = 2})
+        end,
+    })
+    rewardsTab:CreateButton({
+        Name = "Claim Daily Chest",
+        Interact = "Claim",
+        Callback = function()
+            if not remotes.DailyChest then
+                Gui:Notify({Title = "Daily Chest", Content = "Remote missing: DailyChest", Duration = 3})
+                return
+            end
+            fire(remotes.DailyChest)
+            Gui:Notify({Title = "Daily Chest", Content = "Sent DailyChest", Duration = 2})
+        end,
+    })
+
+    rebirthTab:CreateSection("Rebirth")
+    toggles.AutoRebirth = rebirthTab:CreateToggle({
+        Name = "Auto Rebirth",
+        Description = "Fires RebirthPlayer(false) on interval; server rejects if ineligible",
+        Flag = PREFIX .. "AutoRebirth",
+        CurrentValue = false,
+        Callback = function(v)
+            if remoteMissing("RebirthPlayer", "Auto Rebirth", "AutoRebirth", v) then return end
+            setLoop("AutoRebirth", v, function() return math.max(5, loopDelay * 30) end, function()
+                fire(remotes.RebirthPlayer, false)
             end)
         end,
     })
@@ -690,22 +814,21 @@ function Framework.AddScript(Window, Gui)
                 ConfirmText = "Confirm",
                 CancelText = "Cancel",
                 OnConfirm = function()
-                    local r = remotes.RebirthPlayer
-                    if not r then
+                    if not remotes.RebirthPlayer then
                         Gui:Notify({Title = "Force Rebirth", Content = "Remote missing", Duration = 4})
                         return
                     end
-                    fire(r, false)
+                    fire(remotes.RebirthPlayer, false)
                 end,
             })
         end,
     })
 
-    utilsTab:CreateSection({Name = "Automation Control", Description = "Master controls"})
+    utilsTab:CreateSection("Automation Control")
     toggles.Master = utilsTab:CreateToggle({
         Name = "Auto Progress",
         Description = "Enables Auto Farm, Auto Hatch and Auto Rebirth",
-        Flag = "RS_Master",
+        Flag = PREFIX .. "Master",
         CurrentValue = false,
         Callback = function(v)
             setToggle(toggles.AutoFarm, v)
@@ -730,25 +853,126 @@ function Framework.AddScript(Window, Gui)
         end,
     })
 
-    utilsTab:CreateSection({Name = "State", Description = "Read-only state information"})
+    utilsTab:CreateSection("Movement")
+    utilsTab:CreateSlider({
+        Name = "WalkSpeed",
+        Range = {16, 200},
+        Increment = 1,
+        CurrentValue = 16,
+        Flag = PREFIX .. "WalkSpeed",
+        Callback = function(v)
+            walkSpeed = v
+            if movementReady then
+                movementTouched = true
+                applyMovement()
+            end
+        end,
+    })
+    utilsTab:CreateSlider({
+        Name = "JumpPower",
+        Range = {50, 200},
+        Increment = 1,
+        CurrentValue = 50,
+        Flag = PREFIX .. "JumpPower",
+        Callback = function(v)
+            jumpPower = v
+            if movementReady then
+                movementTouched = true
+                applyMovement()
+            end
+        end,
+    })
+    movementReady = true
+    if walkSpeed ~= 16 or jumpPower ~= 50 then
+        movementTouched = true
+        applyMovement()
+    end
+
+    utilsTab:CreateSection("Tools")
+    local afkConn
+    utilsTab:CreateToggle({
+        Name = "Anti-AFK",
+        Description = "Prevents idle kick",
+        Flag = PREFIX .. "AntiAFK",
+        CurrentValue = true,
+        Callback = function(v)
+            if v then
+                if not afkConn then
+                    afkConn = LocalPlayer.Idled:Connect(function()
+                        VirtualUser:Button2Down(Vector2.new(0, 0), workspace.CurrentCamera.CFrame)
+                        task.wait(1)
+                        VirtualUser:Button2Up(Vector2.new(0, 0), workspace.CurrentCamera.CFrame)
+                    end)
+                end
+            elseif afkConn then
+                afkConn:Disconnect()
+                afkConn = nil
+            end
+        end,
+    })
+    utilsTab:CreateButton({
+        Name = "Refresh Egg Info",
+        Interact = "Refresh",
+        Callback = function()
+            updateEggInfo()
+            Gui:Notify({Title = "Egg", Content = "Info refreshed", Duration = 2})
+        end,
+    })
+    utilsTab:CreateButton({
+        Name = "Print Debug Info",
+        Interact = "Print",
+        Callback = function()
+            print("=== DEBUG INFO ===")
+            local names = {}
+            for key in pairs(RemoteSchema) do table.insert(names, key) end
+            table.sort(names)
+            for _, key in ipairs(names) do
+                print(key .. ":", remotes[key] and "Found" or "Missing", "|", RemoteSchema[key].status)
+            end
+            print("Leaderstats:", state.CurrentLeaderstats and "Found" or "Missing")
+            for _, name in ipairs({"Rebirths", "Strength", "Gems", "Kills"}) do
+                local v = readStat(name)
+                print(name .. ":", v and plainCommas(v) or "unreadable")
+            end
+            print("Selected Egg:", state.SelectedEgg)
+            print("Hatch Amount:", state.HatchAmount)
+            print("Loop Delay:", loopDelay)
+            print("Playtime Index:", state.PlaytimeIndex)
+            for _, name in ipairs(AUTOMATION_LOOPS) do
+                print("Loop " .. name .. " generation:", generation[name] or 0)
+            end
+            print("==================")
+            Gui:Notify({Title = "Debug", Content = "Printed to F9 Console", Duration = 2})
+        end,
+    })
+
+    utilsTab:CreateSection("State")
     local _, _, _, sessionCtrl = utilsTab:CreateParagraph({Title = "Session", Content = "Loading"})
-    setLoop("SessionInfo", true, function() return 2 end, function()
+    setLoop("SessionInfo", true, 2, function()
         sessionCtrl:SetContent(string.format("Rebirths: %s\nStrength: %s\nGems: %s",
             plainCommas(readStat("Rebirths") or 0),
             plainCommas(readStat("Strength") or 0),
             plainCommas(readStat("Gems") or 0)))
     end)
 
-    local function unloadFn()
-        for name, val in pairs(generation) do
-            generation[name] = val + 1
-        end
-        for _, conn in ipairs(connections) do
-            pcall(function() conn:Disconnect() end)
-        end
-        table.clear(connections)
-    end
-
-    return { Tabs = Tabs, Unload = unloadFn }
+    _controller = {
+        Tabs = Tabs,
+        Unload = function()
+            for name in pairs(generation) do
+                generation[name] = (generation[name] or 0) + 1
+            end
+            for _, conn in ipairs(connections) do
+                pcall(function() conn:Disconnect() end)
+            end
+            table.clear(connections)
+            if afkConn then
+                pcall(function() afkConn:Disconnect() end)
+                afkConn = nil
+            end
+            _controller = nil
+        end,
+    }
+    return _controller
 end
+
 return Framework
