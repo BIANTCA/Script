@@ -5487,6 +5487,7 @@ function Framework.AddScript(Window, Gui)
 		upgradeTarget = "All",
 		upgradeDelay = 2,
 		progressDelay = 1.5,
+		collectDelay = 1,
 		rollEgg = "",
 	}
 
@@ -5904,6 +5905,27 @@ function Framework.AddScript(Window, Gui)
 		fireSchema("RequestEquipBest")
 	end
 
+	local function collectCashStep()
+		local model = getTycoonModel()
+		local _, _, rootPart = getCharacter()
+		if not model or not rootPart or typeof(firetouchinterest) ~= "function" then
+			return
+		end
+		local cashButtons = model:FindFirstChild("CashButtons")
+		if not cashButtons then
+			return
+		end
+		for _, group in ipairs(cashButtons:GetChildren()) do
+			for _, slot in ipairs(group:GetChildren()) do
+				local button = slot:FindFirstChild("Button")
+				if button and slot:GetAttribute("Assigned") ~= false and button:FindFirstChildOfClass("TouchTransmitter") then
+					firetouchinterest(rootPart, button, 0)
+					firetouchinterest(rootPart, button, 1)
+				end
+			end
+		end
+	end
+
 	local function mergeModeStep()
 		local desired = state.mergeMode
 		local current = player:GetAttribute("MergeMode") or "Single"
@@ -6227,6 +6249,31 @@ function Framework.AddScript(Window, Gui)
 			setLoop("AutoPlace", value, function()
 				return clampInterval("RequestPlaceZombie", state.placeDelay)
 			end, placeZombieStep)
+		end,
+	}))
+
+	tabs.AutoFarm:CreateSection({ Name = "Cash", Description = "Collects from your own plot only" })
+	tabs.AutoFarm:CreateSlider({
+		Name = "Collect Delay",
+		Description = "Seconds between cash button sweeps",
+		Range = { 0.2, 10 },
+		Increment = 0.1,
+		CurrentValue = 1,
+		Suffix = "s",
+		Flag = "ZZ_CollectDelay",
+		Callback = function(value)
+			state.collectDelay = value
+		end,
+	})
+	registerToggle(tabs.AutoFarm:CreateToggle({
+		Name = "Auto Collect Money",
+		Description = "Fires touch on CashButtons.N.N.Button of the Tycoons model whose Owner is your name",
+		Flag = "ZZ_AutoCollect",
+		CurrentValue = false,
+		Callback = function(value)
+			setLoop("AutoCollect", value, function()
+				return math.max(state.collectDelay, 0.1)
+			end, collectCashStep)
 		end,
 	}))
 
