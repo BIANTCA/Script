@@ -22,6 +22,7 @@ function Framework.AddScript(Window, Gui)
 	local attributesParagraph = nil
 	local nextGoalParagraph = nil
 	local purchaseBusy = false
+	local ownedModel = nil
 	local lastEquipBest = 0
 
 	local Loaders = {}
@@ -5838,13 +5839,36 @@ function Framework.AddScript(Window, Gui)
 		end
 	end
 
+	local function ownsModel(model)
+		if model:GetAttribute("Owner") == player.Name then
+			return true
+		end
+		local signUi = model:FindFirstChild("SignUI", true)
+		local label = signUi and signUi:FindFirstChild("PlayerName", true)
+		if label and (label:IsA("TextLabel") or label:IsA("TextBox")) then
+			local text = label.Text
+			for _, ownerName in ipairs({ player.Name, player.DisplayName }) do
+				local rest = string.sub(text, #ownerName + 1)
+				if string.sub(text, 1, #ownerName) == ownerName and (string.find(rest, "^'s Zoo") or string.find(rest, "^\226\128\153s Zoo")) then
+					return true
+				end
+			end
+		end
+		return false
+	end
+
 	local function getTycoonModel()
+		if ownedModel and ownedModel.Parent and ownsModel(ownedModel) then
+			return ownedModel
+		end
+		ownedModel = nil
 		local tycoons = workspace:FindFirstChild("Tycoons")
 		if not tycoons then
 			return nil
 		end
 		for _, model in ipairs(tycoons:GetChildren()) do
-			if model:GetAttribute("Owner") == player.Name then
+			if ownsModel(model) then
+				ownedModel = model
 				return model
 			end
 		end
@@ -5911,7 +5935,7 @@ function Framework.AddScript(Window, Gui)
 		if not model or not rootPart or typeof(firetouchinterest) ~= "function" then
 			return
 		end
-		local cashButtons = model:FindFirstChild("CashButtons")
+		local cashButtons = model:FindFirstChild("CashButtons") or model:FindFirstChild("CashButton")
 		if not cashButtons then
 			return
 		end
@@ -6267,7 +6291,7 @@ function Framework.AddScript(Window, Gui)
 	})
 	registerToggle(tabs.AutoFarm:CreateToggle({
 		Name = "Auto Collect Money",
-		Description = "Fires touch on CashButtons.N.N.Button of the Tycoons model whose Owner is your name",
+		Description = "Fires touch on CashButtons.N.N.Button of the Tycoons model whose SignUI.PlayerName shows your name",
 		Flag = "ZZ_AutoCollect",
 		CurrentValue = false,
 		Callback = function(value)
@@ -6392,7 +6416,7 @@ function Framework.AddScript(Window, Gui)
 	tabs.Teleport:CreateSection({ Name = "Locations", Description = "Verified workspace paths" })
 	tabs.Teleport:CreateButton({
 		Name = "Teleport To My Plot",
-		Description = "Moves to the Workspace.Tycoons model that has your name as Owner",
+		Description = "Moves to the Workspace.Tycoons model whose SignUI.PlayerName shows your name",
 		Interact = "Go",
 		Callback = function()
 			local model = getTycoonModel()
