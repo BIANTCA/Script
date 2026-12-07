@@ -1,3 +1,4 @@
+-- +1 Jutsu Evolution
 local NarutoSimFarm = {}
 local initialized = false
 
