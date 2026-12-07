@@ -3799,27 +3799,45 @@ function Framework.AddScript(Window, Gui)
 	progressTab:CreateSection({ Name = "Goals", Description = "Requirements computed from the Worlds and Eggs config" })
 	local _, _, _, goalController = progressTab:CreateParagraph({ Title = "Next Goal", Content = "No data" })
 	progressTab:CreateSection({ Name = "Rebirth", Description = "Rebirth requirement formula is not in the provided files" })
-	progressTab:CreateButton({
-		Name = "Rebirth Now",
-		Description = "Sends the observed rebirth request. The server decides if you qualify",
-		Interact = "Rebirth",
-		Callback = guardedButton("Rebirth Now", function()
-			Gui:ConfirmationAction({
-				Title = "Rebirth",
-				Message = "Send a rebirth request now?",
-				ConfirmText = "Rebirth",
-				CancelText = "Cancel",
-				OnConfirm = function()
-					local fired, reason = fireRemote("RebirthPlayer", false)
-					if not fired then
-						notify("Rebirth", "Not sent: " .. tostring(reason), 3)
-					end
-				end,
-			})
-		end),
-	})
-	unverifiedToggle(progressTab, "Auto Rebirth", "Unverified: rebirth cost is missing from the provided files, so this only notifies", "AutoRebirth")
 
+ local generation = generation or {}
+ local rebirthRemote = ReplicatedStorage:FindFirstChild("RebirthPlayer")
+
+ local function fireRebirth()
+  if not rebirthRemote then return end
+  pcall(function() rebirthRemote:FireServer(false) end)
+ end
+
+ local function setLoop(name, isActive, interval, fn)
+  generation[name] = (generation[name] or 0) + 1
+  local myGen = generation[name]
+  if not isActive then return end
+  task.spawn(function()
+   while generation[name] == myGen do
+    pcall(fn)
+    task.wait(interval)
+   end
+  end)
+ end
+
+ local function autoRebirthCallback(state)
+  if not rebirthRemote then
+   Gui:Notify({Title = "Auto Rebirth", Content = "Unverified: needs more data", Duration = 4})
+   return
+  end
+  setLoop("AutoRebirth", state, 30, function()
+   fireRebirth()
+  end)
+ end
+
+ progressTab:CreateToggle({
+  Name = "Auto Rebirth",
+  Description = "Fires RebirthPlayer(false) every 30 seconds",
+  Flag = "RS_AutoRebirth",
+  CurrentValue = false,
+  Callback = autoRebirthCallback,
+ })
+ 
 	local shopTab = Window:CreateTab("Shop and Eggs", TAB_ICON)
 	shopTab:CreateSection({ Name = "Eggs", Description = "Options come from the Eggs config sorted by cost" })
 	local eggDropdown = shopTab:CreateDropdown({
