@@ -5,7 +5,7 @@ local data = {
     {"Saber Simulator", 1312971993, 3823781113, 1},
     {"+1 Jutsu Evolution", 10772942575, 74346700213676, 0},
     {"[☃️WINTER] WEAPON SIMULATOR", 9015856507, 109399716520867, 1},
- {"[UPD] My Zombie Zoo",10766671102,112520004217275,1},
+    {"[UPD] My Zombie Zoo",10766671102,112520004217275,1},
 }
 
 local games = {}
