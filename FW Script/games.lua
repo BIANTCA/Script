@@ -1,12 +1,13 @@
 local baseLink = "https://raw.githubusercontent.com/BIANTCA/Script/refs/heads/main/FW%20Script/"
 
 local data = {
-    {"Homeless Simulator", 10773205357, 118697556586883, 1},
-    {"Saber Simulator", 1312971993, 3823781113, 1},
-    {"+1 Jutsu Evolution", 10772942575, 74346700213676, 0},
-    {"WEAPON SIMULATOR", 9015856507, 109399716520867, 1},
-    {"My Zombie Zoo",10766671102,112520004217275,1},
-    {"+1 Cat Evolution",10772419911,83855269216949,1},
+ {"Homeless Simulator", 10773205357, 118697556586883, 1},
+ {"Saber Simulator", 1312971993, 3823781113, 1},
+ {"+1 Jutsu Evolution", 10772942575, 74346700213676, 0},
+ {"WEAPON SIMULATOR", 9015856507, 109399716520867, 1},
+ {"My Zombie Zoo",10766671102,112520004217275,1},
+ {"+1 Cat Evolution",10772419911,83855269216949,1},
+ {"Merge A Pet",10773816070,126966665845337,1},
 }
 
 local games = {}
