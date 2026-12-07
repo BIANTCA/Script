@@ -23,6 +23,7 @@ function Framework.AddScript(Window, Gui)
 	local nextGoalParagraph = nil
 	local purchaseBusy = false
 	local ownedModel = nil
+	local farmLogParagraph = nil
 	local lastEquipBest = 0
 
 	local Loaders = {}
@@ -5484,11 +5485,16 @@ function Framework.AddScript(Window, Gui)
 	local state = {
 		equipInterval = 30,
 		mergeMode = "Single",
-		placeDelay = 1,
+		placeDelay = 0.2,
 		upgradeTarget = "All",
 		upgradeDelay = 2,
 		progressDelay = 1.5,
 		collectDelay = 1,
+		collectOn = false,
+		collectSweeps = 0,
+		collectTouched = 0,
+		collectRecent = {},
+		lastPlace = "none",
 		rollEgg = "",
 	}
 
@@ -5839,6 +5845,15 @@ function Framework.AddScript(Window, Gui)
 		end
 	end
 
+	local function getSignText(model)
+		local signUi = model:FindFirstChild("SignUI", true)
+		local label = signUi and signUi:FindFirstChild("PlayerName", true)
+		if label and (label:IsA("TextLabel") or label:IsA("TextBox")) then
+			return label.Text
+		end
+		return "none"
+	end
+
 	local function ownsModel(model)
 		if model:GetAttribute("Owner") == player.Name then
 			return true
@@ -5921,7 +5936,12 @@ function Framework.AddScript(Window, Gui)
 				fireSchema("EquipItem", tool)
 				task.wait(0.25)
 			end
-			fireSchema("RequestPlaceZombie")
+			local placed, message = fireSchema("RequestPlaceZombie")
+			if placed then
+				state.lastPlace = "Placed"
+			elseif message ~= "Cooldown" then
+				state.lastPlace = tostring(message or "Failed")
+			end
 		end)
 	end
 
@@ -5939,14 +5959,22 @@ function Framework.AddScript(Window, Gui)
 		if not cashButtons then
 			return
 		end
+		local touchedNow = {}
 		for _, group in ipairs(cashButtons:GetChildren()) do
 			for _, slot in ipairs(group:GetChildren()) do
 				local button = slot:FindFirstChild("Button")
 				if button and slot:GetAttribute("Assigned") ~= false and button:FindFirstChildOfClass("TouchTransmitter") then
 					firetouchinterest(rootPart, button, 0)
 					firetouchinterest(rootPart, button, 1)
+					table.insert(touchedNow, group.Name .. "." .. slot.Name)
 				end
 			end
+		end
+		state.collectSweeps = state.collectSweeps + 1
+		state.collectTouched = state.collectTouched + #touchedNow
+		state.collectRecent = touchedNow
+		if #touchedNow > 0 then
+			print("[AutoCollect] Zoo: " .. getSignText(model) .. " | Pressed: " .. table.concat(touchedNow, ", "))
 		end
 	end
 
@@ -6119,10 +6147,39 @@ function Framework.AddScript(Window, Gui)
 		return table.concat(lines, "\n")
 	end
 
+	local function farmLogText()
+		local model = getTycoonModel()
+		local lines = { "User: " .. player.Name }
+		if model then
+			local tycoons = workspace:FindFirstChild("Tycoons")
+			local index = tycoons and table.find(tycoons:GetChildren(), model) or 0
+			table.insert(lines, "Zoo Sign: " .. getSignText(model))
+			table.insert(lines, "Plot: Tycoons child #" .. tostring(index))
+		else
+			table.insert(lines, "Zoo Sign: plot not found")
+		end
+		table.insert(lines, "Collect: " .. (state.collectOn and "ON" or "OFF"))
+		table.insert(lines, string.format("Sweeps: %d | Touched: %d", state.collectSweeps, state.collectTouched))
+		local recent = "none"
+		if #state.collectRecent > 0 then
+			recent = table.concat(state.collectRecent, ", ")
+		end
+		table.insert(lines, "Pressed Now: " .. recent)
+		table.insert(lines, "Last Place: " .. state.lastPlace)
+		return table.concat(lines, "\n")
+	end
+
 	local function startUiLoops()
 		setLoop("StatisticsRefresh", true, function()
 			return 0.75
 		end, refreshStatistics)
+		setLoop("FarmLogRefresh", true, function()
+			return 0.5
+		end, function()
+			if farmLogParagraph then
+				farmLogParagraph:SetContent(farmLogText())
+			end
+		end)
 		setLoop("NextGoalRefresh", true, function()
 			return 1
 		end, function()
@@ -6255,9 +6312,9 @@ function Framework.AddScript(Window, Gui)
 	tabs.AutoFarm:CreateSlider({
 		Name = "Place Delay",
 		Description = "Seconds between placement attempts",
-		Range = { 0.2, 10 },
+		Range = { 0.1, 10 },
 		Increment = 0.1,
-		CurrentValue = 1,
+		CurrentValue = 0.2,
 		Suffix = "s",
 		Flag = "ZZ_PlaceDelay",
 		Callback = function(value)
@@ -6266,7 +6323,7 @@ function Framework.AddScript(Window, Gui)
 	})
 	registerToggle(tabs.AutoFarm:CreateToggle({
 		Name = "Auto Place Zombie",
-		Description = "Equips a non-favourite zombie and places it. Stand inside an enclosure zone",
+		Description = "Equips a non-favourite zombie only when none is held, then places repeatedly. Stand inside an enclosure zone",
 		Flag = "ZZ_AutoPlace",
 		CurrentValue = false,
 		Callback = function(value)
@@ -6295,11 +6352,15 @@ function Framework.AddScript(Window, Gui)
 		Flag = "ZZ_AutoCollect",
 		CurrentValue = false,
 		Callback = function(value)
+			state.collectOn = value
 			setLoop("AutoCollect", value, function()
 				return math.max(state.collectDelay, 0.1)
 			end, collectCashStep)
 		end,
 	}))
+
+	tabs.AutoFarm:CreateSection({ Name = "Farm Log", Description = "Live ownership, pressed buttons and placement result" })
+	farmLogParagraph = select(4, tabs.AutoFarm:CreateParagraph({ Title = "Farm Log", Content = "No data" }))
 
 	tabs.Upgrades = Window:CreateTab("Upgrades", 4483362458)
 	tabs.Upgrades:CreateSection({ Name = "Upgrade Shop", Description = "Prices come from UpgradeInfo" })
