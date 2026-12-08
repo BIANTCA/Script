@@ -360,7 +360,7 @@ function Framework.AddScript(Window, Gui)
 	local notified = {}
 	local remotes = {}
 	local belt = {}
-	local settings = { delay = 1, minTier = 1, sellTier = 0, spendPercent = 100, gear = "Slap", code = "", pet = nil, mode = "Click To Move", speed = 16, hold = 3 }
+	local settings = { delay = 1, minTier = 1, sellTier = 0, spendPercent = 100, gear = "Slap", code = "", pet = nil, mode = "Click To Move", speed = 16, hold = 3, minRarity = "Common" }
 	local data = {}
 	local freePetStamp = os.clock()
 	local moving = false
@@ -807,7 +807,7 @@ function Framework.AddScript(Window, Gui)
 		for _, entry in pairs(belt) do
 			local info = GameData.Tiers[entry.Tier]
 			local mine = entry.ForUserId == nil or entry.ForUserId == player.UserId
-			if info and mine and entry.Tier >= settings.minTier and strength >= info.Strength and not (skipped and skipped[entry.Id]) and stillReachable(entry) then
+			if info and mine and entry.Tier >= settings.minTier and GameData.Rarities[info.Rarity] >= GameData.Rarities[settings.minRarity] and strength >= info.Strength and not (skipped and skipped[entry.Id]) and stillReachable(entry) then
 				if not best or entry.Tier > best.Tier then
 					best = entry
 				end
@@ -1373,7 +1373,7 @@ function Framework.AddScript(Window, Gui)
 		settings.mode = option
 	end })
 	settings.mode = modeDropdown.State() or "Click To Move"
-	createSetting("Slider", { Name = "Movement Speed", Description = "Speed for Click To Move and Tween", Range = { 16, 100 }, Increment = 1, CurrentValue = 16, Flag = "PPS_Speed", Callback = function(value)
+	createSetting("Slider", { Name = "Movement Speed", Description = "Speed for Click To Move and Tween", Range = { 16, 100 }, Increment = 1, CurrentValue = 16, Flag = "PPS_MoveSpeed", Callback = function(value)
 		settings.speed = value
 	end })
 	createSetting("Slider", { Name = "Pickup Hold", Description = "How long the Pick up prompt is held", Range = { 0, 5 }, Increment = 0.5, CurrentValue = 3, Suffix = "s", Flag = "PPS_Hold", Callback = function(value)
@@ -1408,15 +1408,23 @@ function Framework.AddScript(Window, Gui)
 	farmTab:CreateSection({ Name = "Master", Description = "Full progression" })
 	addToggle(farmTab, "Master", "Auto Progress", "Claim, buy, collect, merge and train in order. Moves your character", setMaster)
 	farmTab:CreateSection({ Name = "Pets", Description = "Collect and manage" })
+	local rarityOptions = {}
+	for name, order in pairs(GameData.Rarities) do
+		rarityOptions[order] = name
+	end
+	local rarityDropdown = farmTab:CreateDropdown({ Name = "Minimum Rarity", Description = "Auto collect ignores belt pets below this rarity", Options = rarityOptions, CurrentOption = "Common", Flag = "PPS_MinRarity", Callback = function(option)
+		settings.minRarity = option
+	end })
+	settings.minRarity = rarityDropdown.State() or "Common"
+	farmTab:CreateSlider({ Name = "Minimum Pet Tier", Description = "Ignore belt pets below this tier", Range = { 1, 180 }, Increment = 1, CurrentValue = 1, Flag = "PPS_MinTier", Callback = function(value)
+		settings.minTier = value
+	end })
 	addAutomation(farmTab, "Collect", "Auto Collect Pets", "Follows your best belt pet, holds Pick up, then returns to base. Auto Merge goes first")
 	addAutomation(farmTab, "Merge", "Auto Merge Pets", "Moves between twin pets in your pen")
 	addAutomation(farmTab, "EquipBest", "Auto Equip Best", "Places your best inventory pets")
 	addAutomation(farmTab, "Sell", "Auto Sell", "Sells non limited inventory pets up to the sell tier")
 	farmTab:CreateSlider({ Name = "Loop Delay", Description = "Delay between automation steps", Range = { 0.5, 10 }, Increment = 0.5, CurrentValue = 1, Suffix = "s", Flag = "PPS_Delay", Callback = function(value)
 		settings.delay = value
-	end })
-	farmTab:CreateSlider({ Name = "Minimum Pet Tier", Description = "Ignore belt pets below this tier", Range = { 1, 180 }, Increment = 1, CurrentValue = 1, Flag = "PPS_MinTier", Callback = function(value)
-		settings.minTier = value
 	end })
 	farmTab:CreateSlider({ Name = "Sell Up To Tier", Description = "0 sells nothing", Range = { 0, 180 }, Increment = 1, CurrentValue = 0, Flag = "PPS_SellTier", Callback = function(value)
 		settings.sellTier = value
