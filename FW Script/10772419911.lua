@@ -58,6 +58,8 @@ function Framework.AddScript(Window, Gui)
 		winZone = 0,
 		winEnteredAt = 0,
 		winSeenAt = 0,
+		winFirstSeenAt = 0,
+		padReturnSeconds = 3,
 		winSeen = false,
 		winBaseSince = 0,
 		auraDelay = 15,
@@ -75,7 +77,7 @@ function Framework.AddScript(Window, Gui)
 		trainIdle = 20,
 		tweenSpeed = 120,
 		winRadius = 300,
-		winClearGrace = 3,
+		winClearGrace = 1.5,
 		winEmptyTimeout = 12,
 		winStageTimeout = 90,
 		winPadSettle = 1.5,
@@ -1249,6 +1251,27 @@ function Framework.AddScript(Window, Gui)
 		state.winBaseSince = os.clock()
 	end
 
+	local function enterStage(rootPart, world, zone)
+		local startPosition = stageStartPosition(world, zone)
+		local padPosition = padStandPosition(zone)
+		local target = padPosition or startPosition
+		if startPosition and padPosition then
+			target = startPosition:Lerp(padPosition, 0.5)
+		end
+		if not target then
+			return false
+		end
+		rootPart.CFrame = CFrame.new(target)
+		local now = os.clock()
+		state.winZone = zone
+		state.winPhase = "fight"
+		state.winEnteredAt = now
+		state.winSeenAt = now
+		state.winFirstSeenAt = now
+		state.winSeen = false
+		return true
+	end
+
 	local function winTick()
 		local data = getPlayerData()
 		local _, humanoid, rootPart = getCharacter()
@@ -1267,58 +1290,48 @@ function Framework.AddScript(Window, Gui)
 			if humanoid.Health < state.resumeHealth and now - state.winBaseSince < tuning.winHealWait then
 				return
 			end
-			local start = stageStartPosition(world, firstZone)
-			if not start then
-				notifyOnce("winNoStart", "Stage start position not found")
-				return
-			end
-			tweenTo(rootPart, CFrame.new(start))
-			state.winZone = firstZone
-			state.winPhase = "fight"
-			state.winEnteredAt = os.clock()
-			state.winSeenAt = state.winEnteredAt
-			state.winSeen = false
-			return
-		end
-		if state.winPhase == "fight" then
-			if humanoid.Health < state.retreatHealth then
-				local padPosition = padStandPosition(state.winZone)
-				if padPosition then
-					tweenTo(rootPart, CFrame.new(padPosition))
-				end
-				task.wait(tuning.winPadSettle)
-				goToBase()
-				return
-			end
-			local monster = findNearestMonster(rootPart.Position, tuning.winRadius)
-			if monster then
-				state.winSeen = true
-				state.winSeenAt = now
-				attackTick(true, "Win", tuning.winRadius)
-				castTick("special", GameData.Combat.SpecialCooldown)
-				castTick("ultimate", GameData.Combat.UltimateCooldown)
-				return
-			end
-			local cleared = (state.winSeen and now - state.winSeenAt > tuning.winClearGrace) or (not state.winSeen and now - state.winEnteredAt > tuning.winEmptyTimeout) or now - state.winEnteredAt > tuning.winStageTimeout
-			if cleared then
-				state.winPhase = "collect"
+			if not enterStage(rootPart, world, firstZone) then
+				notifyOnce("winNoStart", "Stage position not found")
 			end
 			return
 		end
-		local padPosition = padStandPosition(state.winZone)
-		if padPosition then
-			tweenTo(rootPart, CFrame.new(padPosition))
-		end
-		task.wait(tuning.winPadSettle)
-		if state.winZone >= lastZone then
+		if state.winPhase == "pad" then
+			local padPosition = padStandPosition(state.winZone)
+			if padPosition then
+				tweenTo(rootPart, CFrame.new(padPosition))
+			end
+			task.wait(tuning.winPadSettle)
 			goToBase()
 			return
 		end
-		state.winZone = state.winZone + 1
-		state.winPhase = "fight"
-		state.winEnteredAt = os.clock()
-		state.winSeenAt = state.winEnteredAt
-		state.winSeen = false
+		if humanoid.Health < state.retreatHealth then
+			state.winPhase = "pad"
+			return
+		end
+		local monster = findNearestMonster(rootPart.Position, tuning.winRadius)
+		if monster then
+			if not state.winSeen then
+				state.winSeen = true
+				state.winFirstSeenAt = now
+			end
+			state.winSeenAt = now
+			attackTick(true, "Win", tuning.winRadius)
+			castTick("special", GameData.Combat.SpecialCooldown)
+			castTick("ultimate", GameData.Combat.UltimateCooldown)
+			return
+		end
+		local cleared = (state.winSeen and now - state.winSeenAt > tuning.winClearGrace) or (not state.winSeen and now - state.winEnteredAt > tuning.winEmptyTimeout) or now - state.winEnteredAt > tuning.winStageTimeout
+		if not cleared then
+			return
+		end
+		local slowClear = state.winSeen and state.winSeenAt - state.winFirstSeenAt > state.padReturnSeconds
+		if slowClear or state.winZone >= lastZone then
+			state.winPhase = "pad"
+			return
+		end
+		if not enterStage(rootPart, world, state.winZone + 1) then
+			state.winPhase = "pad"
+		end
 	end
 
 	local function nextAuraToBuy(data)
@@ -1762,7 +1775,7 @@ function Framework.AddScript(Window, Gui)
 	farmTab:CreateSection({ Name = "Auto Win", Description = "Clears stages in order and retreats to the win pad when health is low" })
 	registerToggle("AutoWin", farmTab:CreateToggle({
 		Name = "Auto Win",
-		Description = "Tweens through each stage, kills monsters, steps on the stage win pad after the stage is cleared, retreats to the pad when health is low, returns to base and repeats",
+		Description = "Teleports to the middle of each stage and kills monsters, moves to the next stage when clear; if a stage takes longer than Pad Return Time it steps on that stage win pad to return, then repeats",
 		Flag = "swc_AutoWin",
 		CurrentValue = false,
 		Callback = function(value)
@@ -1799,6 +1812,18 @@ function Framework.AddScript(Window, Gui)
 		Flag = "swc_RetreatHealth",
 		Callback = function(value)
 			state.retreatHealth = value
+		end,
+	})
+	farmTab:CreateSlider({
+		Name = "Pad Return Time",
+		Description = "If killing a stage's monsters takes longer than this, step on that stage win pad after clearing it",
+		Range = { 1, 30 },
+		Increment = 1,
+		CurrentValue = 3,
+		Suffix = "s",
+		Flag = "swc_PadReturnTime",
+		Callback = function(value)
+			state.padReturnSeconds = value
 		end,
 	})
 	farmTab:CreateSlider({
