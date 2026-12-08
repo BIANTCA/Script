@@ -632,6 +632,16 @@ function Framework.AddScript(Window, Gui)
 		return ok and points or nil
 	end
 
+	local function nextWaypoint(waypoints, position)
+		local nearest = 1
+		for index, waypoint in ipairs(waypoints or {}) do
+			if flatDistance(position, waypoint.Position) < flatDistance(position, waypoints[nearest].Position) then
+				nearest = index
+			end
+		end
+		return nearest + 1
+	end
+
 	local function tweenStep(rootPart, goal, elapsed)
 		local offset = goal - rootPart.Position
 		local travel = settings.speed * elapsed
@@ -678,7 +688,7 @@ function Framework.AddScript(Window, Gui)
 					pathGoal = position
 					pathAt = os.clock()
 					waypoints = computePath(rootPart.Position, position)
-					waypointIndex = 2
+					waypointIndex = nextWaypoint(waypoints, rootPart.Position)
 				end
 				local goal = position
 				if waypoints and flatDistance(rootPart.Position, position) > 15 then
@@ -791,13 +801,13 @@ function Framework.AddScript(Window, Gui)
 		return travelled <= length - GameData.Inferred.BeltEndMargin
 	end
 
-	local function bestBeltPet()
+	local function bestBeltPet(skipped)
 		local strength = attributeNumber("Strength")
 		local best = nil
 		for _, entry in pairs(belt) do
 			local info = GameData.Tiers[entry.Tier]
 			local mine = entry.ForUserId == nil or entry.ForUserId == player.UserId
-			if info and mine and entry.Tier >= settings.minTier and strength >= info.Strength and stillReachable(entry) then
+			if info and mine and entry.Tier >= settings.minTier and strength >= info.Strength and not (skipped and skipped[entry.Id]) and stillReachable(entry) then
 				if not best or entry.Tier > best.Tier then
 					best = entry
 				end
@@ -937,8 +947,12 @@ function Framework.AddScript(Window, Gui)
 		end)
 	end
 
-	local function releaseStray()
-		if not moving and not enabled.Merge and not enabled.Master then
+	local function mergeWanted()
+		return (enabled.Merge or enabled.Master) and player:GetAttribute("Perk_AutoMerge") ~= true
+	end
+
+	local function dropStray()
+		if isHolding() and not mergeWanted() then
 			send("DropCarry")
 		end
 	end
@@ -989,12 +1003,22 @@ function Framework.AddScript(Window, Gui)
 		return press, release
 	end
 
-	local function returnToBase()
-		if isCarrying() then
-			deliver()
-		else
-			goToPlot(GameData.Workspace.DropZone, 3)
-		end
+	local function chase(target)
+		local press, release = pickupPrompt(target.Id)
+		moveTo(function()
+			if not belt[target.Id] or isCarrying() or mergePending() then
+				return nil
+			end
+			dropStray()
+			return beltPosition(target)
+		end, GameData.Belt.PickupRange - 3, function(inRange)
+			press(inRange and not isHolding())
+		end, GameData.Belt.Length / GameData.Belt.Speed)
+		release()
+	end
+
+	local function inventoryFull()
+		return inventoryCount() >= GameData.Economy.InventoryMax
 	end
 
 	local function collectStep()
@@ -1008,11 +1032,8 @@ function Framework.AddScript(Window, Gui)
 		if mergePending() then
 			return
 		end
-		if isHolding() then
-			releaseStray()
-			return
-		end
-		if inventoryCount() >= GameData.Economy.InventoryMax then
+		dropStray()
+		if inventoryFull() then
 			notifyOnce("inventory", "Inventory Full", "Sell pets to keep collecting")
 			return
 		end
@@ -1022,34 +1043,49 @@ function Framework.AddScript(Window, Gui)
 		end
 		withMovement(function()
 			local epoch = moveEpoch
-			local press, release = pickupPrompt(target.Id)
-			moveTo(function()
-				if not belt[target.Id] or isCarrying() or isHolding() or mergePending() then
-					return nil
+			local skipped = {}
+			while target do
+				chase(target)
+				if epoch ~= moveEpoch or unloaded then
+					return
 				end
-				return beltPosition(target)
-			end, GameData.Belt.PickupRange - 3, press, GameData.Belt.Length / GameData.Belt.Speed)
-			release()
-			if epoch ~= moveEpoch or unloaded then
-				return
+				if waitFor(isCarrying, 0.7) then
+					deliver()
+					return
+				end
+				if mergePending() or epoch ~= moveEpoch or not getCharacter() then
+					return
+				end
+				skipped[target.Id] = true
+				target = bestBeltPet(skipped)
 			end
-			waitFor(isCarrying, 0.7)
-			if isCarrying() or not mergePending() then
-				returnToBase()
-			end
+			goToPlot(GameData.Workspace.DropZone, 3)
 		end, true)
 	end
 
+	local function collectWaiting()
+		if not (enabled.Collect or enabled.Master) or inventoryFull() or mergePending() then
+			return false
+		end
+		return bestBeltPet() ~= nil
+	end
+
 	local function trainStep()
-		if moving or isCarrying() or player:GetAttribute("Training") == true then
+		if moving or isCarrying() or collectWaiting() or player:GetAttribute("Training") == true then
 			return
 		end
 		if isHolding() then
-			releaseStray()
+			dropStray()
 			return
 		end
 		withMovement(function()
-			goToPlot(GameData.Workspace.BagMat, 1.5)
+			moveTo(function()
+				if collectWaiting() then
+					return nil
+				end
+				dropStray()
+				return plotPosition(GameData.Workspace.BagMat)
+			end, 1.5)
 		end, true)
 	end
 
@@ -1387,7 +1423,7 @@ function Framework.AddScript(Window, Gui)
 	end })
 
 	trainingTab:CreateSection({ Name = "Bag", Description = "Strength" })
-	addAutomation(trainingTab, "Train", "Auto Train", "Keeps you on your bag mat. The game punches for you")
+	addAutomation(trainingTab, "Train", "Auto Train", "Keeps you on your bag mat when no pet is waiting to be collected")
 	addAutomation(trainingTab, "TrainBoost", "Auto Train Boost", "Claims the x2 speed offer while training")
 	local trainingStatus = paragraph(trainingTab, "Training Status")
 
