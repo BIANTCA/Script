@@ -8,6 +8,7 @@ function Framework.AddScript(Window, Gui)
 	local CollectionService = game:GetService("CollectionService")
 	local PathfindingService = game:GetService("PathfindingService")
 	local Workspace = game:GetService("Workspace")
+	local RunService = game:GetService("RunService")
 	local LocalPlayer = Players.LocalPlayer
 
 	local GameData = {
@@ -539,6 +540,11 @@ function Framework.AddScript(Window, Gui)
 			local last = #cash
 			return cash[last] * (cash[last] / cash[last - 1]) ^ (stage - last)
 		end,
+		slotValue = function(place, count)
+			local positions = GameData.Eggs.Position
+			local index = (place - 1) * (#positions - 1) / math.max(count - 1, 1) + 1
+			return positions[math.round(index)]
+		end,
 		ownedGuns = function(text)
 			local owned = {[GameData.GunShop.StartGun] = true}
 			for number in string.gmatch(tostring(text or ""), "%d+") do
@@ -603,11 +609,14 @@ function Framework.AddScript(Window, Gui)
 	local statsDirty = true
 	local lastPurchase = 0
 	local lastInvalidClick = 0
-	local lastSync = 0
 	local currentLeaderstats = nil
 	local idleConn = nil
 	local inventoryModule = nil
 	local scopeReach = nil
+	local scopeClient = nil
+	local aimTarget = nil
+	local aimExpiry = 0
+	local stageRoster = {}
 	local marker = nil
 	local activeTween = nil
 
@@ -622,7 +631,9 @@ function Framework.AddScript(Window, Gui)
 		selectedTarget = nil,
 		minRarityShoot = RarityOrder[1],
 		minRaritySell = RarityOrder[1],
-		targetPriority = "Rarest First",
+		targetPriority = "Best Value",
+		aimCamera = true,
+		autoFire = true,
 		shotDelay = 0.4,
 		equipDelay = 6,
 		sellDelay = 2,
@@ -819,6 +830,24 @@ function Framework.AddScript(Window, Gui)
 				scopeReach = result
 			end
 		end
+	end
+
+	do
+		local scopeClientModule = resolve(LocalPlayer, "PlayerScripts", "Client", "Scope")
+		if scopeClientModule and scopeClientModule:IsA("ModuleScript") then
+			local ok, result = pcall(require, scopeClientModule)
+			if ok and type(result) == "table" and type(result.isActive) == "function" then
+				scopeClient = result
+			end
+		end
+	end
+
+	local function scopeIsActive()
+		if not scopeClient then
+			return false
+		end
+		local ok, result = pcall(scopeClient.isActive)
+		return ok and result == true
 	end
 
 	local function releaseMovement()
@@ -1114,25 +1143,6 @@ function Framework.AddScript(Window, Gui)
 		recentlyShot[herdId] = nil
 	end
 
-	local function pruneHerds()
-		local now = Workspace:GetServerTimeNow()
-		for herdId, entry in pairs(herds) do
-			if not GameData.Formulas.herdPosition(entry, now) then
-				herds[herdId] = nil
-				recentlyShot[herdId] = nil
-			end
-		end
-	end
-
-	local function onRefused(herdId, reason)
-		local reasons = GameData.Herd.RefusalReasons
-		if reason == reasons.Gone or reason == reasons.Yours then
-			removeHerd(herdId)
-		elseif herds[herdId] then
-			recentlyShot[herdId] = os.clock()
-		end
-	end
-
 	if remotes.HerdSpawn then
 		track(remotes.HerdSpawn.OnClientEvent:Connect(addHerd))
 	end
@@ -1140,7 +1150,7 @@ function Framework.AddScript(Window, Gui)
 		track(remotes.HerdKill.OnClientEvent:Connect(removeHerd))
 	end
 	if remotes.HerdRefused then
-		track(remotes.HerdRefused.OnClientEvent:Connect(onRefused))
+		track(remotes.HerdRefused.OnClientEvent:Connect(removeHerd))
 	end
 
 	local function seedHerds()
@@ -1149,15 +1159,7 @@ function Framework.AddScript(Window, Gui)
 		if not listRemote or type(reach) ~= "number" then
 			return
 		end
-		local limit = math.min(reach, GameData.Herd.MaxStagesDrawn)
-		local watched = {}
-		for stage = 1, limit do
-			table.insert(watched, stage)
-		end
-		if remotes.HerdWatch then
-			send("HerdWatch", watched)
-		end
-		for stage = 1, limit do
+		for stage = 1, math.min(reach, GameData.Herd.MaxStagesDrawn) do
 			local ok, result = fire(listRemote, stage)
 			if ok and type(result) == "table" then
 				for _, entry in ipairs(result) do
@@ -1167,17 +1169,116 @@ function Framework.AddScript(Window, Gui)
 		end
 	end
 
-	local function shootOnce(ignoreRarity)
-		if not getCharacter() or not scopeReach then
+	local function rosterFor(stageName)
+		local cached = stageRoster[stageName]
+		if cached then
+			return cached
+		end
+		local list = {}
+		for index, row in ipairs(GameData.CreatureIndex) do
+			if row[3] == stageName and row[4] ~= "Mystery" then
+				table.insert(list, {name = row[1], rank = GameData.TierRank[row[4]] or 0, index = index})
+			end
+		end
+		table.sort(list, function(a, b)
+			if a.rank == b.rank then
+				return a.index < b.index
+			end
+			return a.rank < b.rank
+		end)
+		local places = {}
+		for place, item in ipairs(list) do
+			places[item.name] = place
+		end
+		cached = {count = #list, places = places}
+		stageRoster[stageName] = cached
+		return cached
+	end
+
+	local function entryValue(entry)
+		local info = GameData.Creatures[entry.Name]
+		if not info then
+			return 0
+		end
+		if info.tier == "Scaled" then
+			return GameData.Eggs.ScaledCash
+		end
+		local base = GameData.Formulas.stageCash(entry.Stage)
+		if info.tier == "Mystery" then
+			return base * GameData.Eggs.Position[#GameData.Eggs.Position] * GameData.Eggs.MysteryTimes
+		end
+		local roster = rosterFor(info.stage)
+		local place = roster.places[entry.Name]
+		if not place then
+			return base
+		end
+		return base * GameData.Formulas.slotValue(place, roster.count)
+	end
+
+	local function isBetter(a, b)
+		if not b then
+			return true
+		end
+		if state.targetPriority == "Nearest" then
+			return a.distance < b.distance
+		end
+		if state.targetPriority == "Rarest First" then
+			if a.rank ~= b.rank then
+				return a.rank > b.rank
+			end
+			if a.value ~= b.value then
+				return a.value > b.value
+			end
+			return a.distance < b.distance
+		end
+		if a.value ~= b.value then
+			return a.value > b.value
+		end
+		if a.rank ~= b.rank then
+			return a.rank > b.rank
+		end
+		return a.distance < b.distance
+	end
+
+	local function aimAt(position)
+		aimTarget = position
+		aimExpiry = os.clock() + 0.6
+	end
+
+	local function aimAligned(position)
+		local camera = Workspace.CurrentCamera
+		if not camera then
+			return true
+		end
+		local offset = position - camera.CFrame.Position
+		if offset.Magnitude < 0.01 then
+			return true
+		end
+		return camera.CFrame.LookVector:Dot(offset.Unit) > 0.9995
+	end
+
+	RunService:BindToRenderStep("SniperAim", Enum.RenderPriority.Camera.Value + 5, function()
+		if not aimTarget or os.clock() > aimExpiry then
+			aimTarget = nil
 			return
 		end
-		if os.clock() - lastSync > 12 then
-			lastSync = os.clock()
-			task.spawn(seedHerds)
+		local camera = Workspace.CurrentCamera
+		if camera then
+			camera.CFrame = CFrame.lookAt(camera.CFrame.Position, aimTarget)
+		end
+	end)
+
+	local function shootOnce(ignoreRarity)
+		if not getCharacter() then
+			return
+		end
+		if not scopeReach then
+			notifyOnce("noscopereach", "Auto Shoot", "Scope range module is unavailable")
+			return
 		end
 		local now = Workspace:GetServerTimeNow()
 		local minRank = ignoreRarity and 1 or (GameData.TierRank[state.minRarityShoot] or 1)
-		local best, bestPosition, bestRank, bestDistance = nil, nil, 0, 0
+		local best = nil
 		for herdId, entry in pairs(herds) do
 			local position = GameData.Formulas.herdPosition(entry, now)
 			local shotAt = recentlyShot[herdId]
@@ -1190,17 +1291,9 @@ function Framework.AddScript(Window, Gui)
 				if rank and rank >= minRank then
 					local okReach, reachable = pcall(scopeReach.canShoot, LocalPlayer, position.Z)
 					if okReach and reachable then
-						local distance = math.abs(position.X)
-						local better
-						if not best then
-							better = true
-						elseif state.targetPriority == "Nearest" then
-							better = distance < bestDistance
-						else
-							better = rank > bestRank or (rank == bestRank and distance < bestDistance)
-						end
-						if better then
-							best, bestPosition, bestRank, bestDistance = entry, position, rank, distance
+						local candidate = {entry = entry, position = position, rank = rank, value = entryValue(entry), distance = math.abs(position.X)}
+						if isBetter(candidate, best) then
+							best = candidate
 						end
 					end
 				end
@@ -1209,9 +1302,35 @@ function Framework.AddScript(Window, Gui)
 		if not best then
 			return
 		end
+		local target = best.entry
+		if state.aimCamera or scopeIsActive() then
+			aimAt(best.position)
+			local started = os.clock()
+			while os.clock() - started < 0.3 and not aimAligned(best.position) do
+				task.wait(0.03)
+				local tracked = herds[target.Id] and GameData.Formulas.herdPosition(target, Workspace:GetServerTimeNow())
+				if not tracked then
+					return
+				end
+				best.position = tracked
+				aimAt(tracked)
+			end
+		end
+		if not state.autoFire then
+			return
+		end
+		local finalPosition = herds[target.Id] and GameData.Formulas.herdPosition(target, Workspace:GetServerTimeNow())
+		if not finalPosition then
+			return
+		end
+		local okFinal, stillReachable = pcall(scopeReach.canShoot, LocalPlayer, finalPosition.Z)
+		if not okFinal or not stillReachable then
+			return
+		end
+		aimAt(finalPosition)
 		local luckyOn = LocalPlayer:GetAttribute(GameData.LuckySnipe.OffAttribute) ~= true
-		if send("ShotFx", bestPosition) and send("HerdShoot", best.Id, luckyOn) then
-			recentlyShot[best.Id] = os.clock()
+		if send("ShotFx", finalPosition) and send("HerdShoot", target.Id, luckyOn) then
+			recentlyShot[target.Id] = os.clock()
 		end
 	end
 
@@ -1292,17 +1411,11 @@ function Framework.AddScript(Window, Gui)
 		if not inventoryState or type(inventoryState.MaxEquipped) ~= "number" or inventoryState.MaxEquipped <= 0 then
 			return
 		end
-		local equipped = 0
-		local hasUnequipped = false
 		for _, pet in ipairs(inventoryState.Pets) do
-			if pet.Equipped == true then
-				equipped = equipped + 1
-			else
-				hasUnequipped = true
+			if pet.Equipped ~= true then
+				send("EggAction", "EquipBest")
+				return
 			end
-		end
-		if hasUnequipped and equipped < inventoryState.MaxEquipped then
-			send("EggAction", "EquipBest")
 		end
 	end
 
@@ -1449,7 +1562,7 @@ function Framework.AddScript(Window, Gui)
 		for _ in pairs(herds) do
 			tracked = tracked + 1
 		end
-		local active = (toggles.AutoShoot and toggles.AutoShoot.State()) or (toggles.KillAll and toggles.KillAll.State())
+		local active = toggles.AutoShoot and toggles.AutoShoot.State() or toggles.KillAll and toggles.KillAll.State()
 		local points = LocalPlayer:GetAttribute(GameData.Scope.PointsAttribute)
 		local requirement = "No data"
 		if type(points) == "number" then
@@ -1460,7 +1573,7 @@ function Framework.AddScript(Window, Gui)
 				requirement = "Maximum range reached"
 			end
 		end
-		return string.format("Stage: %s\nAnimals tracked: %d\nTarget: %s\nState: %s\nNext requirement: %s", stageName, tracked, state.targetPriority, active and "Attacking" or "Idle", requirement)
+		return string.format("Stage: %s\nAnimals alive: %d of %d\nTarget: %s\nState: %s\nNext requirement: %s", stageName, tracked, tracked, state.targetPriority, active and "Attacking" or "Idle", requirement)
 	end
 
 	local tabs = {}
@@ -1518,7 +1631,6 @@ function Framework.AddScript(Window, Gui)
 				shootOnce(false)
 			end)
 			if on then
-				lastSync = os.clock()
 				task.spawn(seedHerds)
 			end
 		end,
@@ -1538,9 +1650,9 @@ function Framework.AddScript(Window, Gui)
 	state.minRarityShoot = rarityShootDropdown.State() or RarityOrder[1]
 	local priorityDropdown = tabs.AutoFarm:CreateDropdown({
 		Name = "Target Priority",
-		Description = "Rarest First picks the highest rarity, Nearest picks the closest to the center",
-		Options = {"Rarest First", "Nearest"},
-		CurrentOption = "Rarest First",
+		Description = "Best Value targets the highest income, then rarity. Rarest First targets rarity. Nearest targets the closest to center",
+		Options = {"Best Value", "Rarest First", "Nearest"},
+		CurrentOption = "Best Value",
 		Flag = "SH_TargetPriority",
 		Callback = function(option)
 			if type(option) == "string" then
@@ -1548,7 +1660,25 @@ function Framework.AddScript(Window, Gui)
 			end
 		end,
 	})
-	state.targetPriority = priorityDropdown.State() or "Rarest First"
+	state.targetPriority = priorityDropdown.State() or "Best Value"
+	tabs.AutoFarm:CreateToggle({
+		Name = "Aim Camera",
+		Description = "Turns the camera onto the chosen target before firing, also while scoped",
+		Flag = "SH_AimCamera",
+		CurrentValue = true,
+		Callback = function(on)
+			state.aimCamera = on
+		end,
+	})
+	tabs.AutoFarm:CreateToggle({
+		Name = "Auto Fire After Aim",
+		Description = "Fires automatically once the camera is aligned with the target",
+		Flag = "SH_AutoFire",
+		CurrentValue = true,
+		Callback = function(on)
+			state.autoFire = on
+		end,
+	})
 	tabs.AutoFarm:CreateSlider({
 		Name = "Shot Delay",
 		Description = "Seconds between shots, never below the game cooldown",
@@ -1566,7 +1696,6 @@ function Framework.AddScript(Window, Gui)
 		Description = "Requests the animal list for reached stages",
 		Interact = "Refresh",
 		Callback = function()
-			lastSync = os.clock()
 			task.spawn(seedHerds)
 		end,
 	})
@@ -1587,7 +1716,6 @@ function Framework.AddScript(Window, Gui)
 				shootOnce(true)
 			end)
 			if on then
-				lastSync = os.clock()
 				task.spawn(seedHerds)
 			end
 		end,
@@ -1652,7 +1780,7 @@ function Framework.AddScript(Window, Gui)
 	tabs.Shop:CreateSection({Name = "Animals", Description = "Equip and sell animals"})
 	addToggle(tabs.Shop, "AutoEquipPets", {
 		Name = "Auto Equip Best Animals",
-		Description = "Fires Equip Best when free slots and unequipped animals exist, REMOTE-ONLY",
+		Description = "Fires Equip Best when unequipped animals exist, REMOTE-ONLY",
 		CurrentValue = false,
 		Callback = function(on)
 			setLoop("AutoEquipPets", on, function()
@@ -2094,23 +2222,18 @@ function Framework.AddScript(Window, Gui)
 		setLoop("ProgressRefresh", true, function()
 			return 1
 		end, function()
-			pruneHerds()
 			goalController:SetContent(nextGoalText())
 			stageController:SetContent(stageStatusText())
 		end)
 	end
-
-	local keepOnStop = {LuckySnipe = true, ShowMarker = true, AntiAfk = true, UsePathfinding = true}
 
 	tabs.Utils:CreateButton({
 		Name = "Stop All Automation",
 		Description = "Turns every automation off and clears queued movement",
 		Interact = "Stop",
 		Callback = function()
-			for key, object in pairs(toggles) do
-				if not keepOnStop[key] then
-					pcall(object.Set, false)
-				end
+			for _, object in pairs(toggles) do
+				pcall(object.Set, false)
 			end
 			for name in pairs(generation) do
 				generation[name] = generation[name] + 1
@@ -2152,9 +2275,6 @@ function Framework.AddScript(Window, Gui)
 			summary = summary .. " (" .. table.concat(missingNames, ", ", 1, math.min(3, #missingNames)) .. ")"
 		end
 		Gui:Notify({Title = "Startup Check", Content = summary, Duration = 4})
-		if not scopeReach then
-			Gui:Notify({Title = "Scope Reach", Content = "ScopeReach module not found, shooting is disabled", Duration = 4})
-		end
 	end
 
 	local function unload()
@@ -2183,7 +2303,10 @@ function Framework.AddScript(Window, Gui)
 			marker = nil
 		end
 		table.clear(herds)
-		table.clear(recentlyShot)
+		aimTarget = nil
+		pcall(function()
+			RunService:UnbindFromRenderStep("SniperAim")
+		end)
 	end
 
 	return {Tabs = tabs, Unload = unload}
