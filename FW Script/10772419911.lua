@@ -5,6 +5,7 @@ function Framework.AddScript(Window, Gui)
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 	local Workspace = game:GetService("Workspace")
 	local CollectionService = game:GetService("CollectionService")
+	local TweenService = game:GetService("TweenService")
 	local localPlayer = Players.LocalPlayer
 
 	local connections = { general = {}, stats = {}, monsters = {} }
@@ -16,6 +17,7 @@ function Framework.AddScript(Window, Gui)
 	local tagCache = {}
 	local monsterSet = {}
 	local idleConn = nil
+	local activeTween = nil
 	local atomsModule = nil
 
 	local state = {
@@ -47,6 +49,8 @@ function Framework.AddScript(Window, Gui)
 		trainFired = false,
 		lastTrainFire = 0,
 		lastAutoTrained = 0,
+		trainFiredAt = 0,
+		resumeHealth = 100,
 		winWorld = "Current World",
 		retreatHealth = 100,
 		startStage = 1,
@@ -67,7 +71,9 @@ function Framework.AddScript(Window, Gui)
 		farmDistance = 6,
 		farmHeight = 1,
 		transientSettle = 0.2,
-		trainResync = 8,
+		trainResync = 5,
+		trainIdle = 20,
+		tweenSpeed = 120,
 		winRadius = 300,
 		winClearGrace = 3,
 		winEmptyTimeout = 12,
@@ -846,6 +852,27 @@ function Framework.AddScript(Window, Gui)
 		return difference.Unit
 	end
 
+	local function cancelTween()
+		if activeTween then
+			activeTween:Cancel()
+			activeTween = nil
+		end
+	end
+
+	local function tweenTo(rootPart, targetCFrame)
+		cancelTween()
+		local distance = (rootPart.Position - targetCFrame.Position).Magnitude
+		local duration = math.max(0.15, distance / tuning.tweenSpeed)
+		local tween = TweenService:Create(rootPart, TweenInfo.new(duration, Enum.EasingStyle.Linear), { CFrame = targetCFrame })
+		activeTween = tween
+		tween:Play()
+		tween.Completed:Wait()
+		if activeTween == tween then
+			activeTween = nil
+		end
+		rootPart.AssemblyLinearVelocity = Vector3.zero
+	end
+
 	local function acquireMover(owner)
 		if state.moverOwner == owner then
 			return true
@@ -862,10 +889,20 @@ function Framework.AddScript(Window, Gui)
 		return true
 	end
 
+	local function takeMover(owner)
+		if state.moverOwner ~= nil and state.moverOwner ~= owner then
+			cancelTween()
+			state.moverOwner = owner
+			return
+		end
+		acquireMover(owner)
+	end
+
 	local function releaseMover(owner)
 		if state.moverOwner ~= owner then
 			return
 		end
+		cancelTween()
 		state.moverOwner = nil
 		local home = state.homeCFrame
 		state.homeCFrame = nil
@@ -952,6 +989,7 @@ function Framework.AddScript(Window, Gui)
 		local _, _, rootPart = getCharacter()
 		if not rootPart then
 			state.trainFired = false
+			state.trainFiredAt = 0
 			return
 		end
 		local index, station = chooseStation(data)
@@ -971,18 +1009,24 @@ function Framework.AddScript(Window, Gui)
 			return
 		end
 		local now = os.clock()
-		local stale = now - state.lastAutoTrained > tuning.trainResync and now - state.lastTrainFire > tuning.trainResync
-		if not state.trainFired or stale then
-			if callRemote("Train") then
-				state.trainFired = true
-				state.lastTrainFire = now
-			end
+		local confirmed = state.lastAutoTrained > state.trainFiredAt
+		local needsFire = not state.trainFired
+		if state.trainFired and not confirmed and now - state.trainFiredAt > tuning.trainResync then
+			needsFire = true
+		end
+		if state.trainFired and confirmed and now - state.lastAutoTrained > tuning.trainIdle then
+			needsFire = true
+		end
+		if needsFire and callRemote("Train") then
+			state.trainFired = true
+			state.trainFiredAt = now
 		end
 	end
 
 	local function resetTraining()
 		state.trainStation = 0
 		state.trainFired = false
+		state.trainFiredAt = 0
 	end
 
 	local function rebirthReady(data)
@@ -1220,7 +1264,7 @@ function Framework.AddScript(Window, Gui)
 		local lastZone = GameData.Worlds.globalZone(world, GameData.Worlds.StagesPerWorld)
 		local now = os.clock()
 		if state.winPhase == "base" then
-			if humanoid.Health < state.retreatHealth and now - state.winBaseSince < tuning.winHealWait then
+			if humanoid.Health < state.resumeHealth and now - state.winBaseSince < tuning.winHealWait then
 				return
 			end
 			local start = stageStartPosition(world, firstZone)
@@ -1228,11 +1272,11 @@ function Framework.AddScript(Window, Gui)
 				notifyOnce("winNoStart", "Stage start position not found")
 				return
 			end
-			rootPart.CFrame = CFrame.new(start)
+			tweenTo(rootPart, CFrame.new(start))
 			state.winZone = firstZone
 			state.winPhase = "fight"
-			state.winEnteredAt = now
-			state.winSeenAt = now
+			state.winEnteredAt = os.clock()
+			state.winSeenAt = state.winEnteredAt
 			state.winSeen = false
 			return
 		end
@@ -1240,7 +1284,7 @@ function Framework.AddScript(Window, Gui)
 			if humanoid.Health < state.retreatHealth then
 				local padPosition = padStandPosition(state.winZone)
 				if padPosition then
-					rootPart.CFrame = CFrame.new(padPosition)
+					tweenTo(rootPart, CFrame.new(padPosition))
 				end
 				task.wait(tuning.winPadSettle)
 				goToBase()
@@ -1263,7 +1307,7 @@ function Framework.AddScript(Window, Gui)
 		end
 		local padPosition = padStandPosition(state.winZone)
 		if padPosition then
-			rootPart.CFrame = CFrame.new(padPosition)
+			tweenTo(rootPart, CFrame.new(padPosition))
 		end
 		task.wait(tuning.winPadSettle)
 		if state.winZone >= lastZone then
@@ -1556,6 +1600,7 @@ function Framework.AddScript(Window, Gui)
 			idleConn:Disconnect()
 			idleConn = nil
 		end
+		cancelTween()
 		state.moverOwner = nil
 		state.homeCFrame = nil
 		state.transientLock = false
@@ -1717,13 +1762,16 @@ function Framework.AddScript(Window, Gui)
 	farmTab:CreateSection({ Name = "Auto Win", Description = "Clears stages in order and retreats to the win pad when health is low" })
 	registerToggle("AutoWin", farmTab:CreateToggle({
 		Name = "Auto Win",
-		Description = "Starts at the first stage, kills monsters stage by stage to the last stage, retreats to the stage win pad when health is low, returns to base and repeats",
+		Description = "Tweens through each stage, kills monsters, steps on the stage win pad after the stage is cleared, retreats to the pad when health is low, returns to base and repeats",
 		Flag = "swc_AutoWin",
 		CurrentValue = false,
 		Callback = function(value)
 			setActive("AutoWin", value)
 			state.winPhase = "base"
 			state.winBaseSince = 0
+			if value then
+				takeMover("Win")
+			end
 			setAutomationLoop("AutoWin", value, function()
 				return math.max(0.2, minIntervalOf("UseAbility"))
 			end, winTick)
@@ -1744,13 +1792,24 @@ function Framework.AddScript(Window, Gui)
 	})
 	farmTab:CreateSlider({
 		Name = "Retreat Health",
-		Description = "Teleport to the stage win pad when health drops below this value",
+		Description = "Tween to the stage win pad and return to base when health drops below this value",
 		Range = { 10, 1000 },
 		Increment = 10,
 		CurrentValue = 100,
 		Flag = "swc_RetreatHealth",
 		Callback = function(value)
 			state.retreatHealth = value
+		end,
+	})
+	farmTab:CreateSlider({
+		Name = "Resume Health",
+		Description = "After returning to base, wait until health reaches this value before the next run",
+		Range = { 10, 1000 },
+		Increment = 10,
+		CurrentValue = 100,
+		Flag = "swc_ResumeHealth",
+		Callback = function(value)
+			state.resumeHealth = value
 		end,
 	})
 	farmTab:CreateSlider({
@@ -1800,6 +1859,9 @@ function Framework.AddScript(Window, Gui)
 		Callback = function(value)
 			setActive("AutoTrain", value)
 			resetTraining()
+			if value then
+				takeMover("Train")
+			end
 			setAutomationLoop("AutoTrain", value, function()
 				return math.max(state.trainDelay, minIntervalOf("Train"))
 			end, function()
@@ -1909,6 +1971,9 @@ function Framework.AddScript(Window, Gui)
 		Callback = function(value)
 			setActive("AutoProgress", value)
 			resetTraining()
+			if value then
+				takeMover("Train")
+			end
 			setAutomationLoop("AutoProgress", value, function()
 				return math.max(state.progressDelay, minIntervalOf("Train"))
 			end, progressTick)
