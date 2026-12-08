@@ -10,7 +10,7 @@ local data = {
  {"Merge A Pet",10773816070,126966665845337,6},
  {"Snipe For Animals",10776692342,134649509355224,1},
  {"Throw An Egg Into Space",10775691788,128516664027669,1},
- {"Chop a GIANT Tree!",10771706392,115080437808566,1},
+ {"Chop a GIANT Tree!",10771706392,115080437808566,6},
 }
 
 local games = {}
