@@ -4,6 +4,7 @@ function Framework.AddScript(Window, Gui)
 	local Players = game:GetService("Players")
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 	local Workspace = game:GetService("Workspace")
+	local PathfindingService = game:GetService("PathfindingService")
 	local player = Players.LocalPlayer
 
 	local GameData = {}
@@ -359,7 +360,7 @@ function Framework.AddScript(Window, Gui)
 	local notified = {}
 	local remotes = {}
 	local belt = {}
-	local settings = { delay = 1, minTier = 1, sellTier = 0, spendPercent = 100, gear = "Slap", code = "", pet = nil }
+	local settings = { delay = 1, minTier = 1, sellTier = 0, spendPercent = 100, gear = "Slap", code = "", pet = nil, mode = "Teleport", speed = 32, hold = 3 }
 	local data = {}
 	local freePetStamp = os.clock()
 	local moving = false
@@ -369,6 +370,10 @@ function Framework.AddScript(Window, Gui)
 	local idleConn = nil
 	local statsConnections = {}
 	local petLookup = {}
+	local moveEpoch = 0
+	local naturalSpeed = nil
+	local appliedSpeed = nil
+	local settingFrames = {}
 
 	local function resolve(root, ...)
 		local current = root
@@ -594,7 +599,117 @@ function Framework.AddScript(Window, Gui)
 		return predicate()
 	end
 
-	local function withMovement(action)
+	local function flatDistance(first, second)
+		return math.sqrt((first.X - second.X) ^ 2 + (first.Z - second.Z) ^ 2)
+	end
+
+	local function applySpeed(humanoid)
+		if humanoid.WalkSpeed ~= appliedSpeed then
+			naturalSpeed = humanoid.WalkSpeed
+		end
+		appliedSpeed = settings.speed
+		humanoid.WalkSpeed = appliedSpeed
+	end
+
+	local function restoreSpeed()
+		local _, humanoid = getCharacter()
+		if humanoid and appliedSpeed and humanoid.WalkSpeed == appliedSpeed then
+			humanoid.WalkSpeed = naturalSpeed
+		end
+		appliedSpeed = nil
+	end
+
+	local function computePath(from, to)
+		local ok, points = pcall(function()
+			local path = PathfindingService:CreatePath({ AgentCanJump = true })
+			path:ComputeAsync(from, to)
+			if path.Status == Enum.PathStatus.Success then
+				return path:GetWaypoints()
+			end
+			return nil
+		end)
+		return ok and points or nil
+	end
+
+	local function tweenStep(rootPart, goal, elapsed)
+		local offset = goal - rootPart.Position
+		local travel = settings.speed * elapsed
+		rootPart.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+		if offset.Magnitude <= travel then
+			rootPart.CFrame = CFrame.new(goal)
+		else
+			rootPart.CFrame = CFrame.new(rootPart.Position + offset.Unit * travel)
+		end
+	end
+
+	local function moveTo(getPosition, range, holdTime)
+		local epoch = moveEpoch
+		local _, _, rootPart = getCharacter()
+		local position = getPosition()
+		if not rootPart or not position then
+			return false
+		end
+		local limit = os.clock() + flatDistance(rootPart.Position, position) / settings.speed + holdTime + 10
+		local waypoints = nil
+		if settings.mode == "Click To Move" then
+			waypoints = computePath(rootPart.Position, position)
+		end
+		local waypointIndex = 2
+		local arrivedAt = nil
+		local checkedAt = os.clock()
+		local checkedPosition = rootPart.Position
+		local elapsed = 0.03
+		local reached = false
+		while not unloaded and epoch == moveEpoch and os.clock() < limit do
+			local _, humanoid, currentRoot = getCharacter()
+			position = getPosition()
+			if currentRoot ~= rootPart or not position then
+				break
+			end
+			if settings.mode == "Teleport" then
+				teleport(position)
+			elseif settings.mode == "Tween" then
+				tweenStep(rootPart, position + Vector3.new(0, 3, 0), elapsed)
+			else
+				applySpeed(humanoid)
+				local goal = position
+				if waypoints and flatDistance(rootPart.Position, position) > 15 then
+					while waypoints[waypointIndex] and flatDistance(rootPart.Position, waypoints[waypointIndex].Position) < 4 do
+						waypointIndex = waypointIndex + 1
+					end
+					local waypoint = waypoints[waypointIndex]
+					if waypoint then
+						goal = waypoint.Position
+						if waypoint.Action == Enum.PathWaypointAction.Jump then
+							humanoid.Jump = true
+						end
+					end
+				end
+				humanoid:MoveTo(goal)
+				if os.clock() - checkedAt >= 1 then
+					if not arrivedAt and flatDistance(rootPart.Position, checkedPosition) < 1 then
+						humanoid.Jump = true
+					end
+					checkedAt = os.clock()
+					checkedPosition = rootPart.Position
+				end
+			end
+			if flatDistance(rootPart.Position, position) <= range then
+				arrivedAt = arrivedAt or os.clock()
+				if os.clock() - arrivedAt >= holdTime then
+					reached = true
+					break
+				end
+			else
+				arrivedAt = nil
+			end
+			elapsed = task.wait() or 0.03
+		end
+		restoreSpeed()
+		return reached
+	end
+
+	local function withMovement(action, stay)
 		if moving then
 			return
 		end
@@ -606,10 +721,16 @@ function Framework.AddScript(Window, Gui)
 		local origin = rootPart.CFrame
 		pcall(action)
 		local _, _, currentRoot = getCharacter()
-		if currentRoot == rootPart and not unloaded then
+		if not stay and settings.mode == "Teleport" and currentRoot == rootPart and not unloaded then
 			currentRoot.CFrame = origin
 		end
 		moving = false
+	end
+
+	local function goToPlot(name, range)
+		return moveTo(function()
+			return plotPosition(name)
+		end, range, 0)
 	end
 
 	local function isCarrying()
@@ -648,13 +769,29 @@ function Framework.AddScript(Window, Gui)
 		return start + direction * travelled
 	end
 
+	local function stillReachable(entry)
+		local position = beltPosition(entry)
+		local _, _, rootPart = getCharacter()
+		if not position or not rootPart then
+			return false
+		end
+		local travelTime = 0
+		if settings.mode ~= "Teleport" then
+			travelTime = flatDistance(rootPart.Position, position) / settings.speed
+		end
+		local travelled = (Workspace:GetServerTimeNow() - entry.SpawnTime + travelTime + settings.hold) * GameData.Belt.Speed
+		local conveyor = resolve(Workspace, GameData.Workspace.Conveyor)
+		local length = conveyor and conveyor:GetAttribute("Length") or GameData.Belt.Length
+		return travelled <= length - GameData.Inferred.BeltEndMargin
+	end
+
 	local function bestBeltPet()
 		local strength = attributeNumber("Strength")
 		local best = nil
 		for _, entry in pairs(belt) do
 			local info = GameData.Tiers[entry.Tier]
 			local mine = entry.ForUserId == nil or entry.ForUserId == player.UserId
-			if info and mine and entry.Tier >= settings.minTier and strength >= info.Strength and beltPosition(entry) then
+			if info and mine and entry.Tier >= settings.minTier and strength >= info.Strength and stillReachable(entry) then
 				if not best or entry.Tier > best.Tier then
 					best = entry
 				end
@@ -664,15 +801,22 @@ function Framework.AddScript(Window, Gui)
 	end
 
 	local function deliver()
-		if teleport(plotPosition(GameData.Workspace.DropZone)) then
+		if goToPlot(GameData.Workspace.DropZone, 3) then
 			waitFor(function()
 				return not isCarrying()
 			end, 4)
 		end
 	end
 
+	local function releaseStray()
+		if settings.mode ~= "Teleport" and not moving and not enabled.Merge and not enabled.Master then
+			send("DropCarry")
+		end
+	end
+
 	local function collectStep()
 		if isHolding() then
+			releaseStray()
 			return
 		end
 		if isCarrying() then
@@ -688,14 +832,12 @@ function Framework.AddScript(Window, Gui)
 			return
 		end
 		withMovement(function()
-			if not teleport(beltPosition(target)) then
+			local reached = moveTo(function()
+				return belt[target.Id] and beltPosition(target) or nil
+			end, 6, settings.hold)
+			if not reached then
 				return
 			end
-			task.wait(0.3)
-			if not belt[target.Id] or not teleport(beltPosition(target)) then
-				return
-			end
-			task.wait(0.1)
 			send("PickupPet", target.Id)
 			if waitFor(isCarrying, 2) then
 				deliver()
@@ -742,6 +884,16 @@ function Framework.AddScript(Window, Gui)
 		return first.tier == second.tier and firstLimited == secondLimited
 	end
 
+	local function goToPet(pet)
+		return moveTo(function()
+			return pet.folder.Parent and placedPosition(pet.folder) or nil
+		end, 2, 0)
+	end
+
+	local function heldPet()
+		return { tier = player:GetAttribute("HoldingTier"), limited = player:GetAttribute("HoldingLimited") }
+	end
+
 	local function mergeStep()
 		if player:GetAttribute("Perk_AutoMerge") == true then
 			notifyOnce("automerge", "Auto Merge", "Your game pass already merges pets")
@@ -752,11 +904,11 @@ function Framework.AddScript(Window, Gui)
 		end
 		local pets = myPlacedPets()
 		if isHolding() then
-			local held = { tier = player:GetAttribute("HoldingTier"), limited = player:GetAttribute("HoldingLimited") }
+			local held = heldPet()
 			for _, pet in ipairs(pets) do
 				if sameKind(held, pet) and pet.tier < GameData.PetSettings.MaxTier then
 					withMovement(function()
-						if teleport(placedPosition(pet.folder)) then
+						if goToPet(pet) then
 							task.wait(0.3)
 							send("MergePet", pet.id)
 							waitFor(function()
@@ -775,12 +927,12 @@ function Framework.AddScript(Window, Gui)
 				local first, second = pets[i], pets[j]
 				if sameKind(first, second) and first.tier < GameData.PetSettings.MaxTier and not first.blocked then
 					withMovement(function()
-						if not teleport(placedPosition(first.folder)) then
+						if not goToPet(first) then
 							return
 						end
 						task.wait(0.3)
 						send("LiftPlotPet", first.id)
-						if waitFor(isHolding, 2) and teleport(placedPosition(second.folder)) then
+						if waitFor(isHolding, 2) and sameKind(heldPet(), second) and goToPet(second) then
 							task.wait(0.3)
 							send("MergePet", second.id)
 							waitFor(function()
@@ -795,10 +947,16 @@ function Framework.AddScript(Window, Gui)
 	end
 
 	local function trainStep()
-		if moving or isCarrying() or isHolding() or player:GetAttribute("Training") == true then
+		if moving or isCarrying() or player:GetAttribute("Training") == true then
 			return
 		end
-		teleport(plotPosition(GameData.Workspace.BagMat))
+		if isHolding() then
+			releaseStray()
+			return
+		end
+		withMovement(function()
+			goToPlot(GameData.Workspace.BagMat, 1.5)
+		end, true)
 	end
 
 	local function boostStep()
@@ -972,6 +1130,9 @@ function Framework.AddScript(Window, Gui)
 
 	local function setAutomation(name, state)
 		enabled[name] = state and true or false
+		if not state then
+			moveEpoch = moveEpoch + 1
+		end
 		setLoop(name, function()
 			return enabled[name]
 		end, interval(automations[name].floor), automations[name].step)
@@ -1019,6 +1180,9 @@ function Framework.AddScript(Window, Gui)
 
 	local function setMaster(state)
 		enabled.Master = state and true or false
+		if not state then
+			moveEpoch = moveEpoch + 1
+		end
 		setLoop("Master", function()
 			return enabled.Master
 		end, interval(1), masterStep)
@@ -1059,6 +1223,36 @@ function Framework.AddScript(Window, Gui)
 		return controller
 	end
 
+	local function createSetting(kind, config)
+		local create = Gui["CreateSettings" .. kind]
+		local element = nil
+		if type(create) == "function" then
+			element = create(Gui, config)
+		else
+			local tab = Window:CreateTab("Settings", 4483362458)
+			element = tab["Create" .. kind](tab, config)
+		end
+		pcall(function()
+			table.insert(settingFrames, typeof(element) == "Instance" and element or element.Frame)
+		end)
+		return element
+	end
+
+	createSetting("Section", { Name = "Pet Punch Movement", Description = "How automation moves", Expanded = true })
+	local modeDropdown = createSetting("Dropdown", { Name = "Movement Mode", Description = "Used by collect, merge, train and move buttons", Options = { "Click To Move", "Tween", "Teleport" }, CurrentOption = "Teleport", Flag = "PPS_Mode", Callback = function(option)
+		settings.mode = option
+	end })
+	settings.mode = modeDropdown.State() or "Teleport"
+	createSetting("Slider", { Name = "Movement Speed", Description = "Speed for Click To Move and Tween", Range = { 16, 100 }, Increment = 1, CurrentValue = 32, Flag = "PPS_Speed", Callback = function(value)
+		settings.speed = value
+	end })
+	createSetting("Slider", { Name = "Pickup Hold", Description = "Time to stay beside a pet before picking it up", Range = { 0, 5 }, Increment = 0.5, CurrentValue = 3, Suffix = "s", Flag = "PPS_Hold", Callback = function(value)
+		settings.hold = value
+	end })
+	pcall(function()
+		Gui:EndSection({ Parent = Gui.SettingsContent })
+	end)
+
 	local statisticsTab = Window:CreateTab("Statistics", 4483362458)
 	local farmTab = Window:CreateTab("Auto Farm", 4483362458)
 	local trainingTab = Window:CreateTab("Training", 4483362458)
@@ -1084,8 +1278,8 @@ function Framework.AddScript(Window, Gui)
 	farmTab:CreateSection({ Name = "Master", Description = "Full progression" })
 	addToggle(farmTab, "Master", "Auto Progress", "Claim, buy, collect, merge and train in order. Moves your character", setMaster)
 	farmTab:CreateSection({ Name = "Pets", Description = "Collect and manage" })
-	addAutomation(farmTab, "Collect", "Auto Collect Pets", "Teleports to your best liftable belt pet and delivers it home")
-	addAutomation(farmTab, "Merge", "Auto Merge Pets", "Teleports between twin pets in your pen")
+	addAutomation(farmTab, "Collect", "Auto Collect Pets", "Holds beside your best liftable belt pet, then delivers it home")
+	addAutomation(farmTab, "Merge", "Auto Merge Pets", "Moves between twin pets in your pen")
 	addAutomation(farmTab, "EquipBest", "Auto Equip Best", "Places your best inventory pets")
 	addAutomation(farmTab, "Sell", "Auto Sell", "Sells non limited inventory pets up to the sell tier")
 	farmTab:CreateSlider({ Name = "Loop Delay", Description = "Delay between automation steps", Range = { 0.5, 10 }, Increment = 0.5, CurrentValue = 1, Suffix = "s", Flag = "PPS_Delay", Callback = function(value)
@@ -1227,15 +1421,15 @@ function Framework.AddScript(Window, Gui)
 	teleportTab:CreateButton({ Name = "Go Home", Description = "Uses the game's own home request", Interact = "Go", Callback = debounced("goHome", function()
 		send("GoHome")
 	end) })
-	teleportTab:CreateButton({ Name = "Bag Mat", Description = "Teleport to your training mat", Interact = "Go", Callback = debounced("goMat", function()
-		if not moving then
-			teleport(plotPosition(GameData.Workspace.BagMat))
-		end
+	teleportTab:CreateButton({ Name = "Bag Mat", Description = "Move to your training mat", Interact = "Go", Callback = debounced("goMat", function()
+		withMovement(function()
+			goToPlot(GameData.Workspace.BagMat, 3)
+		end, true)
 	end) })
-	teleportTab:CreateButton({ Name = "Drop Zone", Description = "Teleport to your pet drop zone", Interact = "Go", Callback = debounced("goDrop", function()
-		if not moving then
-			teleport(plotPosition(GameData.Workspace.DropZone))
-		end
+	teleportTab:CreateButton({ Name = "Drop Zone", Description = "Move to your pet drop zone", Interact = "Go", Callback = debounced("goDrop", function()
+		withMovement(function()
+			goToPlot(GameData.Workspace.DropZone, 3)
+		end, true)
 	end) })
 
 	local statusParagraph = paragraph(utilsTab, "Automation Status")
@@ -1411,7 +1605,7 @@ function Framework.AddScript(Window, Gui)
 		table.sort(running)
 		local target = bestBeltPet()
 		local eventId = Workspace:GetAttribute("EventId")
-		statusParagraph:SetContent("Running: " .. (#running > 0 and table.concat(running, ", ") or "None") .. "\nTarget: " .. (target and GameData.Tiers[target.Tier].Name or "None") .. "\nEvent: " .. (eventId and eventId ~= "" and eventId or "None"))
+		statusParagraph:SetContent("Movement: " .. settings.mode .. "\nRunning: " .. (#running > 0 and table.concat(running, ", ") or "None") .. "\nTarget: " .. (target and GameData.Tiers[target.Tier].Name or "None") .. "\nEvent: " .. (eventId and eventId ~= "" and eventId or "None"))
 	end
 
 	local function alive()
@@ -1438,6 +1632,14 @@ function Framework.AddScript(Window, Gui)
 
 	local function unload()
 		unloaded = true
+		moveEpoch = moveEpoch + 1
+		restoreSpeed()
+		for _, element in ipairs(settingFrames) do
+			pcall(function()
+				element:Destroy()
+			end)
+		end
+		table.clear(settingFrames)
 		for name in pairs(generation) do
 			generation[name] = generation[name] + 1
 		end
