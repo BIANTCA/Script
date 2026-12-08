@@ -908,12 +908,11 @@ function Framework.AddScript(Window, Gui)
 	}
 
 	local State = {
-		movementMethod = "Teleport",
+		movementMethod = "Click To Move",
 		movementTarget = "Collect Pad",
 		clickDestination = false,
 		showMarker = true,
 		usePathfinding = false,
-		tweenSpeed = 60,
 		arrivalDistance = 4,
 		moveTimeout = 10,
 		minRarityBuy = 1,
@@ -1213,13 +1212,13 @@ function Framework.AddScript(Window, Gui)
 	end
 
 	function Engine.tweenTo(target, ctx)
-		local _, _, rootPart = getCharacter()
+		local _, humanoid, rootPart = getCharacter()
 		if not rootPart then
 			return false
 		end
 		Engine.cancelTween()
 		local distance = (rootPart.Position - target).Magnitude
-		local duration = math.max(distance / math.max(State.tweenSpeed, 1), 0.05)
+		local duration = math.max(distance / math.max(humanoid.WalkSpeed, 1), 0.05)
 		CharacterController.set("MovementEngine", "Anchored", true)
 		local tween = TweenService:Create(rootPart, TweenInfo.new(duration, Enum.EasingStyle.Linear), {CFrame = CFrame.new(target) * rootPart.CFrame.Rotation})
 		Engine.tween = tween
@@ -1310,6 +1309,16 @@ function Framework.AddScript(Window, Gui)
 		return result
 	end
 
+	function Engine.settle(ctx)
+		local deadline = os.clock() + 1
+		while os.clock() < deadline do
+			if unloaded or not getCharacter() or (ctx and ctx.stopped()) then
+				return
+			end
+			task.wait(0.05)
+		end
+	end
+
 	function Engine.moveTo(position, options)
 		options = options or {}
 		local ctx = options.ctx
@@ -1326,10 +1335,13 @@ function Framework.AddScript(Window, Gui)
 		if method == "Teleport" then
 			rootPart.CFrame = CFrame.new(target) * rootPart.CFrame.Rotation
 			rootPart.AssemblyLinearVelocity = Vector3.zero
+			Engine.settle(ctx)
 			return true
 		end
 		if method == "Tween" then
-			return Engine.tweenTo(target, ctx)
+			local tweened = Engine.tweenTo(target, ctx)
+			Engine.settle(ctx)
+			return tweened
 		end
 		if Engine.walkTo(target, within, ctx) then
 			return true
@@ -1337,7 +1349,9 @@ function Framework.AddScript(Window, Gui)
 		if unloaded or not getCharacter() or (ctx and ctx.stopped()) then
 			return false
 		end
-		return Engine.tweenTo(target, ctx)
+		local fallback = Engine.tweenTo(target, ctx)
+		Engine.settle(ctx)
+		return fallback
 	end
 
 	local Scheduler = {queue = {}, running = nil, served = {}, counter = 0, origin = nil}
@@ -2402,9 +2416,9 @@ function Framework.AddScript(Window, Gui)
 		tab:CreateSection({Name = "Movement", Description = "How the character moves"})
 		local methodDropdown = tab:CreateDropdown({
 			Name = "Movement Method",
-			Description = "Used by every movement job",
+			Description = "Used by every movement job. Tween uses your current walk speed. Teleport and Tween wait 1 second after each move",
 			Options = {"Teleport", "Tween", "Click To Move"},
-			CurrentOption = "Teleport",
+			CurrentOption = "Click To Move",
 			MultipleOptions = false,
 			Flag = "LJ_MovementMethod",
 			Callback = function(option)
@@ -2444,17 +2458,6 @@ function Framework.AddScript(Window, Gui)
 			CurrentValue = false,
 			Callback = function(state)
 				State.usePathfinding = state
-			end
-		})
-		tab:CreateSlider({
-			Name = "Tween Speed",
-			Description = "Studs per second for Tween",
-			Range = {10, 200},
-			Increment = 5,
-			CurrentValue = 60,
-			Flag = "LJ_TweenSpeed",
-			Callback = function(value)
-				State.tweenSpeed = value
 			end
 		})
 		tab:CreateSlider({
