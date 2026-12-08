@@ -50,9 +50,7 @@ function Framework.AddScript(Window, Gui)
 		lastTrainFire = 0,
 		lastAutoTrained = 0,
 		trainFiredAt = 0,
-		resumeHealth = 100,
 		winWorld = "Current World",
-		retreatHealth = 100,
 		startStage = 1,
 		winPhase = "base",
 		winZone = 0,
@@ -61,7 +59,6 @@ function Framework.AddScript(Window, Gui)
 		winFirstSeenAt = 0,
 		padReturnSeconds = 3,
 		winSeen = false,
-		winBaseSince = 0,
 		auraDelay = 15,
 		lastAuraBuy = 0,
 		pendingAura = "",
@@ -81,7 +78,6 @@ function Framework.AddScript(Window, Gui)
 		winEmptyTimeout = 12,
 		winStageTimeout = 90,
 		winPadSettle = 1.5,
-		winHealWait = 20,
 		auraConfirmTimeout = 10,
 	}
 
@@ -1248,7 +1244,6 @@ function Framework.AddScript(Window, Gui)
 			rootPart.CFrame = state.homeCFrame
 		end
 		state.winPhase = "base"
-		state.winBaseSince = os.clock()
 	end
 
 	local function enterStage(rootPart, world, zone)
@@ -1274,7 +1269,7 @@ function Framework.AddScript(Window, Gui)
 
 	local function winTick()
 		local data = getPlayerData()
-		local _, humanoid, rootPart = getCharacter()
+		local _, _, rootPart = getCharacter()
 		if not data or not rootPart or state.transientLock then
 			return
 		end
@@ -1287,9 +1282,6 @@ function Framework.AddScript(Window, Gui)
 		local lastZone = GameData.Worlds.globalZone(world, GameData.Worlds.StagesPerWorld)
 		local now = os.clock()
 		if state.winPhase == "base" then
-			if humanoid.Health < state.resumeHealth and now - state.winBaseSince < tuning.winHealWait then
-				return
-			end
 			if not enterStage(rootPart, world, firstZone) then
 				notifyOnce("winNoStart", "Stage position not found")
 			end
@@ -1302,10 +1294,6 @@ function Framework.AddScript(Window, Gui)
 			end
 			task.wait(tuning.winPadSettle)
 			goToBase()
-			return
-		end
-		if humanoid.Health < state.retreatHealth then
-			state.winPhase = "pad"
 			return
 		end
 		local monster = findNearestMonster(rootPart.Position, tuning.winRadius)
@@ -1781,7 +1769,6 @@ function Framework.AddScript(Window, Gui)
 		Callback = function(value)
 			setActive("AutoWin", value)
 			state.winPhase = "base"
-			state.winBaseSince = 0
 			if value then
 				takeMover("Win")
 			end
@@ -1804,17 +1791,6 @@ function Framework.AddScript(Window, Gui)
 		end,
 	})
 	farmTab:CreateSlider({
-		Name = "Retreat Health",
-		Description = "Tween to the stage win pad and return to base when health drops below this value",
-		Range = { 10, 1000 },
-		Increment = 10,
-		CurrentValue = 100,
-		Flag = "swc_RetreatHealth",
-		Callback = function(value)
-			state.retreatHealth = value
-		end,
-	})
-	farmTab:CreateSlider({
 		Name = "Pad Return Time",
 		Description = "If killing a stage's monsters takes longer than this, step on that stage win pad after clearing it",
 		Range = { 1, 30 },
@@ -1824,17 +1800,6 @@ function Framework.AddScript(Window, Gui)
 		Flag = "swc_PadReturnTime",
 		Callback = function(value)
 			state.padReturnSeconds = value
-		end,
-	})
-	farmTab:CreateSlider({
-		Name = "Resume Health",
-		Description = "After returning to base, wait until health reaches this value before the next run",
-		Range = { 10, 1000 },
-		Increment = 10,
-		CurrentValue = 100,
-		Flag = "swc_ResumeHealth",
-		Callback = function(value)
-			state.resumeHealth = value
 		end,
 	})
 	farmTab:CreateSlider({
