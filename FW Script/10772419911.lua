@@ -43,6 +43,22 @@ function Framework.AddScript(Window, Gui)
 		hatchDelay = 1,
 		claimDelay = 10,
 		progressDelay = 0.2,
+		trainStation = 0,
+		trainFired = false,
+		lastTrainFire = 0,
+		lastAutoTrained = 0,
+		winWorld = "Current World",
+		retreatHealth = 100,
+		startStage = 1,
+		winPhase = "base",
+		winZone = 0,
+		winEnteredAt = 0,
+		winSeenAt = 0,
+		winSeen = false,
+		winBaseSince = 0,
+		auraDelay = 15,
+		lastAuraBuy = 0,
+		pendingAura = "",
 	}
 
 	local tuning = {
@@ -51,6 +67,14 @@ function Framework.AddScript(Window, Gui)
 		farmDistance = 6,
 		farmHeight = 1,
 		transientSettle = 0.2,
+		trainResync = 8,
+		winRadius = 300,
+		winClearGrace = 3,
+		winEmptyTimeout = 12,
+		winStageTimeout = 90,
+		winPadSettle = 1.5,
+		winHealWait = 20,
+		auraConfirmTimeout = 10,
 	}
 
 	local progressionSpeedup = 2
@@ -227,7 +251,7 @@ function Framework.AddScript(Window, Gui)
 		},
 		NumberSuffixes = { "", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc", "Ud", "Dd", "Td", "Qad", "Qid", "Sxd", "Spd", "Ocd", "Nod", "Vg" },
 		Flow = {
-			ProgressChain = { "Claim", "EquipPets", "Hatch", "Rebirth", "Train" },
+			ProgressChain = { "Claim", "EquipPets", "Aura", "Hatch", "Rebirth", "Train" },
 			PlaytimeGiftIds = { "min5", "min15", "min60" },
 			ReportWindows = { "Rebirth", "Daily", "Auras", "Pets", "Quests", "StarterOffer", "Egg", "Settings", "Rewards", "Worlds", "" },
 		},
@@ -927,6 +951,7 @@ function Framework.AddScript(Window, Gui)
 		end
 		local _, _, rootPart = getCharacter()
 		if not rootPart then
+			state.trainFired = false
 			return
 		end
 		local index, station = chooseStation(data)
@@ -935,17 +960,29 @@ function Framework.AddScript(Window, Gui)
 			return
 		end
 		local hitBox = GameData.TrainingStations.findHitBox(station)
-		if not hitBox then
+		if not hitBox or not acquireMover(owner) then
 			return
 		end
-		if not acquireMover(owner) then
-			return
-		end
-		if (rootPart.Position - hitBox.Position).Magnitude > tuning.stationReach then
+		local isNear = (rootPart.Position - hitBox.Position).Magnitude <= tuning.stationReach
+		if index ~= state.trainStation or not isNear then
 			rootPart.CFrame = CFrame.new(hitBox.Position + tuning.stationStandOffset)
+			state.trainStation = index
+			state.trainFired = false
 			return
 		end
-		callRemote("Train")
+		local now = os.clock()
+		local stale = now - state.lastAutoTrained > tuning.trainResync and now - state.lastTrainFire > tuning.trainResync
+		if not state.trainFired or stale then
+			if callRemote("Train") then
+				state.trainFired = true
+				state.lastTrainFire = now
+			end
+		end
+	end
+
+	local function resetTraining()
+		state.trainStation = 0
+		state.trainFired = false
 	end
 
 	local function rebirthReady(data)
@@ -1048,16 +1085,16 @@ function Framework.AddScript(Window, Gui)
 		end
 	end
 
-	local function attackTick(withMove)
+	local function attackTick(withMove, owner, radius)
 		local _, _, rootPart = getCharacter()
 		if not rootPart or state.transientLock then
 			return
 		end
-		local monster, position = findNearestMonster(rootPart.Position, state.searchRadius)
+		local monster, position = findNearestMonster(rootPart.Position, radius or state.searchRadius)
 		if not monster then
 			return
 		end
-		if withMove and acquireMover("Farm") then
+		if withMove and acquireMover(owner or "Farm") then
 			if (rootPart.Position - position).Magnitude > tuning.farmDistance + 2 then
 				local away = flatDirection(position, rootPart.Position) or Vector3.new(0, 0, 1)
 				local standAt = position + away * tuning.farmDistance + Vector3.new(0, tuning.farmHeight, 0)
@@ -1125,6 +1162,155 @@ function Framework.AddScript(Window, Gui)
 		end
 	end
 
+	local function findPad(zone)
+		return findTagged(GameData.Zones.WinsPadTag, function(instance)
+			return instance:GetAttribute(GameData.Zones.ZoneIdAttribute) == zone and instance:GetAttribute(GameData.Zones.WinsPadKindAttribute) == "free"
+		end)
+	end
+
+	local function worldStartPosition(world)
+		local origin = Workspace:GetAttribute("WorldOrigin" .. world)
+		if typeof(origin) ~= "Vector3" then
+			origin = GameData.Worlds.Offsets[world]
+		end
+		return origin + Vector3.new(0, GameData.Worlds.LobbyArrival.Position.Y, GameData.Worlds.LeaveLobbyZ - 4)
+	end
+
+	local function padStandPosition(zone)
+		local position = pivotPosition(findPad(zone))
+		if position then
+			return position + Vector3.new(0, 3, 0)
+		end
+		return nil
+	end
+
+	local function stageStartPosition(world, zone)
+		if zone == GameData.Worlds.globalZone(world, 1) then
+			return worldStartPosition(world)
+		end
+		return padStandPosition(zone - 1)
+	end
+
+	local function resolveWinWorld(data)
+		local world = tonumber(state.winWorld) or data.currentWorld
+		return math.clamp(world, 1, data.unlockedWorld)
+	end
+
+	local function goToBase()
+		local _, _, rootPart = getCharacter()
+		if rootPart and state.homeCFrame then
+			rootPart.CFrame = state.homeCFrame
+		end
+		state.winPhase = "base"
+		state.winBaseSince = os.clock()
+	end
+
+	local function winTick()
+		local data = getPlayerData()
+		local _, humanoid, rootPart = getCharacter()
+		if not data or not rootPart or state.transientLock then
+			return
+		end
+		if not acquireMover("Win") then
+			notifyOnce("winBusy", "Another movement automation is active")
+			return
+		end
+		local world = resolveWinWorld(data)
+		local firstZone = GameData.Worlds.globalZone(world, math.clamp(state.startStage, 1, GameData.Worlds.StagesPerWorld))
+		local lastZone = GameData.Worlds.globalZone(world, GameData.Worlds.StagesPerWorld)
+		local now = os.clock()
+		if state.winPhase == "base" then
+			if humanoid.Health < state.retreatHealth and now - state.winBaseSince < tuning.winHealWait then
+				return
+			end
+			local start = stageStartPosition(world, firstZone)
+			if not start then
+				notifyOnce("winNoStart", "Stage start position not found")
+				return
+			end
+			rootPart.CFrame = CFrame.new(start)
+			state.winZone = firstZone
+			state.winPhase = "fight"
+			state.winEnteredAt = now
+			state.winSeenAt = now
+			state.winSeen = false
+			return
+		end
+		if state.winPhase == "fight" then
+			if humanoid.Health < state.retreatHealth then
+				local padPosition = padStandPosition(state.winZone)
+				if padPosition then
+					rootPart.CFrame = CFrame.new(padPosition)
+				end
+				task.wait(tuning.winPadSettle)
+				goToBase()
+				return
+			end
+			local monster = findNearestMonster(rootPart.Position, tuning.winRadius)
+			if monster then
+				state.winSeen = true
+				state.winSeenAt = now
+				attackTick(true, "Win", tuning.winRadius)
+				castTick("special", GameData.Combat.SpecialCooldown)
+				castTick("ultimate", GameData.Combat.UltimateCooldown)
+				return
+			end
+			local cleared = (state.winSeen and now - state.winSeenAt > tuning.winClearGrace) or (not state.winSeen and now - state.winEnteredAt > tuning.winEmptyTimeout) or now - state.winEnteredAt > tuning.winStageTimeout
+			if cleared then
+				state.winPhase = "collect"
+			end
+			return
+		end
+		local padPosition = padStandPosition(state.winZone)
+		if padPosition then
+			rootPart.CFrame = CFrame.new(padPosition)
+		end
+		task.wait(tuning.winPadSettle)
+		if state.winZone >= lastZone then
+			goToBase()
+			return
+		end
+		state.winZone = state.winZone + 1
+		state.winPhase = "fight"
+		state.winEnteredAt = os.clock()
+		state.winSeenAt = state.winEnteredAt
+		state.winSeen = false
+	end
+
+	local function nextAuraToBuy(data)
+		local best = nil
+		for _, definition in ipairs(GameData.Auras) do
+			if definition.withdrawn ~= true and (definition.price or 0) > 0 and table.find(data.ownedAuras, definition.id) == nil and (best == nil or definition.price < best.price) then
+				best = definition
+			end
+		end
+		return best
+	end
+
+	local function auraTick(data)
+		local pending = state.pendingAura
+		if pending ~= "" then
+			if table.find(data.ownedAuras, pending) then
+				if data.equippedAura == pending or callRemote("ToggleAuraEquipped", pending) then
+					state.pendingAura = ""
+				end
+			elseif os.clock() - state.lastAuraBuy > tuning.auraConfirmTimeout then
+				state.pendingAura = ""
+			end
+			return false
+		end
+		local definition = nextAuraToBuy(data)
+		if not definition or data.wins < definition.price or os.clock() - state.lastAuraBuy < state.auraDelay then
+			return false
+		end
+		if callRemote("BuyAura", definition.id) then
+			state.lastAuraBuy = os.clock()
+			state.pendingAura = definition.id
+			return true
+		end
+		return false
+	end
+
 	local progressActions = {}
 
 	progressActions.Claim = function(data)
@@ -1143,6 +1329,13 @@ function Framework.AddScript(Window, Gui)
 			equipPetsTick(data)
 		end
 		return false
+	end
+
+	progressActions.Aura = function(data)
+		if state.active.AutoAura then
+			return false
+		end
+		return auraTick(data)
 	end
 
 	progressActions.Hatch = function(data)
@@ -1400,8 +1593,16 @@ function Framework.AddScript(Window, Gui)
 	local rebirthedRemote = resolvedRemotes.Rebirthed
 	if rebirthedRemote then
 		table.insert(connections.general, rebirthedRemote.OnClientEvent:Connect(function(total)
+			resetTraining()
 			Gui:Notify({ Title = "Sword Cat", Content = "Rebirth complete: " .. formatStatValue(total), Duration = 3 })
 			markStatsDirty()
+		end))
+	end
+
+	local autoTrainedRemote = resolvedRemotes.AutoTrained
+	if autoTrainedRemote then
+		table.insert(connections.general, autoTrainedRemote.OnClientEvent:Connect(function()
+			state.lastAutoTrained = os.clock()
 		end))
 	end
 
@@ -1444,7 +1645,7 @@ function Framework.AddScript(Window, Gui)
 			setAutomationLoop("AutoAttack", value, function()
 				return math.max(state.attackDelay, minIntervalOf("UseAbility"), GameData.Combat.Attack.Cooldown)
 			end, function()
-				attackTick(state.moveToTarget)
+				attackTick(state.moveToTarget, "Farm")
 			end)
 			if not value then
 				releaseMover("Farm")
@@ -1513,6 +1714,57 @@ function Framework.AddScript(Window, Gui)
 		end,
 	})
 
+	farmTab:CreateSection({ Name = "Auto Win", Description = "Clears stages in order and retreats to the win pad when health is low" })
+	registerToggle("AutoWin", farmTab:CreateToggle({
+		Name = "Auto Win",
+		Description = "Starts at the first stage, kills monsters stage by stage to the last stage, retreats to the stage win pad when health is low, returns to base and repeats",
+		Flag = "swc_AutoWin",
+		CurrentValue = false,
+		Callback = function(value)
+			setActive("AutoWin", value)
+			state.winPhase = "base"
+			state.winBaseSince = 0
+			setAutomationLoop("AutoWin", value, function()
+				return math.max(0.2, minIntervalOf("UseAbility"))
+			end, winTick)
+			if not value then
+				releaseMover("Win")
+			end
+		end,
+	}))
+	farmTab:CreateDropdown({
+		Name = "Win World",
+		Description = "World whose stages are cleared; limited to your unlocked world",
+		Options = { "Current World", "1", "2", "3" },
+		CurrentOption = "Current World",
+		Flag = "swc_WinWorld",
+		Callback = function(option)
+			state.winWorld = option
+		end,
+	})
+	farmTab:CreateSlider({
+		Name = "Retreat Health",
+		Description = "Teleport to the stage win pad when health drops below this value",
+		Range = { 10, 1000 },
+		Increment = 10,
+		CurrentValue = 100,
+		Flag = "swc_RetreatHealth",
+		Callback = function(value)
+			state.retreatHealth = value
+		end,
+	})
+	farmTab:CreateSlider({
+		Name = "Start Stage",
+		Description = "Stage number inside the world where each run begins",
+		Range = { 1, 18 },
+		Increment = 1,
+		CurrentValue = 1,
+		Flag = "swc_StartStage",
+		Callback = function(value)
+			state.startStage = value
+		end,
+	})
+
 	local stationOptions = { "Best Unlocked" }
 	for index, definition in ipairs(GameData.TrainingStations.List) do
 		table.insert(stationOptions, index .. " " .. definition.theme)
@@ -1542,11 +1794,12 @@ function Framework.AddScript(Window, Gui)
 	})
 	registerToggle("AutoTrain", trainingTab:CreateToggle({
 		Name = "Auto Train",
-		Description = "Teleports to the station and fires Train; server distance rules are not in the provided files",
+		Description = "Teleports to the best unlocked station, fires Train once per arrival and again after a rebirth",
 		Flag = "swc_AutoTrain",
 		CurrentValue = false,
 		Callback = function(value)
 			setActive("AutoTrain", value)
+			resetTraining()
 			setAutomationLoop("AutoTrain", value, function()
 				return math.max(state.trainDelay, minIntervalOf("Train"))
 			end, function()
@@ -1655,6 +1908,7 @@ function Framework.AddScript(Window, Gui)
 		CurrentValue = false,
 		Callback = function(value)
 			setActive("AutoProgress", value)
+			resetTraining()
 			setAutomationLoop("AutoProgress", value, function()
 				return math.max(state.progressDelay, minIntervalOf("Train"))
 			end, progressTick)
@@ -1774,6 +2028,35 @@ function Framework.AddScript(Window, Gui)
 		Flag = "swc_Aura",
 		Callback = function(option)
 			state.selectedAura = option
+		end,
+	})
+	registerToggle("AutoAura", shopTab:CreateToggle({
+		Name = "Auto Buy Aura",
+		Description = "Buys the cheapest unowned aura when wins cover its price, then equips it; the price currency is assumed to be wins",
+		Flag = "swc_AutoAura",
+		CurrentValue = false,
+		Callback = function(value)
+			setActive("AutoAura", value)
+			setAutomationLoop("AutoAura", value, function()
+				return math.max(2, minIntervalOf("BuyAura"))
+			end, function()
+				local data = getPlayerData()
+				if data then
+					auraTick(data)
+				end
+			end)
+		end,
+	}))
+	shopTab:CreateSlider({
+		Name = "Aura Buy Interval",
+		Description = "Minimum seconds between aura purchase attempts",
+		Range = { 5, 120 },
+		Increment = 5,
+		CurrentValue = 15,
+		Suffix = "s",
+		Flag = "swc_AuraBuyInterval",
+		Callback = function(value)
+			state.auraDelay = value
 		end,
 	})
 	shopTab:CreateButton({
@@ -1973,14 +2256,6 @@ function Framework.AddScript(Window, Gui)
 				end,
 				OnCancel = function() end,
 			})
-		end),
-	})
-	experimentalTab:CreateButton({
-		Name = "Buy Selected Aura",
-		Description = "Warning: the aura price currency is not stated in the files",
-		Interact = "Buy",
-		Callback = debounced("buyAura", function()
-			Gui:Notify({ Title = "Sword Cat", Content = "Unverified: needs more data", Duration = 3 })
 		end),
 	})
 	experimentalTab:CreateToggle({
