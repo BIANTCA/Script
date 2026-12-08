@@ -2,1145 +2,4792 @@ local Framework = {}
 
 function Framework.AddScript(Window, Gui)
 	local Players = game:GetService("Players")
+	local ReplicatedStorage = game:GetService("ReplicatedStorage")
+	local Workspace = game:GetService("Workspace")
+	local RunService = game:GetService("RunService")
 	local TweenService = game:GetService("TweenService")
 	local UserInputService = game:GetService("UserInputService")
-	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 	local PathfindingService = game:GetService("PathfindingService")
-	local Workspace = game:GetService("Workspace")
-	local LocalPlayer = Players.LocalPlayer
+	local player = Players.LocalPlayer
 
-	local GameData = {
-	Rarities = {
-		{name = "Common", colour = {170,170,176}},
-		{name = "Uncommon", colour = {84,200,76}},
-		{name = "Rare", colour = {60,130,240}},
-		{name = "Epic", colour = {170,80,230}},
-		{name = "Legendary", colour = {255,190,40}},
-		{name = "Mythic", colour = {230,50,60}},
-		{name = "Godly", colour = {255,240,190}},
-		{name = "Secret", colour = {28,28,34}},
-		{name = "Celestial", colour = {100,225,255}},
-		{name = "Transcendent", colour = {255,64,200}, gradient = "Rainbow"},
-		{name = "Eternal", colour = {255,140,20}, gradient = "Flame"},
-		{name = "Omega", colour = {255,255,255}, gradient = "Eclipse"},
-		{name = "Infinity", colour = {90,50,255}, gradient = "Starfield", unlocksAt = 1794070800},
-		{name = "Divine", colour = {255,175,160}, gradient = "Dawn"},
-		{name = "Dimensional", colour = {0,214,186}, gradient = "Rift"},
-		{name = "Primordial", colour = {122,160,46}, gradient = "Amber"}
+	local GameData = {}
+	GameData.Inferred = {}
+	GameData.Config = {}
+	GameData.Eggs = {}
+	GameData.Weekly = {}
+	GameData.WinterPass = {}
+	GameData.Daily = {}
+	GameData.Advent = {}
+	GameData.Forever = {}
+	GameData.PlayGifts = {}
+	GameData.Quests = {}
+	GameData.LuckyCatch = {}
+	GameData.Mecha = {}
+	GameData.LiveOps = {}
+	GameData.RainbowEgg = {}
+	GameData.Settings = {}
+	GameData.Supporter = {}
+	GameData.LiftLevels = {}
+	GameData.LikeRules = {}
+	GameData.HatchFeed = {}
+	GameData.Misc = {}
+	GameData.Config.Zones = {
+	{
+		["id"] = "town",
+		["name"] = "Egg Town",
+		["rarity"] = "Common",
+		["from"] = 0,
+		["to"] = 100
 	},
-	RarityOrder = {"Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Godly", "Secret", "Celestial", "Transcendent", "Eternal", "Omega", "Infinity", "Divine", "Dimensional", "Primordial"},
-	LimitedRarity = 17,
-	LimitedRarityName = "Limited",
-	Units = {
-		["RookieLumberjack"] = {name = "Rookie Lumberjack", rarity = 1, rollOdds = 3, productId = 3722877896},
-		["BeaverBuddy"] = {name = "Beaver Buddy", rarity = 1, rollOdds = 5, productId = 3722878042},
-		["HandSawHank"] = {name = "Hand-Saw Hank", rarity = 1, rollOdds = 6, productId = 3722878171},
-		["TinCanSawbot"] = {name = "Tin Can Sawbot", rarity = 1, rollOdds = 14, productId = 3722878537},
-		["DrillBeak"] = {name = "Drill-Beak", rarity = 1, rollOdds = 11, productId = 3722878403},
-		["ChopChicken"] = {name = "Chop-Chicken", rarity = 1, rollOdds = 8, productId = 3722878302},
-		["AxeSquirrel"] = {name = "Axe Squirrel", rarity = 1, rollOdds = 18, productId = 3722878646},
-		["ToolboxRaccoon"] = {name = "Toolbox Raccoon", rarity = 1, rollOdds = 23, productId = 3722878718},
-		["MiniForklift"] = {name = "Mini Forklift", rarity = 2, rollOdds = 90, productId = 3722879076},
-		["ChainsawKid"] = {name = "Chainsaw Kid", rarity = 2, rollOdds = 30, productId = 3722878818},
-		["BeaverForeman"] = {name = "Beaver Foreman", rarity = 2, rollOdds = 45, productId = 3722878909},
-		["StumpWalker"] = {name = "Stump Walker", rarity = 2, rollOdds = 105, productId = 3722879148},
-		["AxeJuggler"] = {name = "Axe Juggler", rarity = 2, rollOdds = 67, productId = 3722879003},
-		["FlyingSquirrelPilot"] = {name = "Flying Squirrel Pilot", rarity = 2, rollOdds = 130, productId = 3722879246},
-		["LogRoller"] = {name = "Log Roller", rarity = 2, rollOdds = 170, productId = 3722879320},
-		["WoodpeckerSquad"] = {name = "Woodpecker Squad", rarity = 2, rollOdds = 220, productId = 3722879451},
-		["BearLumberjack"] = {name = "Bear Lumberjack", rarity = 3, rollOdds = 240, productId = 3722879547},
-		["HelicopterLumberjack"] = {name = "Helicopter Lumberjack", rarity = 3, rollOdds = 384, productId = 3722879635},
-		["ChainsawSkateboarder"] = {name = "Chainsaw Skateboarder", rarity = 3, rollOdds = 600, productId = 3722879724},
-		["AxeCannonEngineer"] = {name = "Axe Cannon Engineer", rarity = 3, rollOdds = 960, productId = 3722879853},
-		["BeaverBulldozer"] = {name = "Beaver Bulldozer", rarity = 3, rollOdds = 1320, productId = 3722879933},
-		["SawDroneController"] = {name = "Saw Drone Controller", rarity = 3, rollOdds = 2400, productId = 3722880034},
-		["CircularSawThrower"] = {name = "Circular Saw Thrower", rarity = 3, rollOdds = 3100, productId = 3722880152},
-		["FourArmWoodbot"] = {name = "Four-Arm Woodbot", rarity = 3, rollOdds = 4000, productId = 3722880234},
-		["ChainsawTricycle"] = {name = "Chainsaw Tricycle", rarity = 4, rollOdds = 5000, productId = 3722880331},
-		["DroneLumberjack"] = {name = "Lumberjack on a Drone", rarity = 4, rollOdds = 5600, productId = 3722880727},
-		["WoodpeckerJet"] = {name = "Woodpecker Jet", rarity = 4, rollOdds = 6400, productId = 3722880874},
-		["WalkingSawmill"] = {name = "Walking Sawmill", rarity = 4, rollOdds = 7200, productId = 3722881036},
-		["BeaverExcavator"] = {name = "Mega Beaver Excavator", rarity = 4, rollOdds = 8000, productId = 3722881399},
-		["SawbladeDiscoball"] = {name = "Sawblade Discoball", rarity = 4, rollOdds = 8800, productId = 3722881454},
-		["JetpackChopper"] = {name = "Jetpack Chopper", rarity = 4, rollOdds = 20000, productId = 3722881591},
-		["AxeBoomerangMaster"] = {name = "Axe Boomerang Master", rarity = 4, rollOdds = 26000, productId = 3722881704},
-		["LumberjackKing"] = {name = "Lumberjack King", rarity = 5, rollOdds = 60000, productId = 3722881795},
-		["CaptainChopbeard"] = {name = "Captain Chopbeard", rarity = 5, rollOdds = 70000, productId = 3722881911},
-		["Lumbercrab"] = {name = "The Lumbercrab", rarity = 5, rollOdds = 82000, productId = 3722882006},
-		["RocketAxeRider"] = {name = "Rocket Axe Rider", rarity = 5, rollOdds = 96000, productId = 3722882150},
-		["UfoHarvester"] = {name = "UFO Tree Harvester", rarity = 5, rollOdds = 112000, productId = 3722882279},
-		["TimberGolem"] = {name = "The Timber Golem", rarity = 5, rollOdds = 120000, productId = 3722882365},
-		["BeaverBattleTank"] = {name = "Beaver Battle Tank", rarity = 5, rollOdds = 125000, productId = 3722882491},
-		["SpiderSawmill"] = {name = "Spider-Sawmill", rarity = 5, rollOdds = 156000, productId = 3722882610},
-		["CloudCutter"] = {name = "Cloud-Cutter", rarity = 6, rollOdds = 1200000, productId = 3722882702},
-		["SawbladeSamurai"] = {name = "Sawblade Samurai", rarity = 6, rollOdds = 1550000, productId = 3722882838},
-		["AxeMagician"] = {name = "The Axe Magician", rarity = 6, rollOdds = 2000000, productId = 3722882928},
-		["MechaWoodpecker"] = {name = "Mecha Woodpecker Prime", rarity = 6, rollOdds = 2600000, productId = 3722883046},
-		["Lumbertron9000"] = {name = "Lumbertron 9000", rarity = 6, rollOdds = 3400000, productId = 3722883156},
-		["BeaverBattalion"] = {name = "The Beaver Battalion", rarity = 6, rollOdds = 4500000, productId = 3722883245},
-		["AxeCyclone"] = {name = "Axe Cyclone", rarity = 6, rollOdds = 5900000, productId = 3722883376},
-		["TurboBeaverExpress"] = {name = "Turbo Beaver Express", rarity = 6, rollOdds = 7700000, productId = 3722883465},
-		["ThunderChopper"] = {name = "Thunder Chopper", rarity = 7, rollOdds = 10000000, productId = 3722883565},
-		["TreeEraser"] = {name = "The Tree Eraser", rarity = 7, rollOdds = 13000000, productId = 3722883710},
-		["BeaverOverlord"] = {name = "Beaver Overlord", rarity = 7, rollOdds = 17000000, productId = 3722883816},
-		["TimeCutter"] = {name = "The Time-Cutter", rarity = 7, rollOdds = 22000000, productId = 3722883968},
-		["FlyingFortress"] = {name = "The Flying Fortress", rarity = 7, rollOdds = 28000000, productId = 3722884065},
-		["PlanetarySawmill"] = {name = "Planetary Sawmill", rarity = 7, rollOdds = 37000000, productId = 3722884158},
-		["InfiniteAxe"] = {name = "The Infinite Axe", rarity = 7, rollOdds = 42000000, productId = 3722884275},
-		["SawbladeSeraph"] = {name = "Sawblade Seraph", rarity = 7, rollOdds = 46000000, productId = 3722884360},
-		["TreesWorstNightmare"] = {name = "The Tree\'s Worst Nightmare", rarity = 8, rollOdds = 50000000, productId = 3722884417},
-		["BeaverExe"] = {name = "Beaver.exe", rarity = 8, rollOdds = 65000000, productId = 3722884530},
-		["UnemployedLumberjack"] = {name = "The Unemployed Lumberjack", rarity = 8, rollOdds = 85000000, productId = 3722884670},
-		["PaperCutTitan"] = {name = "Paper-Cut Titan", rarity = 8, rollOdds = 110000000, productId = 3722884786},
-		["TheAdmin"] = {name = "The Admin", rarity = 8, rollOdds = 145000000, productId = 3722884880},
-		["InfiniteStack"] = {name = "The Infinite Stack", rarity = 8, rollOdds = 190000000, productId = 3722885015},
-		["InvisibleSteve"] = {name = "Invisible Steve", rarity = 8, rollOdds = 250000000, productId = 3722885136},
-		["Error404"] = {name = "Error 404: Axe Not Found", rarity = 8, rollOdds = 320000000, productId = 3722885268},
-		["Starpecker"] = {name = "Starpecker", rarity = 9, rollOdds = 416000000, productId = 3722885377},
-		["NightShift"] = {name = "The Night Shift", rarity = 9, rollOdds = 541000000, productId = 3722885491},
-		["BlackHoleBeaver"] = {name = "Black Hole Beaver", rarity = 9, rollOdds = 703000000, productId = 3722885605},
-		["BigDipper"] = {name = "The Big Dipper", rarity = 9, rollOdds = 914000000, productId = 3722885749},
-		["SunSaw"] = {name = "The Sun Saw", rarity = 9, rollOdds = 1190000000, productId = 3722886188},
-		["OrbitalStrike"] = {name = "Orbital Strike Operator", rarity = 9, rollOdds = 1540000000, productId = 3722886308},
-		["SkyWhale"] = {name = "Sky Whale Logging Co.", rarity = 9, rollOdds = 2000000000, productId = 3722886397},
-		["AuroraWyrm"] = {name = "Aurora Wyrm", rarity = 9, rollOdds = 2600000000, productId = 3722886480},
-		["UnicornDriller"] = {name = "Unicorn Driller", rarity = 10, rollOdds = 3400000000, productId = 3722886590},
-		["KarateHand"] = {name = "The Karate Hand", rarity = 10, rollOdds = 4400000000, productId = 3722886646},
-		["PrismSplitter"] = {name = "Prism Splitter", rarity = 10, rollOdds = 5700000000, productId = 3722886741},
-		["TitanBeaver"] = {name = "Titan Beaver", rarity = 10, rollOdds = 7400000000, productId = 3722886876},
-		["Tesseract"] = {name = "The Tesseract", rarity = 10, rollOdds = 9700000000, productId = 3722887041},
-		["PortalCrew"] = {name = "The Portal Crew", rarity = 10, rollOdds = 12600000000, productId = 3722887172},
-		["PlaidKaiju"] = {name = "Plaid Kaiju", rarity = 10, rollOdds = 16400000000, productId = 3722887244},
-		["PaulBunyan"] = {name = "Paul Bunyan & Babe", rarity = 10, rollOdds = 21300000000, productId = 3722887331},
-		["PhoenixPecker"] = {name = "Phoenix Pecker", rarity = 11, rollOdds = 27700000000, productId = 3724799486},
-		["ForgeBeaver"] = {name = "Forge Beaver", rarity = 11, rollOdds = 36000000000, productId = 3724800058},
-		["LanternLumberjack"] = {name = "Lantern Lumberjack", rarity = 11, rollOdds = 46800000000, productId = 3724800293},
-		["EmberGliders"] = {name = "Ember Glider Squadron", rarity = 11, rollOdds = 60800000000, productId = 3724800740},
-		["BlazeRider"] = {name = "Blaze Rider", rarity = 11, rollOdds = 79100000000, productId = 3724801541},
-		["AfterburnerAce"] = {name = "Afterburner Ace", rarity = 11, rollOdds = 103000000000, productId = 3724801862},
-		["ClockworkKnight"] = {name = "Clockwork Knight", rarity = 11, rollOdds = 134000000000, productId = 3724802149},
-		["DragonRider"] = {name = "Dragon Rider", rarity = 11, rollOdds = 174000000000, productId = 3724802465},
-		["CometSquirrel"] = {name = "Comet Squirrel", rarity = 12, rollOdds = 226000000000, productId = 3724802701},
-		["EclipsePecker"] = {name = "Eclipse Pecker", rarity = 12, rollOdds = 294000000000, productId = 3724803053},
-		["LastLumberjack"] = {name = "The Last Lumberjack", rarity = 12, rollOdds = 382000000000, productId = 3724803400},
-		["HaloDrones"] = {name = "Halo Drone Fleet", rarity = 12, rollOdds = 496000000000, productId = 3724803659},
-		["BeaverOmega"] = {name = "Beaver Omega", rarity = 12, rollOdds = 645000000000, productId = 3724803961},
-		["EclipseWyrm"] = {name = "Eclipse Wyrm", rarity = 12, rollOdds = 839000000000, productId = 3724804193},
-		["FinalBoss"] = {name = "The Final Boss", rarity = 12, rollOdds = 1090000000000, productId = 3724804486},
-		["OmegaCarrier"] = {name = "Omega Carrier", rarity = 12, rollOdds = 1420000000000, productId = 3724804682},
-		["WormholeSquirrel"] = {name = "Wormhole Squirrel", rarity = 13, rollOdds = 1850000000000, productId = 3727294082},
-		["MirrorJack"] = {name = "Mirror Jack", rarity = 13, rollOdds = 2400000000000, productId = 3727294294},
-		["InfinityChainsaw"] = {name = "Infinity Chainsaw", rarity = 13, rollOdds = 3120000000000, productId = 3727294495},
-		["FractalWoodbot"] = {name = "Fractal Woodbot", rarity = 13, rollOdds = 4060000000000, productId = 3727294750},
-		["MobiusBeaver"] = {name = "M\195\182bius Beaver", rarity = 13, rollOdds = 5270000000000, productId = 3727294921},
-		["Ouroboros"] = {name = "Ouroboros", rarity = 13, rollOdds = 6860000000000, productId = 3727295043},
-		["TimeLoopLumberjack"] = {name = "Time-Loop Lumberjack", rarity = 13, rollOdds = 8910000000000, productId = 3727293823},
-		["InfinityExpress"] = {name = "Infinity Express", rarity = 13, rollOdds = 11600000000000, productId = 3727295236},
-		["CherubBeaver"] = {name = "Cherub Beaver", rarity = 14, rollOdds = 15100000000000, productId = 3730649811},
-		["HaloSquirrel"] = {name = "Halo Squirrel", rarity = 14, rollOdds = 19600000000000, productId = 3730649931},
-		["ChoirOfChoppers"] = {name = "Choir of Choppers", rarity = 14, rollOdds = 25500000000000, productId = 3730650116},
-		["TrumpetHerald"] = {name = "Trumpet Herald", rarity = 14, rollOdds = 33100000000000, productId = 3730650233},
-		["HarpSawAngel"] = {name = "Harp-Saw Angel", rarity = 14, rollOdds = 43100000000000, productId = 3730650352},
-		["PegasusRanger"] = {name = "Pegasus Ranger", rarity = 14, rollOdds = 56000000000000, productId = 3730650474},
-		["CloudChariot"] = {name = "Cloud Chariot", rarity = 14, rollOdds = 72800000000000, productId = 3730650612},
-		["SkyWarden"] = {name = "The Sky Warden", rarity = 14, rollOdds = 94600000000000, productId = 3730650758},
-		["RiftRabbit"] = {name = "Rift Rabbit", rarity = 15, rollOdds = 123000000000000, productId = 3734731045},
-		["PixelJack"] = {name = "Pixel Jack", rarity = 15, rollOdds = 160000000000000, productId = 3734731283},
-		["UpsideDownJack"] = {name = "The Upside-Down Lumberjack", rarity = 15, rollOdds = 208000000000000, productId = 3734731411},
-		["RealityTailor"] = {name = "The Reality Tailor", rarity = 15, rollOdds = 270000000000000, productId = 3734731556},
-		["DoorToElsewhere"] = {name = "The Door to Elsewhere", rarity = 15, rollOdds = 351000000000000, productId = 3734731676},
-		["VoidAngler"] = {name = "Void Angler", rarity = 15, rollOdds = 457000000000000, productId = 3734731799},
-		["RiftHydra"] = {name = "The Rift Hydra", rarity = 15, rollOdds = 594000000000000, productId = 3734731913},
-		["KnightBetweenWorlds"] = {name = "The Knight Between Worlds", rarity = 15, rollOdds = 772000000000000, productId = 3734732089},
-		["DinoHatchling"] = {name = "Dino Hatchling", rarity = 16, rollOdds = 1000000000000000, productId = 3734732217},
-		["SabreSawCat"] = {name = "Sabre-Saw Cat", rarity = 16, rollOdds = 1300000000000000, productId = 3734732420},
-		["FirstWheel"] = {name = "The First Wheel", rarity = 16, rollOdds = 1700000000000000, productId = 3734732579},
-		["Megalodon"] = {name = "Megalodon", rarity = 16, rollOdds = 2200000000000000, productId = 3734732737},
-		["VenusChomper"] = {name = "Venus Chomper", rarity = 16, rollOdds = 2870000000000000, productId = 3734732890},
-		["PteroLift"] = {name = "Ptero Lift", rarity = 16, rollOdds = 3720000000000000, productId = 3734733052},
-		["BrachioSaw"] = {name = "Brachio-Saw", rarity = 16, rollOdds = 4840000000000000, productId = 3734733227},
-		["WorldTurtle"] = {name = "The World Turtle", rarity = 16, rollOdds = 6290000000000000, productId = 3734733379}
+	{
+		["id"] = "skyline",
+		["name"] = "The Skyline",
+		["rarity"] = "Uncommon",
+		["from"] = 100,
+		["to"] = 1000
 	},
-	UnitOrder = {"RookieLumberjack", "BeaverBuddy", "HandSawHank", "TinCanSawbot", "DrillBeak", "ChopChicken", "AxeSquirrel", "ToolboxRaccoon", "MiniForklift", "ChainsawKid", "BeaverForeman", "StumpWalker", "AxeJuggler", "FlyingSquirrelPilot", "LogRoller", "WoodpeckerSquad", "BearLumberjack", "HelicopterLumberjack", "ChainsawSkateboarder", "AxeCannonEngineer", "BeaverBulldozer", "SawDroneController", "CircularSawThrower", "FourArmWoodbot", "ChainsawTricycle", "DroneLumberjack", "WoodpeckerJet", "WalkingSawmill", "BeaverExcavator", "SawbladeDiscoball", "JetpackChopper", "AxeBoomerangMaster", "LumberjackKing", "CaptainChopbeard", "Lumbercrab", "RocketAxeRider", "UfoHarvester", "TimberGolem", "BeaverBattleTank", "SpiderSawmill", "CloudCutter", "SawbladeSamurai", "AxeMagician", "MechaWoodpecker", "Lumbertron9000", "BeaverBattalion", "AxeCyclone", "TurboBeaverExpress", "ThunderChopper", "TreeEraser", "BeaverOverlord", "TimeCutter", "FlyingFortress", "PlanetarySawmill", "InfiniteAxe", "SawbladeSeraph", "TreesWorstNightmare", "BeaverExe", "UnemployedLumberjack", "PaperCutTitan", "TheAdmin", "InfiniteStack", "InvisibleSteve", "Error404", "Starpecker", "NightShift", "BlackHoleBeaver", "BigDipper", "SunSaw", "OrbitalStrike", "SkyWhale", "AuroraWyrm", "UnicornDriller", "KarateHand", "PrismSplitter", "TitanBeaver", "Tesseract", "PortalCrew", "PlaidKaiju", "PaulBunyan", "PhoenixPecker", "ForgeBeaver", "LanternLumberjack", "EmberGliders", "BlazeRider", "AfterburnerAce", "ClockworkKnight", "DragonRider", "CometSquirrel", "EclipsePecker", "LastLumberjack", "HaloDrones", "BeaverOmega", "EclipseWyrm", "FinalBoss", "OmegaCarrier", "WormholeSquirrel", "MirrorJack", "InfinityChainsaw", "FractalWoodbot", "MobiusBeaver", "Ouroboros", "TimeLoopLumberjack", "InfinityExpress", "CherubBeaver", "HaloSquirrel", "ChoirOfChoppers", "TrumpetHerald", "HarpSawAngel", "PegasusRanger", "CloudChariot", "SkyWarden", "RiftRabbit", "PixelJack", "UpsideDownJack", "RealityTailor", "DoorToElsewhere", "VoidAngler", "RiftHydra", "KnightBetweenWorlds", "DinoHatchling", "SabreSawCat", "FirstWheel", "Megalodon", "VenusChomper", "PteroLift", "BrachioSaw", "WorldTurtle"},
-	Tuning = {
-		["RARITY_POWER_STEP"] = 8,
-		["RARITY_PRICE_STEP"] = 32,
-		["RARITY_CLIMB"] = {["dps"] = 0.5, ["speed"] = 0.875, ["capacity"] = 0.5, ["price"] = 0.5},
-		["SILHOUETTE_MIN_CHANCE"] = 0.005,
-		["RARE_ROLL_CHANCE"] = 0.02,
-		["STARTING_CASH"] = 1000,
-		["LOYALTY_HOURS"] = {["Hour1"] = 1, ["Hour10"] = 10, ["Hour24"] = 24, ["Day3"] = 72, ["Day7"] = 168},
-		["LOYALTY_FRIEND_MINUTES"] = {["Friends30m"] = 30, ["Friends3h"] = 180, ["Friends10h"] = 600},
-		["LOYALTY_ADMIN_ABUSE_MINUTES"] = 30,
-		["SWING_SECONDS"] = 1,
-		["LOGS_PER_DAMAGE"] = 0.1,
-		["REST_SECONDS"] = 0.3,
-		["ROLL_SECONDS"] = 3,
-		["AUTO_SPEED_STEP"] = 0.2,
-		["AUTO_ROLL_PAUSE_SECONDS"] = 1,
-		["PLAYER_WALK_SPEED"] = 24,
-		["PLOT_SIDES"] = 6,
-		["SPOTS_PER_SIDE"] = 8,
-		["WIDE_SPOTS_PER_SIDE"] = 4,
-		["WIDEN_FROM_TIER"] = 13,
-		["STARTING_SIDES"] = 1,
-		["STARTING_SPOTS"] = 0,
-		["TREE_TIERS"] = 22,
-		["FALL_SECONDS"] = 3,
-		["TREE_TIP_SECONDS"] = 1.3,
-		["TREE_BOUNCE_SECONDS"] = 0.35,
-		["TREE_SINK_SECONDS"] = 1,
-		["TREE_GROW_SECONDS"] = 2.5,
-		["LOG_VARIANT_CHANCE"] = 0.25,
-		["LOG_STACKS"] = 2,
-		["LOG_STACK_ACROSS"] = 3,
-		["LOG_STACK_LAYERS"] = 8,
-		["LOGS_SHOWN"] = 48,
-		["SELL_FLY_SECONDS"] = 0.35,
-		["SELL_HANG_SECONDS"] = 0.1,
-		["SELL_FEED_INTERVAL"] = 0.08,
-		["SELL_FEED_MAX_SPREAD"] = 1.2,
-		["SELL_FEED_SECONDS"] = 0.25,
-		["PLACE_FLIGHT_SECONDS"] = 0.5,
-		["MULTIPLIER_STEP"] = 0.1,
-		["LUCK_STEP"] = 1,
-		["LUCK_CURVE_BASE"] = 1.5,
-		["LUCK_KNEE"] = 23,
-		["LUCK_PAST_KNEE"] = 0.5,
-		["FRIEND_BOOST_STEP"] = 0.5,
-		["FRIEND_BOOST_MAX_FRIENDS"] = 5,
-		["INDEX_LUCK_UNITS"] = 5,
-		["INDEX_LUCK_STEP"] = 0.05,
-		["STARTING_ROLL_SPOTS"] = 1,
-		["UNIT_MAX_LEVEL"] = 10,
-		["UNIT_UPGRADE_STEP"] = 0.2,
-		["UNIT_SALE_SHARE"] = 0.25,
-		["FUSE_COPIES"] = 4,
-		["GIANT_POWER"] = 6,
-		["GIANT_SCALE"] = 1.5,
-		["GIANT_PRICE"] = 3,
-		["FUSE_SIDES"] = 3,
-		["FUSE_SECONDS"] = {60, 120, 180, 300, 600, 900, 1350, 2025, 3038, 4556, 6834, 10252, 15377, 23066, 34599, 51899},
-		["DOUBLE_CASH"] = 2,
-		["DOUBLE_OFFLINE_SHARE"] = 0.5,
-		["FASTER_ROLLS"] = 2,
-		["OFFLINE_BOOST"] = 5,
-		["CASH_PACK_MINUTES"] = {10, 30, 120, 360, 1440},
-		["STARTER_PACK_CASH"] = 25000,
-		["STARTER_PACK_UNIT"] = "ChainsawTricycle",
-		["STARTER_PACK_MUTATIONS"] = {"Frosted", "Spore"},
-		["SERVER_LUCK_SECONDS"] = 1200,
-		["LIMITED_CHEST_ODDS"] = {["WindUpLumberjack"] = 0.35, ["LumberPanda"] = 0.25, ["HamsterWheelSaw"] = 0.18, ["TinyArmsRex"] = 0.11, ["AxeBallerina"] = 0.06, ["ChainsawElephant"] = 0.035, ["PedalMech"] = 0.015},
-		["LIMITED_CHEST_COUNTS"] = {1, 3, 10},
-		["STOCK_COPIES"] = 500,
-		["NUTCRACKER_COPIES"] = 200,
-		["FAVORITE_PROMPT_SECONDS"] = 600,
-		["ADMIN_ABUSE_SPIN_SECONDS"] = 900,
-		["ADMIN_WHEEL_SALES_STOP_SECONDS"] = 300,
-		["ADMIN_WHEEL_GROW_SECONDS"] = 4,
-		["ADMIN_WHEEL_SINK_SECONDS"] = 1.5,
-		["ADMIN_WHEEL_CUTSCENE_HOLD"] = 1,
-		["ADMIN_ABUSE_COUNTDOWN_SECONDS"] = 86400,
-		["SERVER_EVENT_GAP_SECONDS"] = 900,
-		["SERVER_EVENT_SECONDS"] = 300,
-		["SERVER_EVENT_CASH"] = 2,
-		["SERVER_EVENT_LUCK"] = 2,
-		["SERVER_EVENT_LOGS"] = 2,
-		["WEEKEND_STARTS"] = 144000,
-		["WEEKEND_SECONDS"] = 230400,
-		["WEEKEND_LOGS"] = 2,
-		["ALIEN_CREW_SECONDS"] = 1800,
-		["HARVEST_PLANTS"] = 68,
-		["HARVEST_FIRST_PLANTS"] = 2,
-		["HARVEST_PLANT_GAP_SECONDS"] = 4,
-		["HARVEST_PLANT_JITTER_SECONDS"] = 1.5,
-		["PLANT_GROW_SECONDS"] = 1.5,
-		["PLANT_POP_REACH"] = 50,
-		["PLANT_POP_FULL_VOLUME"] = 10,
-		["ADMIN_ABUSE_PLANT_SECONDS"] = 15,
-		["ADMIN_ABUSE_CASH_SECONDS"] = 15,
-		["ADMIN_ABUSE_PLANTS_WAITING"] = 30,
-		["ADMIN_ABUSE_CASH_WAITING"] = 30,
-		["ADMIN_ABUSE_CASH_MINUTES"] = 0.5,
-		["ADMIN_ABUSE_BATCH_EACH"] = 5,
-		["TIMBER_TAP_START_SECONDS"] = 4,
-		["TIMBER_TAP_MAX_SECONDS"] = 6,
-		["TIMBER_TAP_CHOP_SECONDS"] = 0.3,
-		["TIMBER_TAP_SPEEDUP_CHOPS"] = 150,
-		["TIMBER_TAP_MAX_DRAIN"] = 5,
-		["TIMBER_TAP_BARE_START"] = 4,
-		["TIMBER_TAP_BRANCH_CHANCE"] = 0.6,
-		["TIMBER_TAP_BARE_AFTER_BRANCH"] = 0.55,
-		["TIMBER_TAP_CHOPS_PER_TREE"] = 25,
-		["TIMBER_TAP_CHOP_EARNINGS_SECONDS"] = 2,
-		["TIMBER_TAP_LIMITS"] = {["perSecond"] = 14, ["perFiveSeconds"] = 11, ["evenChops"] = 40, ["evenSpread"] = 0.01, ["switchChops"] = (1 / 0), ["switchCost"] = 0.015, ["clockDrift"] = 0.5},
-		["TIMBER_TAP_ENTRY_MINUTES"] = 30,
-		["TIMBER_TAP_ENTRY_ACCOUNT_DAYS"] = 7,
-		["TIMBER_TAP_FLAG_RUNS"] = 3,
-		["FUSE_SLOT_PRICES"] = {100000000000, 2000000000000000},
-		["FUSE_MAX_SLOTS"] = 3
+	{
+		["id"] = "clouds",
+		["name"] = "Cloud Kingdom",
+		["rarity"] = "Rare",
+		["from"] = 1000,
+		["to"] = 20000
 	},
-	RaritySpeed = {10, 11, 12, 13, 14, 15, 16, 17, 18, 20, 21, 23, 25, 27, 29, 31},
-	Upgrades = {
-		["expandPlot"] = {["soldAt"] = "ExpandBoard", ["order"] = 1, ["label"] = "Expand Plot", ["maxLevel"] = 5, ["baseCost"] = 5026.507568359375, ["costGrowth"] = 87.96388244628906},
-		["widenSides"] = {["soldAt"] = "ExpandBoard", ["order"] = 2, ["label"] = "Widen Sides", ["maxLevel"] = 6, ["baseCost"] = 1.5407021574586368e19, ["costGrowth"] = 12},
-		["rollLuck"] = {["soldAt"] = "RollBoard", ["order"] = 1, ["label"] = "Increase Luck", ["maxLevel"] = (1 / 0), ["baseCost"] = 250, ["costGrowth"] = 2},
-		["rollSpots"] = {["soldAt"] = "RollBoard", ["order"] = 2, ["label"] = "Increase Roll Spots", ["maxLevel"] = 4, ["baseCost"] = 800, ["costGrowth"] = 10},
-		["tree"] = {["soldAt"] = "TreeBoard", ["order"] = 1, ["label"] = "Upgrade Tree", ["maxLevel"] = 21, ["baseCost"] = 1000, ["costGrowth"] = 12},
-		["crewDps"] = {["soldAt"] = "CrewBoard", ["order"] = 1, ["label"] = "Crew DPS", ["maxLevel"] = 100, ["baseCost"] = 150, ["costGrowth"] = 2.5},
-		["crewSpeed"] = {["soldAt"] = "CrewBoard", ["order"] = 2, ["label"] = "Crew Speed", ["maxLevel"] = 10, ["baseCost"] = 120, ["costGrowth"] = 16},
-		["crewCapacity"] = {["soldAt"] = "CrewBoard", ["order"] = 3, ["label"] = "Crew Capacity", ["maxLevel"] = 100, ["baseCost"] = 120, ["costGrowth"] = 2.5},
-		["autoRoll"] = {["soldAt"] = "AutoLever", ["order"] = 1, ["label"] = "Auto Roll", ["maxLevel"] = 1, ["costGrowth"] = 1, ["baseCost"] = 40000000},
-		["autoSpeed"] = {["soldAt"] = "AutoLever", ["order"] = 2, ["label"] = "Auto Speed", ["maxLevel"] = 10, ["costGrowth"] = 8, ["baseCost"] = 40000000}
+	{
+		["id"] = "space",
+		["name"] = "Edge of Space",
+		["rarity"] = "Epic",
+		["from"] = 20000,
+		["to"] = 1000000
 	},
-	UpgradeIds = {"expandPlot", "widenSides", "rollLuck", "rollSpots", "tree", "crewDps", "crewSpeed", "crewCapacity", "autoRoll", "autoSpeed"},
-	Mutations = {
+	{
+		["id"] = "moon",
+		["name"] = "The Moon",
+		["rarity"] = "Legendary",
+		["from"] = 1000000,
+		["to"] = 1000000000
+	},
+	{
+		["id"] = "sun",
+		["name"] = "The Sun",
+		["rarity"] = "Mythic",
+		["from"] = 1000000000,
+		["to"] = 10000000000000
+	},
+	{
+		["id"] = "universe",
+		["name"] = "The Universe",
+		["rarity"] = "Cosmic",
+		["from"] = 10000000000000,
+		["to"] = 1e27
+	},
+	{
+		["id"] = "multiverse",
+		["name"] = "The Multiverse",
+		["rarity"] = "Multiversal",
+		["from"] = 1e27,
+		["to"] = 1e36
+	},
+	{
+		["id"] = "glitch",
+		["name"] = "The Glitch",
+		["rarity"] = "Glitched",
+		["from"] = 1e36,
+		["to"] = 1e45
+	},
+	{
+		["id"] = "crimson",
+		["name"] = "The Crimson Verse",
+		["rarity"] = "Crimson",
+		["from"] = 1e45,
+		["to"] = 1e54
+	},
+	{
+		["id"] = "first",
+		["name"] = "The First Egg",
+		["rarity"] = "Divine",
+		["from"] = 1e54,
+		["to"] = 1e63
+	},
+	{
+		["id"] = "shell",
+		["name"] = "The Cracked Shell",
+		["rarity"] = "Divine",
+		["from"] = 1e63,
+		["to"] = 1e72
+	},
+	{
+		["id"] = "yolk",
+		["name"] = "The Golden Yolk",
+		["rarity"] = "Divine",
+		["from"] = 1e72,
+		["to"] = 1e81
+	},
+	{
+		["id"] = "nest",
+		["name"] = "The World Nest",
+		["rarity"] = "Divine",
+		["from"] = 1e81,
+		["to"] = 1e90
+	},
+	{
+		["id"] = "hen",
+		["name"] = "The Great Hen",
+		["rarity"] = "Divine",
+		["from"] = 1e90,
+		["to"] = 1e99
+	}
+}
+	GameData.Config.RarityOrder = {
+	"Common",
+	"Uncommon",
+	"Rare",
+	"Epic",
+	"Legendary",
+	"Mythic",
+	"Cosmic",
+	"Multiversal",
+	"Glitched",
+	"Crimson",
+	"Divine"
+}
+	GameData.Config.PetRarities = {
+	"Common",
+	"Uncommon",
+	"Rare",
+	"Epic",
+	"Legendary",
+	"Mythic",
+	"Cosmic",
+	"Secret",
+	"Eternal",
+	"Divine"
+}
+	GameData.Config.Rarities = {
+	["Common"] = {
+		["order"] = 1,
+		["hatch"] = 8,
+		["petSize"] = 2.5,
+		["color"] = Color3.fromRGB(200, 204, 214)
+	},
+	["Uncommon"] = {
+		["order"] = 2,
+		["hatch"] = 15,
+		["petSize"] = 3.65,
+		["color"] = Color3.fromRGB(110, 220, 120)
+	},
+	["Rare"] = {
+		["order"] = 3,
+		["hatch"] = 30,
+		["petSize"] = 5.8,
+		["color"] = Color3.fromRGB(70, 150, 255)
+	},
+	["Epic"] = {
+		["order"] = 4,
+		["hatch"] = 60,
+		["petSize"] = 6.3,
+		["color"] = Color3.fromRGB(180, 90, 255)
+	},
+	["Legendary"] = {
+		["order"] = 5,
+		["hatch"] = 120,
+		["petSize"] = 9.7,
+		["color"] = Color3.fromRGB(255, 190, 40)
+	},
+	["Mythic"] = {
+		["order"] = 6,
+		["hatch"] = 240,
+		["petSize"] = 11,
+		["color"] = Color3.fromRGB(255, 96, 60)
+	},
+	["Cosmic"] = {
+		["order"] = 7,
+		["hatch"] = 480,
+		["petSize"] = 12.8,
+		["color"] = Color3.fromRGB(120, 230, 255)
+	},
+	["Multiversal"] = {
+		["order"] = 8,
+		["hatch"] = 900,
+		["petSize"] = 14.6,
+		["color"] = Color3.fromRGB(255, 120, 240)
+	},
+	["Glitched"] = {
+		["order"] = 9,
+		["hatch"] = 1800,
+		["petSize"] = 17,
+		["color"] = Color3.fromRGB(40, 255, 140)
+	},
+	["Crimson"] = {
+		["order"] = 10,
+		["hatch"] = 3600,
+		["petSize"] = 18.1,
+		["color"] = Color3.fromRGB(230, 30, 50)
+	},
+	["Divine"] = {
+		["order"] = 11,
+		["hatch"] = 7200,
+		["petSize"] = 19.7,
+		["color"] = Color3.fromRGB(255, 232, 140)
+	}
+}
+	GameData.Config.Mutations = {
+	{
+		["id"] = "gold",
+		["name"] = "Gold",
+		["mult"] = 2,
+		["weight"] = 60,
+		["reflect"] = 0.3,
+		["color"] = Color3.fromRGB(255, 200, 50)
+	},
+	{
+		["id"] = "diamond",
+		["name"] = "Diamond",
+		["mult"] = 3,
+		["weight"] = 18,
+		["reflect"] = 0.45,
+		["color"] = Color3.fromRGB(120, 225, 255)
+	},
+	{
+		["id"] = "rainbow",
+		["name"] = "Rainbow",
+		["mult"] = 8,
+		["weight"] = 5,
+		["rainbow"] = true,
+		["color"] = Color3.fromRGB(255, 130, 220)
+	},
+	{
+		["id"] = "darkmatter",
+		["name"] = "Dark Matter",
+		["mult"] = 20,
+		["weight"] = 1.4,
+		["reflect"] = 0.1,
+		["color"] = Color3.fromRGB(130, 70, 230)
+	}
+}
+	GameData.Config.Benches = {
+	{
+		["name"] = "Plank Bar",
+		["gain"] = 60,
+		["cost"] = 0,
+		["color"] = Color3.fromRGB(214, 160, 100)
+	},
+	{
+		["name"] = "Stone Bar",
+		["gain"] = 200,
+		["cost"] = 0,
+		["color"] = Color3.fromRGB(190, 194, 204)
+	},
+	{
+		["name"] = "Steel Bar",
+		["gain"] = 600,
+		["cost"] = 0,
+		["color"] = Color3.fromRGB(255, 120, 40)
+	},
+	{
+		["name"] = "Lucky Block Bar",
+		["gain"] = 2000,
+		["cost"] = 0,
+		["color"] = Color3.fromRGB(255, 176, 40)
+	},
+	{
+		["name"] = "Racing Bar",
+		["gain"] = 6000,
+		["cost"] = 0,
+		["color"] = Color3.fromRGB(236, 60, 60)
+	},
+	{
+		["name"] = "Donut Bar",
+		["gain"] = 20000,
+		["cost"] = 0,
+		["color"] = Color3.fromRGB(255, 140, 200)
+	},
+	{
+		["name"] = "Diamond Bar",
+		["gain"] = 350000,
+		["cost"] = 0,
+		["color"] = Color3.fromRGB(120, 210, 255)
+	},
+	{
+		["name"] = "Inferno Bar",
+		["gain"] = 2000000,
+		["cost"] = 0,
+		["color"] = Color3.fromRGB(255, 110, 30)
+	},
+	{
+		["name"] = "Earth Bar",
+		["gain"] = 14000000,
+		["cost"] = 0,
+		["color"] = Color3.fromRGB(90, 190, 255)
+	},
+	{
+		["name"] = "Magic Portal Bar",
+		["gain"] = 70000000,
+		["cost"] = 0,
+		["color"] = Color3.fromRGB(200, 100, 255)
+	},
+	{
+		["name"] = "Black Hole Bar",
+		["gain"] = 300000000,
+		["cost"] = 0,
+		["color"] = Color3.fromRGB(255, 150, 40)
+	},
+	{
+		["name"] = "Divine Bar",
+		["gain"] = 1500000000,
+		["cost"] = 0,
+		["color"] = Color3.fromRGB(255, 236, 160)
+	},
+	{
+		["name"] = "Seraph Bar",
+		["gain"] = 2300000000,
+		["cost"] = 0,
+		["color"] = Color3.fromRGB(225, 240, 255)
+	},
+	{
+		["name"] = "Neon Glitch Bar",
+		["gain"] = 3500000000,
+		["cost"] = 0,
+		["color"] = Color3.fromRGB(255, 70, 200)
+	},
+	{
+		["name"] = "Ion Bar",
+		["gain"] = 5300000000,
+		["cost"] = 0,
+		["color"] = Color3.fromRGB(80, 225, 255)
+	},
+	{
+		["name"] = "Arcforge Bar",
+		["gain"] = 8000000000,
+		["cost"] = 0,
+		["color"] = Color3.fromRGB(240, 170, 80)
+	},
+	{
+		["name"] = "Thornwrath Bar",
+		["gain"] = 12000000000,
+		["cost"] = 0,
+		["color"] = Color3.fromRGB(120, 225, 90)
+	},
+	{
+		["name"] = "Oni Bar",
+		["gain"] = 22000000000,
+		["cost"] = 0,
+		["color"] = Color3.fromRGB(255, 70, 70)
+	},
+	{
+		["name"] = "Reaver Bar",
+		["gain"] = 54000000000,
+		["cost"] = 0,
+		["color"] = Color3.fromRGB(170, 110, 255)
+	},
+	{
+		["name"] = "Xenoshell Bar",
+		["gain"] = 110000000000,
+		["cost"] = 0,
+		["color"] = Color3.fromRGB(110, 255, 200)
+	},
+	{
+		["name"] = "Chroma Bar",
+		["gain"] = 340000000000,
+		["cost"] = 0,
+		["color"] = Color3.fromRGB(255, 120, 230)
+	},
+	{
+		["name"] = "Singularity Bar",
+		["gain"] = 1400000000000,
+		["cost"] = 0,
+		["color"] = Color3.fromRGB(200, 90, 255)
+	},
+	{
+		["name"] = "Sovereign Bar",
+		["gain"] = 6400000000000,
+		["cost"] = 0,
+		["color"] = Color3.fromRGB(255, 225, 140)
+	},
+	{
+		["name"] = "Dragonfire Bar",
+		["gain"] = 16000000000000,
+		["cost"] = 0,
+		["color"] = Color3.fromRGB(255, 130, 40)
+	},
+	{
+		["name"] = "Chaosbringer Bar",
+		["gain"] = 81000000000000,
+		["cost"] = 0,
+		["color"] = Color3.fromRGB(150, 100, 255)
+	}
+}
+	GameData.Config.NEW_BARS = {
+	{
+		["after"] = "Donut Bar",
+		["name"] = "Moonstone Bar",
+		["gain"] = 50000,
+		["key"] = 30,
+		["color"] = Color3.fromRGB(190, 200, 255)
+	},
+	{
+		["after"] = "Moonstone Bar",
+		["name"] = "Crystal Bar",
+		["gain"] = 130000,
+		["key"] = 31,
+		["color"] = Color3.fromRGB(180, 120, 255)
+	},
+	{
+		["after"] = "Diamond Bar",
+		["name"] = "Solar Flare Bar",
+		["gain"] = 850000,
+		["key"] = 32,
+		["color"] = Color3.fromRGB(255, 200, 60)
+	},
+	{
+		["after"] = "Inferno Bar",
+		["name"] = "Meteor Bar",
+		["gain"] = 5300000,
+		["key"] = 33,
+		["color"] = Color3.fromRGB(255, 80, 60)
+	},
+	{
+		["after"] = "Earth Bar",
+		["name"] = "Ringed Planet Bar",
+		["gain"] = 32000000,
+		["key"] = 34,
+		["color"] = Color3.fromRGB(240, 200, 130)
+	},
+	{
+		["after"] = "Magic Portal Bar",
+		["name"] = "Supernova Bar",
+		["gain"] = 150000000,
+		["key"] = 35,
+		["color"] = Color3.fromRGB(255, 90, 170)
+	},
+	{
+		["after"] = "Black Hole Bar",
+		["name"] = "Halo Bar",
+		["gain"] = 700000000,
+		["key"] = 36,
+		["color"] = Color3.fromRGB(255, 200, 90)
+	}
+}
+	GameData.Config.Curl = {
+	["OUT"] = 9.4,
+	["ACROSS"] = -19,
+	["ON"] = 4.3,
+	["OFF"] = 7.5,
+	["ANIM"] = "rbxassetid://123503560632606",
+	["ANIM_LEN"] = 1.05,
+	["ANIM_MAX"] = 9,
+	["BOOST_MULT"] = 2,
+	["BOOST_LEN"] = 1.5,
+	["BUBBLE_LIFE"] = 4,
+	["AURA_2X"] = 3,
+	["STALL_OUT"] = 1,
+	["STALL_ACROSS"] = 19,
+	["BUBBLE_GAP"] = { 4, 6 }
+}
+	GameData.Config.Bench = {
+	["OUT"] = 9,
+	["ACROSS"] = 20,
+	["PAD_Y"] = 1.75,
+	["LIE"] = Vector3.new(0, 0.55, 0.35),
+	["BAR_REST"] = Vector3.new(0, 3.75, 2.75),
+	["BAR_UP"] = Vector3.new(0, 4.25, 1.3),
+	["BAR_DOWN"] = Vector3.new(0, 3, 1.2),
+	["GRIP"] = 1.15,
+	["TICK"] = 0.95,
+	["REP_GAP"] = 0.2,
+	["REP_TIME"] = 0.34
+}
+	GameData.Config.Toss = {
+	["SHORT_MAX"] = 1.2,
+	["SHORT_POW"] = 1.3,
+	["FLOOR_M"] = 6,
+	["METER_LEVELS"] = 4,
+	["METER_ZONE"] = 0.12,
+	["PERFECT_NEED"] = 0.75,
+	["TOP_HEIGHT"] = 1.2,
+	["TOP_FRAMES"] = 0.6,
+	["LUCK_TOP"] = 3,
+	["PERFECT_LUCK"] = 1.25,
+	["LUCKY_MULT"] = 100,
+	["LUCKY_ROLLS"] = 100,
+	["TOP_MUT_LUCK"] = 2.5,
+	["FALL"] = 1.2,
+	["REVEAL_MIN"] = 6.5,
+	["THROW"] = 0.82,
+	["NEAR_MISS"] = 0.2,
+	["SUPER_AFTER"] = 15,
+	["OLD_M"] = 0,
+	["METER"] = {
+		["BASE"] = 0.55,
+		["TOP"] = 2.6,
+		["DEAD"] = 0.35,
+		["GRACE"] = 0.45,
+		["LOCK_HOLD"] = 0.5
+	},
+	["RATINGS"] = {
 		{
-			["id"] = "Frosted",
-			["name"] = "Frosted",
-			["tree"] = 2,
-			["multiplier"] = 1.5,
-			["price"] = 25,
-			["icon"] = "rbxassetid://98239012368388",
-			["cyclic"] = false,
-			["reflectance"] = 0,
-			["colour"] = {160,220,255},
-			["palette"] = {{70,110,160}, {130,180,225}, {200,232,250}, {248,252,255}}
+			["min"] = 0.92,
+			["name"] = "PERFECT!",
+			["color"] = Color3.fromRGB(120, 255, 120)
 		},
 		{
-			["id"] = "Spore",
-			["name"] = "Spore",
-			["tree"] = 7,
-			["multiplier"] = 1.75,
-			["price"] = 500,
-			["icon"] = "rbxassetid://118717512232131",
-			["cyclic"] = false,
-			["reflectance"] = 0,
-			["colour"] = {240,80,70},
-			["palette"] = {{110,25,30}, {185,40,40}, {225,75,60}, {245,235,215}}
+			["min"] = 0.72,
+			["name"] = "GREAT!",
+			["color"] = Color3.fromRGB(70, 240, 185)
 		},
 		{
-			["id"] = "Candy",
-			["name"] = "Candy",
-			["tree"] = 8,
-			["multiplier"] = 2,
-			["price"] = 1000,
-			["icon"] = "rbxassetid://108077359190449",
-			["cyclic"] = true,
-			["reflectance"] = 0,
-			["colour"] = {255,130,200},
-			["palette"] = {{255,105,170}, {255,248,250}, {110,215,195}, {255,190,80}}
+			["min"] = 0.45,
+			["name"] = "GOOD",
+			["color"] = Color3.fromRGB(255, 220, 80)
 		},
 		{
-			["id"] = "Crystal",
-			["name"] = "Crystal",
-			["tree"] = 9,
-			["multiplier"] = 2.25,
-			["price"] = 5000,
-			["icon"] = "rbxassetid://103504726734389",
-			["cyclic"] = false,
-			["reflectance"] = 0.25,
-			["colour"] = {120,200,255},
-			["palette"] = {{45,60,150}, {80,130,230}, {140,205,255}, {225,245,255}}
-		},
-		{
-			["id"] = "Molten",
-			["name"] = "Molten",
-			["tree"] = 10,
-			["multiplier"] = 2.5,
-			["price"] = 15000,
-			["icon"] = "rbxassetid://134067765258389",
-			["cyclic"] = false,
-			["reflectance"] = 0,
-			["colour"] = {255,130,40},
-			["palette"] = {{25,20,20}, {70,45,35}, {230,90,20}, {255,190,50}}
-		},
-		{
-			["id"] = "Golden",
-			["name"] = "Golden",
-			["tree"] = 11,
-			["multiplier"] = 3,
-			["price"] = 50000,
-			["icon"] = "rbxassetid://100098297204781",
-			["cyclic"] = false,
-			["reflectance"] = 0.2,
-			["colour"] = {255,210,60},
-			["palette"] = {{165,105,10}, {225,160,20}, {255,205,45}, {255,238,130}}
-		},
-		{
-			["id"] = "Cosmic",
-			["name"] = "Cosmic",
-			["tree"] = 12,
-			["multiplier"] = 4,
-			["price"] = 500000,
-			["icon"] = "rbxassetid://117945463442254",
-			["cyclic"] = false,
-			["reflectance"] = 0,
-			["colour"] = {190,130,255},
-			["palette"] = {{15,10,40}, {50,25,110}, {120,60,200}, {225,180,255}}
-		},
-		{
-			["id"] = "Elder",
-			["name"] = "Elder",
-			["tree"] = 13,
-			["multiplier"] = 5,
-			["price"] = 5000000,
-			["icon"] = "rbxassetid://130574748746086",
-			["cyclic"] = false,
-			["reflectance"] = 0,
-			["colour"] = {140,215,100},
-			["palette"] = {{55,45,35}, {70,110,55}, {120,170,80}, {225,200,120}}
-		},
-		{
-			["id"] = "SixtySeven",
-			["name"] = "67",
-			["tree"] = 0,
-			["multiplier"] = 6.7,
-			["price"] = 0,
-			["icon"] = "rbxassetid://100125519099033",
-			["cyclic"] = false,
-			["reflectance"] = 0.05,
-			["adminOnly"] = true,
-			["colour"] = {235,235,240},
-			["palette"] = {{18,18,20}, {70,70,76}, {165,165,172}, {248,248,250}}
-		},
-		{
-			["id"] = "Admin",
-			["name"] = "ADMIN",
-			["tree"] = 0,
-			["multiplier"] = 10,
-			["price"] = 0,
-			["icon"] = "rbxassetid://84499234081634",
-			["cyclic"] = false,
-			["reflectance"] = 0.1,
-			["adminOnly"] = true,
-			["colour"] = {255,59,59},
-			["palette"] = {{20,20,20}, {95,12,12}, {200,30,30}, {255,95,85}}
+			["min"] = 0,
+			["name"] = "BAD",
+			["color"] = Color3.fromRGB(255, 90, 90)
 		}
 	},
-	MutationAttribute = "Mutation",
-	MutationCountAttributePattern = "Mutation_%s",
-	ProductIds = {
-		["units"] = {["RookieLumberjack"] = 3722877896, ["BeaverBuddy"] = 3722878042, ["HandSawHank"] = 3722878171, ["ChopChicken"] = 3722878302, ["DrillBeak"] = 3722878403, ["TinCanSawbot"] = 3722878537, ["AxeSquirrel"] = 3722878646, ["ToolboxRaccoon"] = 3722878718, ["ChainsawKid"] = 3722878818, ["BeaverForeman"] = 3722878909, ["AxeJuggler"] = 3722879003, ["MiniForklift"] = 3722879076, ["StumpWalker"] = 3722879148, ["FlyingSquirrelPilot"] = 3722879246, ["LogRoller"] = 3722879320, ["WoodpeckerSquad"] = 3722879451, ["BearLumberjack"] = 3722879547, ["HelicopterLumberjack"] = 3722879635, ["ChainsawSkateboarder"] = 3722879724, ["AxeCannonEngineer"] = 3722879853, ["BeaverBulldozer"] = 3722879933, ["SawDroneController"] = 3722880034, ["CircularSawThrower"] = 3722880152, ["FourArmWoodbot"] = 3722880234, ["ChainsawTricycle"] = 3722880331, ["DroneLumberjack"] = 3722880727, ["WoodpeckerJet"] = 3722880874, ["WalkingSawmill"] = 3722881036, ["BeaverExcavator"] = 3722881399, ["SawbladeDiscoball"] = 3722881454, ["JetpackChopper"] = 3722881591, ["AxeBoomerangMaster"] = 3722881704, ["LumberjackKing"] = 3722881795, ["CaptainChopbeard"] = 3722881911, ["Lumbercrab"] = 3722882006, ["RocketAxeRider"] = 3722882150, ["UfoHarvester"] = 3722882279, ["TimberGolem"] = 3722882365, ["BeaverBattleTank"] = 3722882491, ["SpiderSawmill"] = 3722882610, ["CloudCutter"] = 3722882702, ["SawbladeSamurai"] = 3722882838, ["AxeMagician"] = 3722882928, ["MechaWoodpecker"] = 3722883046, ["Lumbertron9000"] = 3722883156, ["BeaverBattalion"] = 3722883245, ["AxeCyclone"] = 3722883376, ["TurboBeaverExpress"] = 3722883465, ["ThunderChopper"] = 3722883565, ["TreeEraser"] = 3722883710, ["BeaverOverlord"] = 3722883816, ["TimeCutter"] = 3722883968, ["FlyingFortress"] = 3722884065, ["PlanetarySawmill"] = 3722884158, ["InfiniteAxe"] = 3722884275, ["SawbladeSeraph"] = 3722884360, ["TreesWorstNightmare"] = 3722884417, ["BeaverExe"] = 3722884530, ["UnemployedLumberjack"] = 3722884670, ["PaperCutTitan"] = 3722884786, ["TheAdmin"] = 3722884880, ["InfiniteStack"] = 3722885015, ["InvisibleSteve"] = 3722885136, ["Error404"] = 3722885268, ["Starpecker"] = 3722885377, ["NightShift"] = 3722885491, ["BlackHoleBeaver"] = 3722885605, ["BigDipper"] = 3722885749, ["SunSaw"] = 3722886188, ["OrbitalStrike"] = 3722886308, ["SkyWhale"] = 3722886397, ["AuroraWyrm"] = 3722886480, ["UnicornDriller"] = 3722886590, ["KarateHand"] = 3722886646, ["PrismSplitter"] = 3722886741, ["TitanBeaver"] = 3722886876, ["Tesseract"] = 3722887041, ["PortalCrew"] = 3722887172, ["PlaidKaiju"] = 3722887244, ["PaulBunyan"] = 3722887331, ["PhoenixPecker"] = 3724799486, ["ForgeBeaver"] = 3724800058, ["LanternLumberjack"] = 3724800293, ["EmberGliders"] = 3724800740, ["BlazeRider"] = 3724801541, ["AfterburnerAce"] = 3724801862, ["ClockworkKnight"] = 3724802149, ["DragonRider"] = 3724802465, ["CometSquirrel"] = 3724802701, ["EclipsePecker"] = 3724803053, ["LastLumberjack"] = 3724803400, ["HaloDrones"] = 3724803659, ["BeaverOmega"] = 3724803961, ["EclipseWyrm"] = 3724804193, ["FinalBoss"] = 3724804486, ["OmegaCarrier"] = 3724804682, ["WormholeSquirrel"] = 3727294082, ["MirrorJack"] = 3727294294, ["InfinityChainsaw"] = 3727294495, ["FractalWoodbot"] = 3727294750, ["MobiusBeaver"] = 3727294921, ["Ouroboros"] = 3727295043, ["TimeLoopLumberjack"] = 3727293823, ["InfinityExpress"] = 3727295236, ["CherubBeaver"] = 3730649811, ["HaloSquirrel"] = 3730649931, ["ChoirOfChoppers"] = 3730650116, ["TrumpetHerald"] = 3730650233, ["HarpSawAngel"] = 3730650352, ["PegasusRanger"] = 3730650474, ["CloudChariot"] = 3730650612, ["SkyWarden"] = 3730650758, ["RiftRabbit"] = 3734731045, ["PixelJack"] = 3734731283, ["UpsideDownJack"] = 3734731411, ["RealityTailor"] = 3734731556, ["DoorToElsewhere"] = 3734731676, ["VoidAngler"] = 3734731799, ["RiftHydra"] = 3734731913, ["KnightBetweenWorlds"] = 3734732089, ["DinoHatchling"] = 3734732217, ["SabreSawCat"] = 3734732420, ["FirstWheel"] = 3734732579, ["Megalodon"] = 3734732737, ["VenusChomper"] = 3734732890, ["PteroLift"] = 3734733052, ["BrachioSaw"] = 3734733227, ["WorldTurtle"] = 3734733379},
-		["spots"] = {{["from"] = 0, ["product"] = 3722887594}, {["from"] = 8, ["product"] = 3722887676}, {["from"] = 16, ["product"] = 3722887747}, {["from"] = 24, ["product"] = 3722887830}, {["from"] = 32, ["product"] = 3722887973}, {["from"] = 40, ["product"] = 3722888048}},
-		["unitLevels"] = {{["from"] = 1, ["product"] = 3722888302}, {["from"] = 4, ["product"] = 3722888400}, {["from"] = 7, ["product"] = 3722888475}},
-		["upgrades"] = {["expandPlot"] = {{["from"] = 0, ["product"] = 3722888645}, {["from"] = 1, ["product"] = 3722888698}, {["from"] = 2, ["product"] = 3722888849}, {["from"] = 3, ["product"] = 3722888942}, {["from"] = 4, ["product"] = 3722889018}}, ["widenSides"] = {{["from"] = 0, ["product"] = 3734786003}, {["from"] = 1, ["product"] = 3734786106}, {["from"] = 2, ["product"] = 3734786196}, {["from"] = 3, ["product"] = 3734786280}, {["from"] = 4, ["product"] = 3734786383}, {["from"] = 5, ["product"] = 3734786480}}, ["rollLuck"] = {{["from"] = 0, ["product"] = 3722889264}, {["from"] = 20, ["product"] = 3722889327}}, ["rollSpots"] = {{["from"] = 0, ["product"] = 3722889423}, {["from"] = 1, ["product"] = 3722889486}, {["from"] = 2, ["product"] = 3722889562}, {["from"] = 3, ["product"] = 3722889628}}, ["tree"] = {{["from"] = 0, ["product"] = 3722889787}, {["from"] = 1, ["product"] = 3722889839}, {["from"] = 2, ["product"] = 3722889885}, {["from"] = 3, ["product"] = 3722889936}, {["from"] = 4, ["product"] = 3722889997}, {["from"] = 5, ["product"] = 3722890050}, {["from"] = 6, ["product"] = 3722890119}, {["from"] = 7, ["product"] = 3722890152}, {["from"] = 8, ["product"] = 3722890168}, {["from"] = 9, ["product"] = 3722890198}, {["from"] = 10, ["product"] = 3722890275}, {["from"] = 11, ["product"] = 3722890312}, {["from"] = 12, ["product"] = 3724805283}, {["from"] = 13, ["product"] = 3724805469}, {["from"] = 14, ["product"] = 3724805714}, {["from"] = 15, ["product"] = 3724806080}, {["from"] = 16, ["product"] = 3724806196}, {["from"] = 17, ["product"] = 3730649652}, {["from"] = 18, ["product"] = 3734546318}, {["from"] = 19, ["product"] = 3734546471}, {["from"] = 20, ["product"] = 3734546597}}, ["crewDps"] = {{["from"] = 0, ["product"] = 3722890861}, {["from"] = 25, ["product"] = 3736101330}}, ["crewSpeed"] = {{["from"] = 0, ["product"] = 3722891016}}, ["crewCapacity"] = {{["from"] = 0, ["product"] = 3722891190}, {["from"] = 25, ["product"] = 3736101369}}, ["autoRoll"] = {{["from"] = 0, ["product"] = 3722891362}}, ["autoSpeed"] = {{["from"] = 0, ["product"] = 3722891274}}},
-		["fuseSlots"] = {{["from"] = 1, ["product"] = 3734764056}, {["from"] = 2, ["product"] = 3734764148}},
-		["mutations"] = {["Frosted"] = 3722891551, ["Spore"] = 3722891635, ["Candy"] = 3722891719, ["Crystal"] = 3722891848, ["Molten"] = 3722891984, ["Golden"] = 3722892087, ["Cosmic"] = 3722892244, ["Elder"] = 3722892345}
-	},
-	Products = {
-		["offline5x"] = 3722892454,
-		["skipAllOnline"] = 3722892518,
-		["starter"] = 3722894193,
-		["starterRestricted"] = 3722894273,
-		["halloween"] = 3723338675,
-		["limitedEdition"] = 3726651631,
-		["lumberBaron"] = 3731714192,
-		["puppetTheatre"] = 3736947131,
-		["nutcracker"] = 3738139540,
-		["eventShop"] = 3735162686,
-		["fusionSkips"] = {3722892593, 3722892661, 3722892701, 3722892775, 3722892842, 3722892898, 3722892937, 3722892971, 3722893035, 3722893100, 3724806359, 3724806560, 3727295539, 3730650897, 3734733497, 3734733605},
-		["spins"] = {["one"] = 3722893172, ["five"] = 3722893244},
-		["adminWheelSpins"] = {["one"] = 3727295946, ["five"] = 3727296184},
-		["perks"] = {["autoCollect"] = 3722893406, ["autoBuy"] = 3722893488, ["fasterRolls"] = 3722893533, ["doubleCash"] = 3722893603, ["doubleOffline"] = 3722893666},
-		["cashPacks"] = {3722893759, 3722893830, 3722893890, 3722893961, 3722894073},
-		["luckyRolls"] = {["one"] = 3722894408, ["five"] = 3722894462},
-		["serverLuck"] = {["x2"] = 3722894508, ["x3"] = 3722894550, ["x5"] = 3722894604},
-		["chests"] = {["one"] = 3722894694, ["three"] = 3722894737, ["ten"] = 3722894778},
-		["ads"] = {["cash"] = 3733043588, ["offline"] = 3733043665},
-		["gifts"] = {["autoCollect"] = 3722894856, ["autoBuy"] = 3722894940, ["fasterRolls"] = 3722895010, ["doubleCash"] = 3722895055, ["doubleOffline"] = 3722895093, ["starter"] = 3722895480, ["halloween"] = 3723338747, ["eventShop"] = 3735162821, ["cashPacks"] = {3722895196, 3722895259, 3722895313, 3722895370, 3722895415}}
-	},
-	Attr = {
-		["cash"] = "Cash",
-		["fallCurrency"] = "FallCurrency",
-		["carriedLogs"] = "CarriedLogs",
-		["tutorialStep"] = "TutorialStep",
-		["dataLoaded"] = "DataLoaded",
-		["earnRate"] = "EarnRate",
-		["friendsHere"] = "FriendsHere",
-		["paidRandomItemsRestricted"] = "PaidRandomItemsRestricted",
-		["paidItemTradingAllowed"] = "PaidItemTradingAllowed",
-		["tradeStatus"] = "TradeStatus",
-		["tradeUnlocksAt"] = "TradeUnlocksAt",
-		["tradeRequests"] = "TradeRequests",
-		["tradeBlocked"] = "TradeBlocked",
-		["tradeAsks"] = "TradeAsks",
-		["tradeHistory"] = "TradeHistory",
-		["receivedAt"] = "ReceivedAt",
-		["perkPrefix"] = "Perk_",
-		["luckyRolls"] = "LuckyRolls",
-		["extraSpins"] = "ExtraSpins",
-		["rainbowPrompt"] = "Rainbow",
-		["goldPrompt"] = "GoldPrompt",
-		["starterBought"] = "StarterBought",
-		["bestUnit"] = "BestUnit",
-		["bestUnitPower"] = "BestUnitPower",
-		["serverLuck"] = "ServerLuck",
-		["serverLuckUntil"] = "ServerLuckUntil",
-		["testStockLeft"] = "TestStockLeft",
-		["testTradeOpen"] = "TestTradeOpen",
-		["testStore"] = "TestStore",
-		["testTradeCrashAt"] = "TestTradeCrashAt",
-		["testFriends"] = "TestFriends",
-		["testTradePolicyOff"] = "TestTradePolicyOff",
-		["adminAbuseStartsAt"] = "AdminAbuseStartsAt",
-		["adminAbuseEndsAt"] = "AdminAbuseEndsAt",
-		["adminAbuseLuck"] = "AdminAbuseLuck",
-		["adminAbuseCash"] = "AdminAbuseCash",
-		["adminAbuseWheel"] = "AdminAbuseWheel",
-		["adminAbuseInvasion"] = "AdminAbuseInvasion",
-		["adminAbuseScript"] = "AdminAbuseScript",
-		["adminChopAt"] = "AdminChopAt",
-		["adminAbuseSpinAt"] = "AdminAbuseSpinAt",
-		["adminWheelSpins"] = "AdminWheelSpins",
-		["adminWheelPaid"] = "AdminWheelPaid",
-		["sinkAt"] = "SinkAt",
-		["testAdminAbuseIn"] = "TestAdminAbuseIn",
-		["testAdminLine"] = "TestAdminLine",
-		["serverEventId"] = "ServerEventId",
-		["serverEventStartsAt"] = "ServerEventStartsAt",
-		["serverEventEndsAt"] = "ServerEventEndsAt",
-		["testServerEvent"] = "TestServerEvent",
-		["weekendStartsAt"] = "WeekendStartsAt",
-		["weekendEndsAt"] = "WeekendEndsAt",
-		["weekendLogs"] = "WeekendLogs",
-		["testWeekendIn"] = "TestWeekendIn",
-		["harvestSeed"] = "HarvestSeed",
-		["harvestPicked"] = "HarvestPicked",
-		["mapPlants"] = "MapPlants",
-		["mapCash"] = "MapCash",
-		["skipTutorial"] = "SkipTutorial",
-		["freshData"] = "FreshData",
-		["leaderboardEntries"] = "Entries",
-		["owner"] = "OwnerUserId",
-		["collectedLogs"] = "CollectedLogs",
-		["autoCollectOn"] = "AutoCollectOn",
-		["pileSoldAt"] = "PileSoldAt",
-		["treeTier"] = "TreeTier",
-		["rolling"] = "Rolling",
-		["rollIsAuto"] = "RollIsAuto",
-		["autoRolling"] = "AutoRolling",
-		["spotsBought"] = "SpotsBought",
-		["fuseType"] = "FuseType",
-		["fuseDoneAt"] = "FuseDoneAt",
-		["fuseSlots"] = "FuseSlots",
-		["fusions"] = "Fusions",
-		["spotsOwned"] = "SpotsOwned",
-		["wideSpot"] = "WideSpot",
-		["padlocked"] = "Padlocked",
-		["fitWidth"] = "FitWidth",
-		["fitHeight"] = "FitHeight",
-		["sideIndex"] = "SideIndex",
-		["spotIndex"] = "SpotIndex",
-		["occupant"] = "Occupant",
-		["active"] = "Active",
-		["rarity"] = "Rarity",
-		["unitId"] = "UnitId",
-		["restored"] = "Restored",
-		["stored"] = "Stored",
-		["hotbar"] = "Hotbar",
-		["cameFrom"] = "CameFrom",
-		["inventoryOpened"] = "InventoryOpened",
-		["arcadeOpeningSeen"] = "ArcadeOpeningSeen",
-		["autoEquip"] = "AutoEquip",
-		["unitType"] = "UnitType",
-		["chopStyle"] = "ChopStyle",
-		["gait"] = "Gait",
-		["reach"] = "Reach",
-		["phase"] = "Phase",
-		["burst"] = "Burst",
-		["chopOffset"] = "ChopOffset",
-		["carryOffset"] = "CarryOffset",
-		["arc"] = "Arc",
-		["bounce"] = "Bounce",
-		["grounded"] = "Grounded",
-		["turns"] = "Turns",
-		["stopToChop"] = "StopToChop",
-		["tumble"] = "Tumble",
-		["swerve"] = "Swerve",
-		["shot"] = "Shot",
-		["tilt"] = "Tilt",
-		["whirl"] = "Whirl",
-		["hold"] = "Hold",
-		["portal"] = "Portal",
-		["roll"] = "Roll",
-		["loop"] = "Loop",
-		["ahead"] = "Ahead",
-		["tip"] = "Tip",
-		["stroke"] = "Stroke",
-		["steady"] = "Steady",
-		["flap"] = "Flap",
-		["spread"] = "Spread",
-		["wave"] = "Wave",
-		["clockwork"] = "Clockwork",
-		["state"] = "State",
-		["walkFrom"] = "WalkFrom",
-		["walkTo"] = "WalkTo",
-		["walkAt"] = "WalkAt",
-		["walkTimes"] = "WalkTimes",
-		["ringRest"] = "RingRest",
-		["slideFrom"] = "SlideFrom",
-		["slideTo"] = "SlideTo",
-		["slideAt"] = "SlideAt",
-		["ringSlideUntil"] = "RingSlideUntil",
-		["haste"] = "Haste",
-		["dropAt"] = "DropAt",
-		["placedAt"] = "PlacedAt",
-		["placedFrom"] = "PlacedFrom",
-		["placedScale"] = "PlacedScale",
-		["tier"] = "Tier",
-		["growAt"] = "GrowAt",
-		["trunkRadius"] = "TrunkRadius",
-		["crownBase"] = "CrownBase",
-		["logBark"] = "LogBark",
-		["logGrain"] = "LogGrain",
-		["logRing"] = "LogRing",
-		["logPith"] = "LogPith",
-		["hp"] = "Hp",
-		["maxHp"] = "MaxHp"
-	},
-	World = {
-		["SPOT_PLATFORM"] = "Platform",
-		["SPOT_TRIM"] = "Trim",
-		["COPY_STAND"] = "CopyStand",
-		["PEDESTAL_UNIT"] = "Unit",
-		["PLOT_PATHS"] = {"Root", "TreeSite", "Ground", "Sides", "Base.CollectArea.Pad", "Base.AutoCollectSign.Panel.Face.Toggle.Label", "Base.AutoCollectSign.Panel.Face.Hint", "Base.AutoCollectSign.ClickDetector", "Base.AdSign.Panel.Face.Watch.Label", "Base.AdSign.Panel.Face.Hint", "Base.SellPoint.Pad", "Base.SellPoint.Pad.LogDrop", "Base.SellPoint.Pad.LogIntake", "Base.SellPoint.Pad.CardAnchor", "Base.SellPoint.LabelAnchor.SellLabel.Title", "Base.SellPoint.LabelAnchor.SellLabel.Price", "Base.SellPoint.LabelAnchor.SellLabel.Boosts", "Base.RollMachine.Machine", "Base.RollMachine.Lever.Arm", "Base.RollMachine.Lever.Hub", "Base.RollMachine.AutoLever.Arm", "Base.RollMachine.AutoLever.Hub", "Base.RollMachine.AutoLever.Pad", "Base.RollMachine.RollSpots", "Base.UpgradeBoards.ExpandBoard.Panel", "Base.UpgradeBoards.RollBoard.Panel", "Base.UpgradeBoards.TreeBoard.Panel", "Base.UpgradeBoards.CrewBoard.Panel", "Base.FuseMachine.Pad", "Base.FuseMachine.Orb.Core", "Base.FuseMachine.Sap.GiantStand", "Base.FuseMachine.RuneRing", "Base.FuseMachine.LabelAnchor.FuseLabel.Title", "Base.FuseMachine.LabelAnchor.FuseLabel.Time", "Base.Spawn", "Base.Mailbox.Pad", "Base.Mailbox.Pad.CardAnchor", "Base.Pedestal.Spot", "Base.PlantSpots", "Base.NameAnchor.NameTag.Ring.Avatar", "Base.NameAnchor.NameTag.PlayerName"},
-		["TREE_PATHS"] = {"Root.FallHinge", "Stump", "Top.Trunk", "Top.Canopy"},
-		["UNIT_PATHS"] = {"Root", "CarriedLogs"},
-		["UNIT_CHAT_TAG"] = "UnitChat",
-		["UNIT_CHAT_LINES"] = "ChatLines",
-		["CHOP_JOINT"] = "ChopJoint",
-		["SPIN_JOINT"] = "SpinJoint",
-		["BODY_JOINT"] = "BodyJoint",
-		["STEP_JOINT"] = "StepJoint",
-		["WHEEL_JOINT"] = "WheelJoint",
-		["ARM_JOINT"] = "ArmJoint",
-		["POSE_JOINT"] = "PoseJoint",
-		["FLAP_JOINT"] = "FlapJoint",
-		["DIRT_EMITTER"] = "Dirt",
-		["CRUNCH_EMITTER"] = "Crunch",
-		["LOGS"] = {["folder"] = "Logs", ["plain"] = "Plain"},
-		["PLOTS_FOLDER"] = "Plots",
-		["TREE_NAME"] = "Tree",
-		["UNITS_FOLDER"] = "Units",
-		["PILE_FOLDER"] = "Pile",
-		["ROLLED_FOLDER"] = "Rolled",
-		["FUSE_STANDING_FOLDER"] = "Standing",
-		["SPIN_SEGMENT_ATTRIBUTE"] = "SpinSegment",
-		["ADMIN_WHEEL_NAME"] = "AdminAbuseSpin",
-		["PROMPT_DISTANCE"] = {["plant"] = 8, ["cash"] = 8, ["rollSpot"] = 8, ["pad"] = 9, ["machine"] = 10},
-		["CARD_ANCHOR"] = "CardAnchor",
-		["CARD_REACH"] = 14,
-		["REACH_SLACK"] = 6,
-		["AUTO_COLLECT_SIGN_REACH"] = 14,
-		["UFO_MODEL"] = "Ufo",
-		["UFO_PATHS"] = {"Root.Beam", "Barrel.Turret", "Lens.BeamFrom", "Hit.Point"},
-		["GOLDEN_SPROUT_MODEL"] = "GoldenSprout",
-		["GOLDEN_SPROUT_PATHS"] = {"Pad"},
-		["CASH_STACK_MODEL"] = "CashStack",
-		["CASH_STACK_PATHS"] = {"Pad"},
-		["MAP_GROUND_PATHS"] = {"Island", "Roots", "Hub.Stump"},
-		["BOARD_REACH"] = 30,
-		["AD_SIGN_REACH"] = 30
-	},
-	Rewards = {
-		["LUCKY_ROLL_ODDS"] = 10,
-		["REWARD_MIN_EARN_RATE"] = 2,
-		["DAY_SECONDS"] = 86400,
-		["ONLINE_START_ATTRIBUTE"] = "OnlineStart",
-		["DAILY_STREAK_ATTRIBUTE"] = "DailyStreak",
-		["DAILY_READY_ATTRIBUTE"] = "DailyReady",
-		["OFFLINE_CASH_ATTRIBUTE"] = "OfflineCash",
-		["ONLINE_REWARDS"] = {{["minutes"] = 2, ["reward"] = {["kind"] = "Cash", ["minutes"] = 2}}, {["minutes"] = 7, ["reward"] = {["kind"] = "Unit", ["above"] = 0}}, {["minutes"] = 17, ["reward"] = {["kind"] = "Cash", ["minutes"] = 5}}, {["minutes"] = 27, ["reward"] = {["kind"] = "Cash", ["minutes"] = 10}}, {["minutes"] = 42, ["reward"] = {["kind"] = "Unit", ["above"] = 1, ["oneLessFrom"] = 11}}, {["minutes"] = 57, ["reward"] = {["kind"] = "Cash", ["minutes"] = 20}}, {["minutes"] = 117, ["reward"] = {["kind"] = "Unit", ["above"] = 2, ["oneLessFrom"] = 8, ["minutes"] = 45}}},
-		["DAILY_REWARDS"] = {{["kind"] = "Cash", ["minutes"] = 5}, {["kind"] = "Unit", ["above"] = 0}, {["kind"] = "Cash", ["minutes"] = 15}, {["kind"] = "Unit", ["above"] = 1}, {["kind"] = "Cash", ["minutes"] = 30}, {["kind"] = "LuckyRoll"}, {["kind"] = "Unit", ["above"] = 2}}
-	},
-	Spin = {
-		["SPIN_SECONDS"] = 6,
-		["SPIN_TURNS"] = 5,
-		["SPIN_SPREAD_DEGREES"] = 15,
-		["SPIN_READY_ATTRIBUTE"] = "SpinReady",
-		["FIRST_SPIN_SECONDS"] = 600,
-		["SPIN_OPENS_ATTRIBUTE"] = "SpinOpensAt",
-		["SPIN_READY_NOTICE"] = "Free spin ready!",
-		["DAILY_SPIN_ATTR"] = {["from"] = "DailySpinFrom", ["to"] = "DailySpinTo", ["at"] = "DailySpinAt"},
-		["ADMIN_SPIN_ATTR"] = {["from"] = "AdminSpinFrom", ["to"] = "AdminSpinTo", ["at"] = "AdminSpinAt"},
-		["SPIN_PRIZES"] = {{["chance"] = 30, ["reward"] = {["kind"] = "Cash", ["minutes"] = 5}}, {["chance"] = 12, ["reward"] = {["kind"] = "Unit", ["above"] = 0}}, {["chance"] = 20, ["reward"] = {["kind"] = "Cash", ["minutes"] = 15}}, {["chance"] = 7, ["reward"] = {["kind"] = "Seeds", ["falls"] = 3}}, {["chance"] = 10, ["reward"] = {["kind"] = "Cash", ["minutes"] = 30}}, {["chance"] = 5, ["reward"] = {["kind"] = "Unit", ["above"] = 1}}, {["chance"] = 15, ["reward"] = {["kind"] = "Seeds", ["falls"] = 1}}, {["chance"] = 1, ["reward"] = {["kind"] = "LuckyRoll"}}},
-		["SEGMENT_DEGREES"] = 45
-	},
-	Loyalty = {
-		Rewards = {
-	{
-		["id"] = "Favorite",
-		["unit"] = "StarSapling",
-		["task"] = "Like and favourite the game",
-		["hint"] = "Like & favourite",
-		["plaque"] = "LIKE + FAV"
-	},
-	{
-		["id"] = "Hour1",
-		["unit"] = "CuckooChopper",
-		["task"] = "Play for 1 hour",
-		["hint"] = "Play 1 hour",
-		["plaque"] = "1 HOUR",
-		["seconds"] = 3600
-	},
-	{
-		["id"] = "Hour10",
-		["unit"] = "LumberHound",
-		["task"] = "Play for 10 hours",
-		["hint"] = "Play 10 hours",
-		["plaque"] = "10 HOURS",
-		["seconds"] = 36000
-	},
-	{
-		["id"] = "Hour24",
-		["unit"] = "RoundTheClockDuo",
-		["task"] = "Play for 24 hours",
-		["hint"] = "Play 24 hours",
-		["plaque"] = "24 HOURS",
-		["seconds"] = 86400
-	},
-	{
-		["id"] = "AdminAbuse",
-		["unit"] = "FrontRowFan",
-		["task"] = "Play 30 minutes in Admin Abuse events",
-		["hint"] = "30 min in Admin Abuse",
-		["plaque"] = "30 MIN AA",
-		["eventSeconds"] = 1800
-	},
-	{
-		["id"] = "Day3",
-		["unit"] = "Camper",
-		["task"] = "Play for 3 days",
-		["hint"] = "Play 3 days",
-		["plaque"] = "3 DAYS",
-		["seconds"] = 259200
-	},
-	{
-		["id"] = "Day7",
-		["unit"] = "OakGuardian",
-		["task"] = "Play for 7 days",
-		["hint"] = "Play 7 days",
-		["plaque"] = "7 DAYS",
-		["seconds"] = 604800
-	},
-	{
-		["id"] = "Friends30m",
-		["unit"] = "BuddySaw",
-		["task"] = "Play 30 minutes with a friend",
-		["hint"] = "30 min with a friend",
-		["plaque"] = "FRIEND 30 MIN",
-		["friendSeconds"] = 1800
-	},
-	{
-		["id"] = "Friends3h",
-		["unit"] = "TotemPals",
-		["task"] = "Play 3 hours with a friend",
-		["hint"] = "3 hours with a friend",
-		["plaque"] = "FRIEND 3 HOURS",
-		["friendSeconds"] = 10800
-	},
-	{
-		["id"] = "Friends10h",
-		["unit"] = "FriendshipMech",
-		["task"] = "Play 10 hours with a friend",
-		["hint"] = "10 hours with a friend",
-		["plaque"] = "FRIEND 10 HOURS",
-		["friendSeconds"] = 36000
+	["TOP_WINDOW"] = { 0.01, 0.03 },
+	["CLIMB"] = { 1.3, 6 }
+}
+	GameData.Config.REBIRTH_POWER = {
+	1,
+	1.2,
+	2.1,
+	3.5,
+	6.6,
+	12.6,
+	71,
+	190,
+	500,
+	1280,
+	3300
+}
+	GameData.Config.STRENGTH_NEED = {
+	1200,
+	26000,
+	110000,
+	1000000,
+	17000000,
+	600000000,
+	20000000000,
+	330000000000,
+	3700000000000,
+	38000000000000,
+	230000000000000,
+	2000000000000000,
+	2.9e16,
+	9.4e17,
+	3.8e18
+}
+	GameData.Config.LEVELS_PER_ZONE = {
+	3,
+	3,
+	3,
+	6,
+	21,
+	36,
+	27,
+	27,
+	36,
+	30,
+	45,
+	99,
+	228,
+	306,
+	249
+}
+	GameData.Config.StrengthBoost = {
+	["productIds"] = {
+		3730607737,
+		3730607744,
+		3730607749,
+		3730607759,
+		3730607761,
+		3730607768,
+		3730607773,
+		3730607780
 	}
-},
-		["LOYALTY_START_ATTRIBUTE"] = "LoyaltyStart",
-		["LOYALTY_EVENT_SECONDS_ATTRIBUTE"] = "LoyaltyEventSeconds",
-		["LOYALTY_EVENT_EARNED_ATTRIBUTE"] = "LoyaltyEventEarned",
-		["LOYALTY_FRIEND_SECONDS_ATTRIBUTE"] = "LoyaltyFriendSeconds",
-		["FAVORITE_CHECKS"] = {"Inventory", "Prompt"}
+}
+	GameData.Config.WeightClasses = {
+	{
+		["name"] = "COLOSSAL",
+		["chance"] = 0.005,
+		["min"] = 2.4,
+		["max"] = 3,
+		["color"] = Color3.fromRGB(255, 80, 200)
 	},
-	Perks = {
-		Ids = {"autoCollect", "autoBuy", "fasterRolls", "doubleCash", "doubleOffline"},
-		Names = {autoCollect = "Auto Collect", autoBuy = "Auto Buy", fasterRolls = "Faster Rolls", doubleCash = "2x Cash", doubleOffline = "2x Offline Cash"},
-		CashPerks = {doubleCash = true, doubleOffline = true},
-		AttributePrefix = "Perk_"
+	{
+		["name"] = "HUGE",
+		["chance"] = 0.045,
+		["min"] = 1.8,
+		["max"] = 2.4,
+		["color"] = Color3.fromRGB(255, 190, 40)
 	},
-	TreeNames = {
-	"Oak",
-	"Pine",
-	"Cherry Blossom",
-	"Maple",
-	"Redwood",
-	"Palm",
-	"Giant Mushroom",
-	"Candy Tree",
-	"Crystal Tree",
-	"Lava Tree",
-	"Golden Tree",
-	"Cosmic Tree",
-	"World Tree",
-	"Storm Tree",
-	"Clockwork Tree",
-	"Dragon Tree",
-	"Glitch Tree",
-	"Radiant Tree",
-	"Angel Tree",
-	"Rift Tree",
-	"Titan\'s Hand",
-	"Ruin Tree"
-},
-	Tutorial = {
-		Steps = {"roll", "buyUnit", "buySpot", "place", "collect", "sell"},
-		FirstRollRarity = 1,
-		TutorialSpots = 1,
-		FirstTripHaste = 2
+	{
+		["name"] = "BIG",
+		["chance"] = 0.15,
+		["min"] = 1.3,
+		["max"] = 1.8,
+		["color"] = Color3.fromRGB(110, 230, 255)
 	},
-	Codes = {
-		ConfigKey = "codes",
-		MaxLength = 40
-	},
-	RemoteNames = {
-		ClientToServer = {"Roll", "GatherPlant", "GatherMapPickup", "BuyRolled", "PlaceUnit", "RemoveUnit", "BuySpot", "PickUpLogs", "SellLogs", "BuyUpgrade", "StartAutoRoll", "SetPadlock", "StopAutoRoll", "UpgradeUnit", "MaxUnit", "SetAutoEquip", "SellUnits", "SetHotbar", "InventoryOpened", "Teleport", "ScreenView", "ClaimOfflineEarnings", "WatchOfflineAd", "WatchCashAd", "OfflineOffers", "ClaimOnlineReward", "ClaimDailyReward", "SpinWheel", "SpinAdminWheel", "ChangeSetting", "BuyMutation", "BuyProduct", "ApplyMutation", "FuseUnits", "ClaimFusion", "BuyFuseSlot", "RedeemCode", "FavoritePromptShown", "AnswerFavorite", "FollowPromptDone", "ArcadeOpeningSeen", "ClaimLoyalty", "AutoRejoin", "AutoRejoinCancelled", "AutoRejoinReturned", "RequestTrade", "AnswerTrade", "SetTradeBlocked", "SetTradeRequests", "TradeOffer", "TradeReady", "TradeConfirm", "TradeCancel", "RobloxBlocked", "TimberTapStart", "TimberTapChops"},
-		ServerToClient = {"TreeFell", "TreeUpgraded", "Notice", "CashEarned", "Spent", "ChestOpened", "FavoritePrompt", "FollowPrompt", "AutoRejoinFailed", "AdFinished", "CodeResult", "AdminLine", "TradeRequested", "TradeRequestEnded", "TradeChanged", "TimberTapRun", "TimberTapPieces", "TimberTapEnded"}
-	},
-	HubPaths = {
-		ShopPad = {"Map", "Hub", "ShopPad", "Pad"},
-		LoyaltyPad = {"Map", "Hub", "LoyaltyStand", "Pad"},
-		ArcadePad = {"Map", "Hub", "Arcade", "Pad"},
-		DailySpinPad = {"Map", "Hub", "DailySpin", "Pad"},
-		HubSpawn = {"SpawnLocation"}
-	},
-	UnitAttributes = {level = "Level", giant = "Giant", mutation = "Mutation", unitType = "UnitType", unitId = "UnitId", rarity = "Rarity"},
-	TierLogValues = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 18, 21, 24, 29, 34, 39, 49, 69, 99},
-	PlantSeeds = {1, 1, 2, 4, 8, 15, 30, 65, 130, 250, 500, 1000, 2000, 4000, 8000, 16000, 33000, 65000, 130000, 260000, 520000, 1050000},
-	Observed = {HotbarSlots = 6, TeleportDestinations = {"Hub", "Base"}, ScreenViewValues = {"InCutscene", ""}},
-	Inferred = {ApproachMargin = 2, ServerDistanceValidation = "unknown"},
+	{
+		["name"] = "",
+		["chance"] = 1,
+		["min"] = 0.8,
+		["max"] = 1.3,
+		["color"] = Color3.fromRGB(255, 255, 255)
 	}
-
-	GameData.RarityTuning = {}
-	for index, speed in ipairs(GameData.RaritySpeed) do
-		local step = index - 1
-		GameData.RarityTuning[index] = {dps = 10 * 8 ^ step, speed = speed, capacity = 5 * 8 ^ step, price = 25 * 32 ^ step}
-	end
-
-	GameData.getSpotPrice = function(bought)
-		return math.floor(100 * 1.75 ^ bought)
-	end
-	GameData.getUpgradeCost = function(id, level)
-		local upgrade = GameData.Upgrades[id]
-		return math.floor(upgrade.baseCost * upgrade.costGrowth ^ level)
-	end
-	GameData.getUnitUpgradeCost = function(price, level)
-		return math.max(10, math.floor(price * 0.5 * 1.6 ^ level))
-	end
-	GameData.getTierLogValue = function(tier)
-		return 5 * GameData.TierLogValues[math.clamp(tier, 1, #GameData.TierLogValues)]
-	end
-	GameData.getAutoRollSeconds = function(level)
-		return 3 - 0.2 * level
-	end
-	GameData.getTreeHp = function(tier)
-		return 6000 * 8 ^ (tier - 1)
-	end
-	GameData.getRewardCashAt = function(earnRate, minutes)
-		return math.floor(math.max(earnRate, 2) * minutes * 60)
-	end
-
-	local unitTuningCache = {}
-	GameData.getUnitTuning = function(unitId)
-		local unit = GameData.Units[unitId]
-		if not unit then
-			return nil
+}
+	GameData.Config.GiantClasses = {
+	{
+		["name"] = "BEHEMOTH",
+		["chance"] = 1e-6,
+		["min"] = 3.3,
+		["max"] = 3.59,
+		["size"] = { 20, 28 },
+		["color"] = Color3.fromRGB(170, 80, 255),
+		["span"] = {
+			["SIZE_SOFT"] = 280,
+			["SIZE_MAX"] = 480,
+			["FLOOR"] = { 200, 360, 170 },
+			["TALL"] = { 320, 520, 220 }
+		}
+	},
+	{
+		["name"] = "TITANIC",
+		["chance"] = 0.00125,
+		["min"] = 3.1,
+		["max"] = 3.29,
+		["size"] = { 10, 17 },
+		["bands"] = {
+			{ 0.983, 0, 0.34 },
+			{ 0.017, 0.37, 1 }
+		},
+		["spread"] = { 0.6, 1 },
+		["color"] = Color3.fromRGB(255, 130, 40),
+		["span"] = {
+			["SIZE_SOFT"] = 160,
+			["SIZE_MAX"] = 300,
+			["FLOOR"] = { 120, 240, 120 },
+			["TALL"] = { 200, 330, 150 }
+		}
+	}
+}
+	GameData.Config.Fuse = {
+	["INPUT"] = 3,
+	["PRICE_SECONDS"] = 180,
+	["ONE_MUT"] = 2,
+	["MANY_MUT"] = 3,
+	["BIAS"] = 0.6
+}
+	GameData.Config.LuckBands = {
+	{
+		["from"] = 1,
+		["to"] = 2,
+		["chance"] = 0.882,
+		["color"] = Color3.fromRGB(255, 255, 255)
+	},
+	{
+		["from"] = 2,
+		["to"] = 6,
+		["chance"] = 0.1,
+		["color"] = Color3.fromRGB(80, 240, 90)
+	},
+	{
+		["from"] = 6,
+		["to"] = 30,
+		["chance"] = 0.016,
+		["color"] = Color3.fromRGB(70, 165, 255)
+	},
+	{
+		["from"] = 30,
+		["to"] = 150,
+		["chance"] = 0.0018,
+		["color"] = Color3.fromRGB(195, 100, 255)
+	},
+	{
+		["from"] = 150,
+		["to"] = 750,
+		["chance"] = 0.00018,
+		["color"] = Color3.fromRGB(255, 200, 40)
+	},
+	{
+		["from"] = 750,
+		["to"] = 3750,
+		["chance"] = 0.00002,
+		["color"] = Color3.fromRGB(255, 60, 78)
+	}
+}
+	GameData.Config.LuckDirector = {
+	["DRY_MIN"] = 45,
+	["DRY_MAX"] = 100,
+	["DRY_LUCK"] = 1.5,
+	["DRY_MIN_N"] = 2,
+	["DRY_FORCE_N"] = 7,
+	["BEGIN_TOSSES"] = 15,
+	["BEGIN_LUCK"] = 2,
+	["BEGIN_BIG_AT"] = 6,
+	["BEGIN_GOLD_AT"] = 12,
+	["AWAY"] = 14400,
+	["HOT_STEP"] = 0.15,
+	["HOT_MAX"] = 0.45,
+	["WARM_STEP"] = 0.05,
+	["WARM_EVERY"] = 600,
+	["WARM_MAX"] = 0.3,
+	["CAP"] = 3,
+	["WALL_START"] = 480,
+	["WALL_EVERY"] = 240,
+	["WALL_STEP"] = 0.1,
+	["WALL_MAX"] = 0.4,
+	["WALL_FADE"] = 60,
+	["DAY_GAP"] = 72000,
+	["REPEAT_DIV"] = { 200, 2.5, 1.9 },
+	["BIG"] = { 1.3, 1.8 },
+	["COLOSSAL"] = { 2.4, 3 }
+}
+	GameData.Config.SecondEggLuck = {
+	["egg"] = 2
+}
+	GameData.Config.RankTiers = {
+	{
+		["upTo"] = 3,
+		["tier"] = "gold",
+		["top"] = Color3.fromRGB(255, 250, 205),
+		["color"] = Color3.fromRGB(255, 190, 40)
+	},
+	{
+		["upTo"] = 6,
+		["tier"] = "silver",
+		["top"] = Color3.fromRGB(250, 252, 255),
+		["color"] = Color3.fromRGB(176, 190, 214)
+	},
+	{
+		["upTo"] = 10,
+		["tier"] = "bronze",
+		["top"] = Color3.fromRGB(255, 226, 196),
+		["color"] = Color3.fromRGB(214, 128, 62)
+	},
+	{
+		["upTo"] = 100,
+		["tier"] = "plain",
+		["top"] = Color3.fromRGB(255, 255, 255),
+		["color"] = Color3.fromRGB(225, 225, 232)
+	}
+}
+	GameData.Config.LuckPass = {
+	["LuckyPass"] = 5,
+	["MegaLucky"] = 20
+}
+	GameData.Config.StayLucky = {
+	["ON"] = true,
+	["DELAY"] = 0.8,
+	["WAIT"] = 8,
+	["ARM"] = 0.8,
+	["MEGA_W"] = 0.645,
+	["LUCKY_W"] = 0.335
+}
+	GameData.Config.AbuseKeep = {
+	["ON"] = true,
+	["POLL"] = 0.5,
+	["DELAY"] = 1.2,
+	["WAIT"] = 8,
+	["SETTLE"] = 0.4,
+	["ARM"] = 0.8,
+	["WITHIN"] = 1800
+}
+	GameData.Config.PetKg = {
+	["HayfieldChick"] = 0.8,
+	["CloverBunny"] = 2.5,
+	["MudsnoutPiglet"] = 8,
+	["BrambleFox"] = 9,
+	["OrchardGoose"] = 11,
+	["StonehornRam"] = 60,
+	["RooftopPigeon"] = 0.5,
+	["AlleyRat"] = 0.6,
+	["MaskedRaccoon"] = 8,
+	["RustwingHawk"] = 12,
+	["NeonRazorMantis"] = 35,
+	["SkylineGargoyle"] = 450,
+	["SkydropFinch"] = 0.3,
+	["CottoncloudLamb"] = 22,
+	["NimbusOwl"] = 30,
+	["NimbusGriffin"] = 380,
+	["SkycoilSerpent"] = 420,
+	["IcewingBat"] = 3,
+	["AuroraLynx"] = 35,
+	["LightningKirin"] = 420,
+	["BlizzardWyvern"] = 1800,
+	["TempestSovereign"] = 9000,
+	["MoonjackHare"] = 6,
+	["SilverdustMoth"] = 8,
+	["MoonscarScorpion"] = 70,
+	["NightsilverFenrir"] = 650,
+	["CrescentChimera"] = 1400,
+	["EclipseWarden"] = 8000,
+	["CoalSalamander"] = 18,
+	["FurnaceBasilisk"] = 700,
+	["GoldmaneLion"] = 300,
+	["MagmaHydra"] = 5500,
+	["PhoenixImperator"] = 7000,
+	["StarlightJelly"] = 15,
+	["NebulaOctopus"] = 60,
+	["SaturnStag"] = 520,
+	["QuasarChimera"] = 2400,
+	["SupernovaDragon"] = 18000,
+	["CelestialLeviathan"] = 26000,
+	["GalacticArchitect"] = 75000,
+	["MirrorWolf"] = 95,
+	["ParadoxOwl"] = 900,
+	["InvertedColossus"] = 40000,
+	["FractureCrownDragon"] = 52000,
+	["ParadoxMonarch"] = 110000,
+	["PixelbiteFox"] = 12,
+	["MissingMaterialGolem"] = 21000,
+	["LagspikeWasp"] = 400,
+	["BluescreenLeviathan"] = 48000,
+	["RenderfaultHydra"] = 64000,
+	["TheException"] = 240000,
+	["BloodhornMinotaur"] = 1300,
+	["AshfangCerberus"] = 1900,
+	["ManticoreOfThorns"] = 3600,
+	["CinderReaper"] = 7500,
+	["GoldenNineTailedFox"] = 6000,
+	["AureateLeviathan"] = 180000,
+	["AureliaSkyPhoenix"] = 40000,
+	["GoldenSkyGuardian"] = 120000,
+	["CelestialStagOfManyEyes"] = 400000,
+	["EmberclawGuardian"] = 9000,
+	["GoldenScorpionGuardian"] = 14000,
+	["EmbermawLanternfish"] = 30000,
+	["AmberEyedScorpionGuardian"] = 60000,
+	["MoltenStoneGuardian"] = 500000,
+	["AmberwingSprite"] = 800,
+	["GoldenGlider"] = 1200,
+	["GoldenMammothGuardian"] = 220000,
+	["InfernoLeviathan"] = 520000,
+	["VineheartSloth"] = 2500,
+	["EmeraldEyedEarthwarden"] = 90000,
+	["GaiasNightwing"] = 35000,
+	["VerdantWorldwarden"] = 650000,
+	["AzureSkywarden"] = 1800,
+	["RegalStarfeather"] = 5200,
+	["StarlightGryphon"] = 70000,
+	["ThunderRooster"] = 800000,
+	["GrumpyRainFrog"] = 1.2,
+	["SpaceWaterBear"] = 40,
+	["SunburntLobster"] = 9,
+	["MaybeCat"] = 5,
+	["KillerClownfish"] = 6,
+	["BloodhourWidow"] = 90,
+	["GoldenHamster"] = 3,
+	["MagmaPangolin"] = 300,
+	["UnbotheredCapybara"] = 65,
+	["AmberRex"] = 8000,
+	["Leshy"] = 400,
+	["MoonjumpCow"] = 700,
+	["TheVisitor"] = 30,
+	["GoldDripEagle"] = 14,
+	["IslandTurtle"] = 2500,
+	["RedEyedMoth"] = 60,
+	["ImmortalSnail"] = 2500,
+	["DiscoHog"] = 4800,
+	["GymGorilla"] = 9000,
+	["EndlessJaws"] = 90000,
+	["AuroraYeti"] = 250000,
+	["Longneck"] = 1000000,
+	["NeonCyberJackal"] = 140,
+	["NeonSaberTiger"] = 1100,
+	["CrystalhornRhino"] = 3200,
+	["AzureSkybladeGriffin"] = 4500,
+	["CrimsonMechadragon"] = 60000,
+	["ScarfPenguin"] = 120,
+	["GlacierBear"] = 3500,
+	["FrostNarwhal"] = 1600,
+	["FrostPegasus"] = 4500,
+	["YetiKing"] = 60000,
+	["JingleDeer"] = 650,
+	["CrystalDragon"] = 3000
+}
+	GameData.Config.PetNames = {
+	["HayfieldChick"] = "Chick",
+	["CloverBunny"] = "Bunny",
+	["MudsnoutPiglet"] = "Piglet",
+	["BrambleFox"] = "Fox",
+	["OrchardGoose"] = "Goose",
+	["StonehornRam"] = "Ram",
+	["RooftopPigeon"] = "Pigeon",
+	["AlleyRat"] = "Rat",
+	["MaskedRaccoon"] = "Raccoon",
+	["RustwingHawk"] = "Hawk",
+	["NeonRazorMantis"] = "Mantis",
+	["SkylineGargoyle"] = "Gargoyle",
+	["SkydropFinch"] = "Finch",
+	["CottoncloudLamb"] = "Lamb",
+	["NimbusGriffin"] = "Griffin",
+	["SkycoilSerpent"] = "Serpent",
+	["IcewingBat"] = "Ice Bat",
+	["LightningKirin"] = "Kirin",
+	["BlizzardWyvern"] = "Wyvern",
+	["TempestSovereign"] = "Tempest",
+	["MoonjackHare"] = "Moon Hare",
+	["SilverdustMoth"] = "Moth",
+	["MoonscarScorpion"] = "Scorpion",
+	["NightsilverFenrir"] = "Fenrir",
+	["CrescentChimera"] = "Chimera",
+	["EclipseWarden"] = "Warden",
+	["CoalSalamander"] = "Salamander",
+	["FurnaceBasilisk"] = "Basilisk",
+	["GoldmaneLion"] = "Lion",
+	["PhoenixImperator"] = "Phoenix",
+	["StarlightJelly"] = "Star Jelly",
+	["NebulaOctopus"] = "Octopus",
+	["QuasarChimera"] = "Quasar",
+	["SupernovaDragon"] = "Nova Dragon",
+	["CelestialLeviathan"] = "Leviathan",
+	["GalacticArchitect"] = "Architect",
+	["InvertedColossus"] = "Colossus",
+	["FractureCrownDragon"] = "Void Dragon",
+	["ParadoxMonarch"] = "Monarch",
+	["PixelbiteFox"] = "Pixel Fox",
+	["MissingMaterialGolem"] = "Glitch Golem",
+	["LagspikeWasp"] = "Lag Wasp",
+	["BluescreenLeviathan"] = "Bluescreen",
+	["RenderfaultHydra"] = "Glitch Hydra",
+	["TheException"] = "Exception",
+	["BloodhornMinotaur"] = "Minotaur",
+	["AshfangCerberus"] = "Cerberus",
+	["ManticoreOfThorns"] = "Manticore",
+	["CinderReaper"] = "Reaper",
+	["GoldenNineTailedFox"] = "Gold Fox",
+	["AureateLeviathan"] = "Gold Whale",
+	["AureliaSkyPhoenix"] = "Gold Phoenix",
+	["GoldenSkyGuardian"] = "Sky Guardian",
+	["CelestialStagOfManyEyes"] = "Eye Stag",
+	["EmberclawGuardian"] = "Emberclaw",
+	["GoldenScorpionGuardian"] = "Gold Scorpion",
+	["EmbermawLanternfish"] = "Lanternfish",
+	["AmberEyedScorpionGuardian"] = "Amber Eye",
+	["MoltenStoneGuardian"] = "Molten Golem",
+	["AmberwingSprite"] = "Amber Sprite",
+	["GoldenGlider"] = "Gold Glider",
+	["GoldenMammothGuardian"] = "Gold Mammoth",
+	["InfernoLeviathan"] = "Inferno",
+	["VineheartSloth"] = "Vine Sloth",
+	["EmeraldEyedEarthwarden"] = "Earthwarden",
+	["GaiasNightwing"] = "Leafwing",
+	["VerdantWorldwarden"] = "Worldwarden",
+	["AzureSkywarden"] = "Skywarden",
+	["RegalStarfeather"] = "Starfeather",
+	["StarlightGryphon"] = "Star Gryphon",
+	["ThunderRooster"] = "Rooster",
+	["GrumpyRainFrog"] = "Rain Frog",
+	["SpaceWaterBear"] = "Water Bear",
+	["SunburntLobster"] = "Lobster",
+	["KillerClownfish"] = "Clownfish",
+	["BloodhourWidow"] = "Widow",
+	["GoldenHamster"] = "Hamster",
+	["MagmaPangolin"] = "Pangolin",
+	["UnbotheredCapybara"] = "Capybara",
+	["MoonjumpCow"] = "Moon Cow",
+	["TheVisitor"] = "Visitor",
+	["GoldDripEagle"] = "Gold Eagle",
+	["IslandTurtle"] = "Turtle",
+	["RedEyedMoth"] = "Mothman",
+	["ImmortalSnail"] = "Immortal Snail",
+	["DiscoHog"] = "Disco Hog",
+	["GymGorilla"] = "Gym Gorilla",
+	["EndlessJaws"] = "Endless Jaws",
+	["AuroraYeti"] = "Aurora Yeti",
+	["Longneck"] = "Longneck",
+	["ScarfPenguin"] = "Scarf Penguin",
+	["GlacierBear"] = "Glacier Bear",
+	["FrostNarwhal"] = "Frost Narwhal",
+	["FrostPegasus"] = "Frost Pegasus",
+	["YetiKing"] = "Yeti King",
+	["JingleDeer"] = "Jingle Deer",
+	["CrystalDragon"] = "Medallion"
+}
+	GameData.Config.RarityIncome = {
+	["Common"] = 1,
+	["Uncommon"] = 2.5,
+	["Rare"] = 6,
+	["Epic"] = 15,
+	["Legendary"] = 40,
+	["Mythic"] = 100,
+	["Cosmic"] = 300,
+	["Secret"] = 2500,
+	["Eternal"] = 12000,
+	["Divine"] = 60000
+}
+	GameData.Config.X2_GAINS = {
+	["Seraph Bar"] = 3000000000,
+	["Neon Glitch Bar"] = 6000000000,
+	["Ion Bar"] = 12000000000,
+	["Arcforge Bar"] = 42000000000,
+	["Thornwrath Bar"] = 150000000000,
+	["Oni Bar"] = 410000000000,
+	["Reaver Bar"] = 1100000000000,
+	["Xenoshell Bar"] = 3100000000000,
+	["Chroma Bar"] = 6200000000000,
+	["Singularity Bar"] = 12500000000000,
+	["Sovereign Bar"] = 52000000000000,
+	["Dragonfire Bar"] = 130000000000000,
+	["Chaosbringer Bar"] = 660000000000000,
+	["Prism Bar"] = 1.2e16,
+	["Aurora Bar"] = 2.4e17,
+	["Opal Bar"] = 1.2e19,
+	["Dawnbreaker Bar"] = 5.7e20
+}
+	GameData.Config.FLAT_GAINS = {
+	["Ion Bar"] = 14000000000,
+	["Arcforge Bar"] = 50000000000,
+	["Thornwrath Bar"] = 200000000000,
+	["Oni Bar"] = 700000000000,
+	["Reaver Bar"] = 2400000000000,
+	["Xenoshell Bar"] = 8000000000000,
+	["Chroma Bar"] = 24000000000000,
+	["Singularity Bar"] = 70000000000000,
+	["Sovereign Bar"] = 240000000000000,
+	["Dragonfire Bar"] = 500000000000000,
+	["Chaosbringer Bar"] = 1000000000000000
+}
+	GameData.Config.BenchRobux = {
+	[2] = {
+		["productId"] = 3730733498,
+		["price"] = 5
+	},
+	[3] = {
+		["productId"] = 3730731777,
+		["price"] = 9
+	},
+	[4] = {
+		["productId"] = 3730731790,
+		["price"] = 15
+	},
+	[5] = {
+		["productId"] = 3730731805,
+		["price"] = 19
+	},
+	[6] = {
+		["productId"] = 3730731819,
+		["price"] = 29
+	},
+	[7] = {
+		["productId"] = 3730733489,
+		["price"] = 59
+	},
+	[8] = {
+		["productId"] = 3730733511,
+		["price"] = 79
+	},
+	[9] = {
+		["productId"] = 3730733523,
+		["price"] = 99
+	},
+	[10] = {
+		["productId"] = 3730733531,
+		["price"] = 149
+	},
+	[11] = {
+		["productId"] = 3730733550,
+		["price"] = 249
+	},
+	[12] = {
+		["productId"] = 3730733567,
+		["price"] = 399
+	},
+	[13] = {
+		["productId"] = 3734300518,
+		["price"] = 449
+	},
+	[14] = {
+		["productId"] = 3734300572,
+		["price"] = 499
+	},
+	[15] = {
+		["productId"] = 3734300588,
+		["price"] = 549
+	},
+	[16] = {
+		["productId"] = 3734300609,
+		["price"] = 599
+	},
+	[17] = {
+		["productId"] = 3734300629,
+		["price"] = 649
+	},
+	[18] = {
+		["productId"] = 3734300646,
+		["price"] = 699
+	},
+	[19] = {
+		["productId"] = 3734300662,
+		["price"] = 749
+	},
+	[20] = {
+		["productId"] = 3734300714,
+		["price"] = 799
+	},
+	[21] = {
+		["productId"] = 3734300908,
+		["price"] = 849
+	},
+	[22] = {
+		["productId"] = 3734300755,
+		["price"] = 899
+	},
+	[23] = {
+		["productId"] = 3734300769,
+		["price"] = 949
+	},
+	[24] = {
+		["productId"] = 3734300787,
+		["price"] = 999
+	},
+	[25] = {
+		["productId"] = 3734300804,
+		["price"] = 1099
+	},
+	[30] = {
+		["productId"] = 3737416431,
+		["price"] = 39
+	},
+	[31] = {
+		["productId"] = 3737416455,
+		["price"] = 49
+	},
+	[32] = {
+		["productId"] = 3737416459,
+		["price"] = 69
+	},
+	[33] = {
+		["productId"] = 3737416465,
+		["price"] = 89
+	},
+	[34] = {
+		["productId"] = 3737416468,
+		["price"] = 119
+	},
+	[35] = {
+		["productId"] = 3737416472,
+		["price"] = 199
+	},
+	[36] = {
+		["productId"] = 3737416476,
+		["price"] = 299
+	}
+}
+	GameData.Config.Blizzard = {
+	["ON"] = true,
+	["STUDIO"] = false,
+	["START"] = 1796563800,
+	["DAYS"] = 25.4375,
+	["CHANCE"] = 0.1,
+	["MULT"] = 2,
+	["FROST"] = "rbxassetid://79106737637093",
+	["ICON"] = "rbxassetid://117861641983967",
+	["COLOR"] = Color3.fromRGB(150, 225, 255)
+}
+	GameData.Config.PACK_LEVEL_CAP = {
+	[3730607809] = 10,
+	[3730607812] = 30,
+	[3730607815] = 100,
+	[3730607823] = 200,
+	[3737303784] = 250,
+	[3730607826] = 400,
+	[3730607830] = 800
+}
+	GameData.Config.ARENA_BAR_KEYS = {
+	[19] = { 49, 55 },
+	[20] = { 56, 61 },
+	[21] = { 62, 67 }
+}
+	GameData.Config.ARENA16_PETS = {
+	{ "ImmortalSnail", "Mythic" },
+	{ "DiscoHog", "Cosmic" },
+	{ "GymGorilla", "Cosmic" },
+	{ "EndlessJaws", "Secret" },
+	{ "AuroraYeti", "Eternal" },
+	{ "Longneck", "Divine" }
+}
+	GameData.Config.ARENA17_PETS = {
+	{ "AnvilCrab", "Mythic" },
+	{ "MoltenDucky", "Cosmic" },
+	{ "Bellowfish", "Cosmic" },
+	{ "KettleGolem", "Secret" },
+	{ "ChainWyrm", "Eternal" },
+	{ "TitanSmith", "Divine" }
+}
+	GameData.Config.ARENA18_PETS = {
+	{ "EarthGolem", "Mythic" },
+	{ "MarsGolem", "Cosmic" },
+	{ "NeptuneGolem", "Cosmic" },
+	{ "SaturnGolem", "Secret" },
+	{ "JupiterGolem", "Eternal" },
+	{ "SunGolem", "Divine" }
+}
+	GameData.Config.ARENA19_PETS = {
+	{ "CogBeetle", "Mythic" },
+	{ "SpringHare", "Cosmic" },
+	{ "PendulumOwl", "Cosmic" },
+	{ "OrreryTurtle", "Secret" },
+	{ "ChimeSerpent", "Eternal" },
+	{ "ChronosDrake", "Divine" }
+}
+	GameData.Config.ARENA20_PETS = {
+	{ "GlowcapFrog", "Mythic" },
+	{ "PetalwingFox", "Cosmic" },
+	{ "LotusAxolotl", "Cosmic" },
+	{ "Bloomphant", "Secret" },
+	{ "SunpetalLion", "Eternal" },
+	{ "StarPeacock", "Divine" }
+}
+	GameData.Config.ARENA21_PETS = {
+	{ "Mirrordillo", "Mythic" },
+	{ "ShardCat", "Cosmic" },
+	{ "Prismeleon", "Cosmic" },
+	{ "GlassSwan", "Secret" },
+	{ "MirrorSphinx", "Eternal" },
+	{ "PrismUnicorn", "Divine" }
+}
+	GameData.Config.PACE_H = { 38000, 44000, 24000 }
+	GameData.Config.PACE_LOW = {
+	16000,
+	13000,
+	15500,
+	18500,
+	22000,
+	26000,
+	30000,
+	34000,
+	37000
+}
+	GameData.Config.OLD_TALL = {
+	99,
+	200,
+	225,
+	250,
+	262,
+	274,
+	286
+}
+	GameData.Config.GROW_WEIGHT = {
+	["BIG"] = 1.25,
+	["HUGE"] = 1.5,
+	["COLOSSAL"] = 2,
+	["TITANIC"] = 2.5,
+	["BEHEMOTH"] = 3
+}
+	GameData.Config.RARE_PAY = {
+	["from"] = 100,
+	["k"] = 0.125
+}
+	GameData.Config.PetSpan = {
+	["SIZE_SOFT"] = 110,
+	["SIZE_MAX"] = 160,
+	["FLOOR"] = { 56, 110, 70 },
+	["TALL"] = { 120, 190, 90 }
+}
+	GameData.Config.PetBody = {
+	["BlizzardWyvern"] = 1.8,
+	["NimbusGriffin"] = 1.6,
+	["SkycoilSerpent"] = 1.4,
+	["LightningKirin"] = 1.3,
+	["MagmaHydra"] = 1.4,
+	["FurnaceBasilisk"] = 1.5,
+	["QuasarChimera"] = 1.25,
+	["AshfangCerberus"] = 1.25,
+	["BloodhornMinotaur"] = 1.25,
+	["YetiKing"] = 1.6
+}
+	GameData.Config.RealSize = {
+	["SkydropFinch"] = 4.3,
+	["HayfieldChick"] = 4.3,
+	["AlleyRat"] = 4.8,
+	["RooftopPigeon"] = 5,
+	["IcewingBat"] = 5,
+	["CloverBunny"] = 5.6,
+	["OrchardGoose"] = 6.6,
+	["MaskedRaccoon"] = 7,
+	["MudsnoutPiglet"] = 7.2,
+	["BrambleFox"] = 7.4,
+	["CottoncloudLamb"] = 7.8,
+	["AuroraLynx"] = 8.3,
+	["StonehornRam"] = 9.4,
+	["GoldmaneLion"] = 10.8
+}
+	GameData.Config.STRENGTH_TIER_SHARE = {
+	2,
+	2,
+	2,
+	3,
+	3,
+	4,
+	4,
+	4
+}
+	GameData.Config.LUCK_FIRST = { 6, 9 }
+	GameData.Config.LikeGoal = {
+	["goal"] = 20000,
+	["likes"] = 9777
+}
+	GameData.Config.Constants = {
+		["EGG_SLOTS"] = 12,
+		["ReviveProductId"] = 0,
+		["TUTORIAL"] = true,
+		["SMOOTH"] = false,
+		["SEVEN_BARS"] = true,
+		["LINEAR"] = 1500,
+		["SQUEEZE"] = 0.25,
+		["PACE_LIVE"] = true,
+		["PACE_FROM"] = 16,
+		["PACE_BEND"] = 0.5,
+		["PACE_KICK"] = 0.45,
+		["GRAVITY"] = 0.3,
+		["FIRST_SPEED"] = 0.3,
+		["Y_MIN"] = -3.37,
+		["Y_MAX"] = 5.27,
+		["WARP_POWER"] = 0.35,
+		["WARP_HIGH_FROM"] = 10000,
+		["SKY_LIMIT"] = 1e300,
+		["WARP_TOP_FROM"] = 1e63,
+		["WARP_HIGH_POWER"] = 0.488,
+		["HOLD_M"] = 2.18,
+		["LINE_M"] = 5.34,
+		["APPROACH_RATE"] = 1000000000,
+		["APPROACH_SPEED"] = 1000000000,
+		["FALL_RATE"] = 1.2,
+		["FALL_EASE"] = 1,
+		["HEAVY_FROM"] = 0.5,
+		["ARENAS_17_18_LIVE"] = true,
+		["ARENAS_19_22_LIVE"] = true,
+		["HEIGHT_V"] = 2,
+		["REBIRTHS"] = false,
+		["MUT_GOLDEN"] = 5,
+		["TRIPLE_EXTRA"] = 2,
+		["LUCK_SKEW"] = 1.6,
+		["LUCK_ICON"] = "rbxassetid://98374835187908",
+		["LUCKY_FLOOR"] = 1000,
+		["LUCKY_FLOOR_TRIES"] = 200,
+		["SHORT_FROM"] = 7,
+		["SHORT_TO"] = 15,
+		["SHORT_MIN"] = 0.4,
+		["SHORT_FALL_MIN"] = 0.8,
+		["LAST_PET_EGG"] = 1,
+		["JACKPOT_CHANCE"] = 0.05,
+		["LUCK_CURVE"] = 0.5,
+		["LUCK_ROLL_POWER"] = 0.6,
+		["LUCK_TOP_MAX"] = 0.3333333333333333,
+		["LUCK_TOP_MAX_LUCKY"] = 0.6666666666666666,
+		["GROW_STEP"] = 0.5,
+		["GROW_MAX"] = 43200,
+		["AutoGiantMult"] = 1,
+		["SIZE_CASH"] = 1.8,
+		["PET_LOOK"] = 1.1,
+		["ZONE_LOOK"] = 0.02,
+		["HAND_MAX"] = 18,
+		["LIFT_HANDS"] = 1.5,
+		["LIFT_TUCK"] = 0.12,
+		["LIFT_LOW"] = -0.4,
+		["START_STRENGTH"] = 2,
+		["ARENA_CAP"] = true,
+		["THROW_SPARE"] = 0.25,
+		["JUMP_REACH"] = 9,
+		["FLAT_MIDDLE"] = true,
+		["STRENGTH_TIER_CAP"] = 3,
+		["STRENGTH_UNIT"] = 500,
+		["STRENGTH_START_SHOWN"] = 10,
+		["BAR_LEAD"] = 1,
+		["BAR_LEVEL_LOCK"] = true,
+		["SUB_MARGIN"] = 0.01,
+		["FROZEN"] = 100,
+		["MUT_SET"] = 6,
+		["MUT_LUCK_POWER"] = 0.5,
+		["LUCKY_MIN"] = 20,
+	}
+	GameData.Eggs.List = {
+		[1] = { id = "plain", name = "Plain Egg", model = "EggPlain", color = Color3.fromRGB(250, 244, 230), height = 0, pets = { { Name = "HayfieldChick", Rarity = "Common" }, { Name = "CloverBunny", Rarity = "Common" }, { Name = "MudsnoutPiglet", Rarity = "Common" }, { Name = "BrambleFox", Rarity = "Uncommon" }, { Name = "OrchardGoose", Rarity = "Uncommon" }, { Name = "StonehornRam", Rarity = "Uncommon" } } },
+		[2] = { id = "robin", name = "Robin Egg", model = "EggRobin", color = Color3.fromRGB(120, 205, 225), height = 100, pets = { { Name = "RooftopPigeon", Rarity = "Common" }, { Name = "AlleyRat", Rarity = "Common" }, { Name = "MaskedRaccoon", Rarity = "Uncommon" }, { Name = "RustwingHawk", Rarity = "Rare" }, { Name = "NeonRazorMantis", Rarity = "Epic" }, { Name = "SkylineGargoyle", Rarity = "Legendary" } } },
+		[3] = { id = "sapphire", name = "Sapphire Egg", model = "EggSapphire", color = Color3.fromRGB(56, 118, 255), height = 1000, pets = { { Name = "SkydropFinch", Rarity = "Common" }, { Name = "CottoncloudLamb", Rarity = "Uncommon" }, { Name = "NimbusOwl", Rarity = "Rare" }, { Name = "NimbusGriffin", Rarity = "Epic" }, { Name = "SkycoilSerpent", Rarity = "Epic" }, { Name = "GrumpyRainFrog", Rarity = "Legendary" } } },
+		[4] = { id = "thunder", name = "Thunder Egg", model = "EggThunder", color = Color3.fromRGB(255, 236, 84), height = 20000, pets = { { Name = "IcewingBat", Rarity = "Uncommon" }, { Name = "AuroraLynx", Rarity = "Rare" }, { Name = "LightningKirin", Rarity = "Epic" }, { Name = "BlizzardWyvern", Rarity = "Epic" }, { Name = "TempestSovereign", Rarity = "Mythic" }, { Name = "SpaceWaterBear", Rarity = "Mythic" } } },
+		[5] = { id = "lunar", name = "Lunar Egg", model = "EggLunar", color = Color3.fromRGB(214, 216, 228), height = 1000000, pets = { { Name = "MoonjackHare", Rarity = "Rare" }, { Name = "SilverdustMoth", Rarity = "Epic" }, { Name = "MoonscarScorpion", Rarity = "Epic" }, { Name = "NightsilverFenrir", Rarity = "Legendary" }, { Name = "CrescentChimera", Rarity = "Legendary" }, { Name = "EclipseWarden", Rarity = "Mythic" }, { Name = "BloodhourWidow", Rarity = "Mythic" } } },
+		[6] = { id = "golden", name = "Solar Egg", model = "EggSolar", color = Color3.fromRGB(255, 200, 40), height = 1000000000, pets = { { Name = "CoalSalamander", Rarity = "Rare" }, { Name = "FurnaceBasilisk", Rarity = "Epic" }, { Name = "GoldmaneLion", Rarity = "Epic" }, { Name = "MagmaHydra", Rarity = "Legendary" }, { Name = "PhoenixImperator", Rarity = "Mythic" }, { Name = "SunburntLobster", Rarity = "Mythic" } } },
+		[7] = { id = "galaxy", name = "Galaxy Egg", model = "EggGalaxy", color = Color3.fromRGB(120, 80, 220), height = 10000000000000, pets = { { Name = "StarlightJelly", Rarity = "Rare" }, { Name = "NebulaOctopus", Rarity = "Epic" }, { Name = "SaturnStag", Rarity = "Legendary" }, { Name = "QuasarChimera", Rarity = "Legendary" }, { Name = "SupernovaDragon", Rarity = "Mythic" }, { Name = "CelestialLeviathan", Rarity = "Mythic" }, { Name = "GalacticArchitect", Rarity = "Cosmic" }, { Name = "MoonjumpCow", Rarity = "Cosmic" }, { Name = "TheVisitor", Rarity = "Cosmic" } } },
+		[8] = { id = "void", name = "Void Egg", model = "EggVoid", color = Color3.fromRGB(200, 70, 255), height = 1e27, pets = { { Name = "MirrorWolf", Rarity = "Epic" }, { Name = "ParadoxOwl", Rarity = "Legendary" }, { Name = "InvertedColossus", Rarity = "Mythic" }, { Name = "FractureCrownDragon", Rarity = "Mythic" }, { Name = "ParadoxMonarch", Rarity = "Cosmic" }, { Name = "MaybeCat", Rarity = "Cosmic" } } },
+		[9] = { id = "glitch", name = "Glitch Egg", model = "EggGlitch", color = Color3.fromRGB(20, 255, 130), height = 1e36, pets = { { Name = "PixelbiteFox", Rarity = "Epic" }, { Name = "MissingMaterialGolem", Rarity = "Legendary" }, { Name = "LagspikeWasp", Rarity = "Legendary" }, { Name = "BluescreenLeviathan", Rarity = "Mythic" }, { Name = "RenderfaultHydra", Rarity = "Mythic" }, { Name = "TheException", Rarity = "Cosmic" } } },
+		[10] = { id = "crimson", name = "Crimson Egg", model = "EggCrimson", color = Color3.fromRGB(255, 40, 60), height = 1e45, pets = { { Name = "BloodhornMinotaur", Rarity = "Legendary" }, { Name = "AshfangCerberus", Rarity = "Legendary" }, { Name = "ManticoreOfThorns", Rarity = "Mythic" }, { Name = "CinderReaper", Rarity = "Mythic" }, { Name = "KillerClownfish", Rarity = "Mythic" }, { Name = "RedEyedMoth", Rarity = "Cosmic" } } },
+		[11] = { id = "first", name = "The First Egg", model = "EggFirst", color = Color3.fromRGB(255, 236, 170), height = 1e54, pets = { { Name = "GoldenNineTailedFox", Rarity = "Mythic" }, { Name = "AureateLeviathan", Rarity = "Cosmic" }, { Name = "AureliaSkyPhoenix", Rarity = "Secret" }, { Name = "GoldenSkyGuardian", Rarity = "Eternal" }, { Name = "CelestialStagOfManyEyes", Rarity = "Divine" }, { Name = "GoldenHamster", Rarity = "Cosmic" } } },
+		[12] = { id = "shell", name = "Cracked Shell Egg", model = "EggCrackedShell", color = Color3.fromRGB(245, 232, 205), height = 1e63, pets = { { Name = "EmberclawGuardian", Rarity = "Mythic" }, { Name = "GoldenScorpionGuardian", Rarity = "Cosmic" }, { Name = "EmbermawLanternfish", Rarity = "Secret" }, { Name = "AmberEyedScorpionGuardian", Rarity = "Eternal" }, { Name = "MoltenStoneGuardian", Rarity = "Divine" }, { Name = "MagmaPangolin", Rarity = "Cosmic" } } },
+		[13] = { id = "yolk", name = "Golden Yolk Egg", model = "EggGoldenYolk", color = Color3.fromRGB(255, 186, 40), height = 1e72, pets = { { Name = "AmberwingSprite", Rarity = "Mythic" }, { Name = "GoldenGlider", Rarity = "Cosmic" }, { Name = "GoldenMammothGuardian", Rarity = "Secret" }, { Name = "InfernoLeviathan", Rarity = "Divine" }, { Name = "UnbotheredCapybara", Rarity = "Cosmic" }, { Name = "AmberRex", Rarity = "Eternal" } } },
+		[14] = { id = "nest", name = "World Nest Egg", model = "EggWorldNest", color = Color3.fromRGB(60, 44, 130), height = 1e81, pets = { { Name = "VineheartSloth", Rarity = "Mythic" }, { Name = "EmeraldEyedEarthwarden", Rarity = "Cosmic" }, { Name = "GaiasNightwing", Rarity = "Secret" }, { Name = "VerdantWorldwarden", Rarity = "Divine" }, { Name = "Leshy", Rarity = "Eternal" }, { Name = "IslandTurtle", Rarity = "Cosmic" } } },
+		[15] = { id = "hen", name = "Great Hen Egg", model = "EggGreatHen", color = Color3.fromRGB(255, 226, 170), height = 1e90, pets = { { Name = "AzureSkywarden", Rarity = "Mythic" }, { Name = "RegalStarfeather", Rarity = "Cosmic" }, { Name = "StarlightGryphon", Rarity = "Secret" }, { Name = "ThunderRooster", Rarity = "Divine" }, { Name = "GoldDripEagle", Rarity = "Cosmic" } } },
+	}
+	GameData.Weekly.STEPS = {
+		{
+			["t"] = 0,
+			["Luck"] = 2,
+			["Triple"] = 2,
+			["Presents"] = 2
+		},
+		{
+			["t"] = 120,
+			["Cash"] = 2
+		},
+		{
+			["t"] = 240,
+			["Lift"] = 2
+		},
+		{
+			["t"] = 360,
+			["Luck"] = 3
+		},
+		{
+			["t"] = 540,
+			["Cash"] = 4
+		},
+		{
+			["t"] = 600,
+			["Triple"] = 1
+		},
+		{
+			["t"] = 720,
+			["Luck"] = 5
+		},
+		{
+			["t"] = 840,
+			["Lift"] = 4
+		},
+		{
+			["t"] = 1080,
+			["Cash"] = 8
+		},
+		{
+			["t"] = 1200,
+			["Luck"] = 8
+		},
+		{
+			["t"] = 1260,
+			["Lift"] = 8
+		},
+		{
+			["t"] = 1500,
+			["Luck"] = 10,
+			["Cash"] = 10,
+			["Lift"] = 10
+		},
+		{
+			["t"] = 1620,
+			["Cash"] = 16
+		}
+	}
+	GameData.Weekly.WEEK = {
+		["id"] = "2026-12-06",
+		["countAt"] = 1796558400,
+		["at"] = 1796562000,
+		["ends"] = 1796563800
+	}
+	GameData.Weekly.GIFTS = { 480, 960, 1440 }
+	GameData.Weekly.GRACE = 120
+	GameData.Weekly.FINAL = 1790
+	GameData.Weekly.HUSH = 1770
+	GameData.Weekly.LINE_SECONDS = 5
+	GameData.Weekly.ON = true
+	GameData.Weekly.LEN = 1800
+	GameData.Weekly.LEAD = 3600
+	GameData.Weekly.AUTO_LAUNCH = 1796563800
+	GameData.Weekly.AUTO_NEW_FOR = 604800
+	GameData.Weekly.VOTE = {
+	["on"] = false,
+	["open"] = 1320,
+	["close"] = 1440,
+	["result"] = 8,
+	["lead"] = 10,
+	["title"] = "VOTE FOR ARENA 23",
+	["choices"] = {
+		{
+			["name"] = "The Crystal Caverns",
+			["short"] = "CRYSTAL",
+			["color"] = "FF6FD8"
+		},
+		{
+			["name"] = "The Dream Nebula",
+			["short"] = "NEBULA",
+			["color"] = "8A5CFF"
+		},
+		{
+			["name"] = "The Molten Core",
+			["short"] = "MOLTEN",
+			["color"] = "FF5A1F"
+		},
+		{
+			["name"] = "The Frozen Throne",
+			["short"] = "FROZEN",
+			["color"] = "1FA8FF"
+		}
+	}
+}
+	GameData.Weekly.MUSIC = {
+	["id"] = 140349625136896,
+	["name"] = "Coffee Shop Jazz Hour",
+	["loud"] = 120
+}
+	GameData.Weekly.SOON = {
+	["before"] = "AT THE EVENT: YOU PICK ARENA 23",
+	["after"] = "ARENA 23: YOUR PICK IS COMING"
+}
+	GameData.Weekly.LINES = {
+	{
+		["t"] = -3600,
+		["text"] = "admin abuse in 1 hour, get ready",
+		["step"] = true
+	},
+	{
+		["t"] = -2700,
+		["text"] = "yo its the yeti king, boosts coming soon"
+	},
+	{
+		["t"] = -2400,
+		["text"] = "free gifts in the show, be here for them",
+		["step"] = true
+	},
+	{
+		["t"] = -1800,
+		["text"] = "30 mins till admin abuse, tell ur friends",
+		["step"] = true
+	},
+	{
+		["t"] = -1200,
+		["text"] = "theres 2 code drops in the show too",
+		["step"] = true
+	},
+	{
+		["t"] = -900,
+		["text"] = "15 mins till admin abuse",
+		["step"] = true
+	},
+	{
+		["t"] = -600,
+		["text"] = "10 mins, the blizzard comes after",
+		["step"] = true
+	},
+	{
+		["t"] = -300,
+		["text"] = "5 mins, go warm up ur arm lol",
+		["step"] = true
+	},
+	{
+		["t"] = -60,
+		["text"] = "1 min left, everyone ready??",
+		["step"] = true
+	},
+	{
+		["t"] = -30,
+		["text"] = "boosts, free gifts, then the blizzard",
+		["step"] = true
+	},
+	{
+		["t"] = -10,
+		["text"] = "10 sec... here we go",
+		["step"] = true
+	},
+	{
+		["t"] = 0,
+		["text"] = "ADMIN ABUSE IS ON. x2 LUCK for everyone",
+		["step"] = true
+	},
+	{
+		["t"] = 13,
+		["text"] = "and TRIPLE TOSS for the next 10 mins",
+		["step"] = true
+	},
+	{
+		["t"] = 27,
+		["text"] = "plus 2X PRESENTS the whole show",
+		["step"] = true
+	},
+	{
+		["t"] = 41,
+		["text"] = "hii everyone, ur boosts show up top"
+	},
+	{
+		["t"] = 55,
+		["text"] = "the blizzard is coming btw, stay tuned"
+	},
+	{
+		["t"] = 69,
+		["text"] = "tap presents in the sky, each doubles your luck",
+		["step"] = true
+	},
+	{
+		["t"] = 83,
+		["text"] = "presents count double at my booth rn",
+		["step"] = true
+	},
+	{
+		["t"] = 98,
+		["text"] = "who wants cash?? type me",
+		["step"] = true
+	},
+	{
+		["t"] = 110,
+		["text"] = "x2 CASH in 10 sec",
+		["step"] = true
+	},
+	{
+		["t"] = 120,
+		["text"] = "x2 CASH on, ur pets earn double now",
+		["step"] = true
+	},
+	{
+		["t"] = 134,
+		["text"] = "omg so many of u here"
+	},
+	{
+		["t"] = 148,
+		["text"] = "throw by hand, auto toss doesnt get the luck"
+	},
+	{
+		["t"] = 162,
+		["text"] = "what pet are u hunting? tell chat"
+	},
+	{
+		["t"] = 176,
+		["text"] = "this is in every server at once btw"
+	},
+	{
+		["t"] = 190,
+		["text"] = "is it cold in here or is it just me"
+	},
+	{
+		["t"] = 204,
+		["text"] = "who wants to throw higher",
+		["step"] = true
+	},
+	{
+		["t"] = 218,
+		["text"] = "hmm... should i"
+	},
+	{
+		["t"] = 230,
+		["text"] = "x2 STRENGTH in 10 sec",
+		["step"] = true
+	},
+	{
+		["t"] = 240,
+		["text"] = "x2 STRENGTH on, every lift counts double",
+		["step"] = true
+	},
+	{
+		["t"] = 254,
+		["text"] = "more strength = higher tosses"
+	},
+	{
+		["t"] = 268,
+		["text"] = "whos the strongest in this server? lol"
+	},
+	{
+		["t"] = 282,
+		["text"] = "triple toss still on, keep throwing",
+		["step"] = true
+	},
+	{
+		["t"] = 290,
+		["text"] = "code drop in 10 sec, first 1000 get it",
+		["step"] = true
+	},
+	{
+		["t"] = 300,
+		["text"] = "code is up! check the top, type it in settings",
+		["step"] = true
+	},
+	{
+		["t"] = 310,
+		["text"] = "first 1000 players get a super lucky toss",
+		["step"] = true
+	},
+	{
+		["t"] = 324,
+		["text"] = "more luck? yeah?",
+		["step"] = true
+	},
+	{
+		["t"] = 338,
+		["text"] = "should i make it x3? say yes in chat",
+		["step"] = true
+	},
+	{
+		["t"] = 350,
+		["text"] = "x3 LUCK in 10 sec",
+		["step"] = true
+	},
+	{
+		["t"] = 360,
+		["text"] = "x3 LUCK for everyone",
+		["step"] = true
+	},
+	{
+		["t"] = 374,
+		["text"] = "x3 luck, x2 cash, x2 strength. go go go",
+		["step"] = true
+	},
+	{
+		["t"] = 388,
+		["text"] = "anyone get a gold pet? tell chat"
+	},
+	{
+		["t"] = 402,
+		["text"] = "free gift when the blizzard clock hits 22:00",
+		["step"] = true
+	},
+	{
+		["t"] = 420,
+		["text"] = "gift drops in 1 min, stay active",
+		["step"] = true
+	},
+	{
+		["t"] = 434,
+		["text"] = "toss or lift so u dont miss it",
+		["step"] = true
+	},
+	{
+		["t"] = 448,
+		["text"] = "on auto? move around so u get the gift",
+		["step"] = true
+	},
+	{
+		["t"] = 462,
+		["text"] = "who wants a free super lucky toss",
+		["step"] = true
+	},
+	{
+		["t"] = 470,
+		["text"] = "gift in 10 sec, keep playing",
+		["step"] = true
+	},
+	{
+		["t"] = 480,
+		["text"] = "+1 super lucky toss for everyone active",
+		["step"] = true
+	},
+	{
+		["t"] = 494,
+		["text"] = "its urs to keep, use it whenever",
+		["step"] = true
+	},
+	{
+		["t"] = 508,
+		["text"] = "who wants even more cash",
+		["step"] = true
+	},
+	{
+		["t"] = 520,
+		["text"] = "hmm x4? ok ok fine",
+		["step"] = true
+	},
+	{
+		["t"] = 530,
+		["text"] = "x4 CASH in 10 sec",
+		["step"] = true
+	},
+	{
+		["t"] = 540,
+		["text"] = "x4 CASH, ur pets earn 4x now",
+		["step"] = true
+	},
+	{
+		["t"] = 555,
+		["text"] = "triple toss ends in 45 sec",
+		["step"] = true
+	},
+	{
+		["t"] = 570,
+		["text"] = "last chance for triple toss!!",
+		["step"] = true
+	},
+	{
+		["t"] = 585,
+		["text"] = "anyone get 3 good pets in one toss?",
+		["step"] = true
+	},
+	{
+		["t"] = 600,
+		["text"] = "triple toss is over, x5 luck is next",
+		["step"] = true
+	},
+	{
+		["t"] = 614,
+		["text"] = "dw the luck keeps going up",
+		["step"] = true
+	},
+	{
+		["t"] = 628,
+		["text"] = "whats ur best pet? tell chat"
+	},
+	{
+		["t"] = 642,
+		["text"] = "i like snow, presents and luck. mostly luck"
+	},
+	{
+		["t"] = 656,
+		["text"] = "2x presents = more presents in the sky",
+		["step"] = true
+	},
+	{
+		["t"] = 670,
+		["text"] = "who wants a luck upgrade",
+		["step"] = true
+	},
+	{
+		["t"] = 684,
+		["text"] = "type luck in chat if u want it",
+		["step"] = true
+	},
+	{
+		["t"] = 698,
+		["text"] = "im thinking... x5?",
+		["step"] = true
+	},
+	{
+		["t"] = 710,
+		["text"] = "x5 LUCK in 10 sec",
+		["step"] = true
+	},
+	{
+		["t"] = 720,
+		["text"] = "x5 LUCK on, go find some rares",
+		["step"] = true
+	},
+	{
+		["t"] = 734,
+		["text"] = "rainbow pets where u hiding"
+	},
+	{
+		["t"] = 748,
+		["text"] = "auto toss misses the boost luck, throw by hand"
+	},
+	{
+		["t"] = 762,
+		["text"] = "who made it to the aurora? i love it there"
+	},
+	{
+		["t"] = 776,
+		["text"] = "x5 luck, x4 cash, x2 strength rn",
+		["step"] = true
+	},
+	{
+		["t"] = 790,
+		["text"] = "stay with me it only gets bigger",
+		["step"] = true
+	},
+	{
+		["t"] = 804,
+		["text"] = "who wants to throw even higher",
+		["step"] = true
+	},
+	{
+		["t"] = 818,
+		["text"] = "get ready to lift...",
+		["step"] = true
+	},
+	{
+		["t"] = 830,
+		["text"] = "x4 STRENGTH in 10 sec",
+		["step"] = true
+	},
+	{
+		["t"] = 840,
+		["text"] = "x4 STRENGTH, lift lift lift",
+		["step"] = true
+	},
+	{
+		["t"] = 854,
+		["text"] = "who can hit a perfect toss right now"
+	},
+	{
+		["t"] = 868,
+		["text"] = "u guys having fun? type yeah"
+	},
+	{
+		["t"] = 882,
+		["text"] = "next gift when the blizzard clock hits 14:00",
+		["step"] = true
+	},
+	{
+		["t"] = 900,
+		["text"] = "gift 2 drops in 1 min, stay active",
+		["step"] = true
+	},
+	{
+		["t"] = 914,
+		["text"] = "keep tossing or lifting to get it",
+		["step"] = true
+	},
+	{
+		["t"] = 928,
+		["text"] = "i can hear the blizzard coming..."
+	},
+	{
+		["t"] = 942,
+		["text"] = "who wants another super lucky toss",
+		["step"] = true
+	},
+	{
+		["t"] = 950,
+		["text"] = "10 sec, dont go anywhere",
+		["step"] = true
+	},
+	{
+		["t"] = 960,
+		["text"] = "gift 2! +1 super lucky toss for u",
+		["step"] = true
+	},
+	{
+		["t"] = 974,
+		["text"] = "tap 100x LUCK top right to use it",
+		["step"] = true
+	},
+	{
+		["t"] = 988,
+		["text"] = "anyone hatch something rare? tell chat"
+	},
+	{
+		["t"] = 1002,
+		["text"] = "the blizzard comes when the clock hits 0"
+	},
+	{
+		["t"] = 1010,
+		["text"] = "another code in 10 sec, be quick",
+		["step"] = true
+	},
+	{
+		["t"] = 1020,
+		["text"] = "code is up! type it in settings, first 1000 only",
+		["step"] = true
+	},
+	{
+		["t"] = 1030,
+		["text"] = "who wants way more cash",
+		["step"] = true
+	},
+	{
+		["t"] = 1044,
+		["text"] = "should i double it? yeah i think so",
+		["step"] = true
+	},
+	{
+		["t"] = 1057,
+		["text"] = "code = 15 mins of ur pet cash, go type it",
+		["step"] = true
+	},
+	{
+		["t"] = 1070,
+		["text"] = "x8 CASH in 10 sec",
+		["step"] = true
+	},
+	{
+		["t"] = 1080,
+		["text"] = "x8 CASH, ur pens are going crazy",
+		["step"] = true
+	},
+	{
+		["t"] = 1094,
+		["text"] = "each friend in ur server = +10% cash"
+	},
+	{
+		["t"] = 1108,
+		["text"] = "ice cold and rich lol"
+	},
+	{
+		["t"] = 1122,
+		["text"] = "x5 luck, x8 cash, x4 strength",
+		["step"] = true
+	},
+	{
+		["t"] = 1140,
+		["text"] = "code ends in 1 min, settings, quick",
+		["step"] = true
+	},
+	{
+		["t"] = 1150,
+		["text"] = "ready for a big luck jump?",
+		["step"] = true
+	},
+	{
+		["t"] = 1164,
+		["text"] = "x6? x7? nah... bigger",
+		["step"] = true
+	},
+	{
+		["t"] = 1190,
+		["text"] = "x8 LUCK in 10 sec",
+		["step"] = true
+	},
+	{
+		["t"] = 1200,
+		["text"] = "x8 LUCK. now we\'re talking",
+		["step"] = true
+	},
+	{
+		["t"] = 1214,
+		["text"] = "x8 luck, throw by hand to use it",
+		["step"] = true
+	},
+	{
+		["t"] = 1228,
+		["text"] = "make a wish and throw it high"
+	},
+	{
+		["t"] = 1238,
+		["text"] = "who wants to throw way higher",
+		["step"] = true
+	},
+	{
+		["t"] = 1250,
+		["text"] = "x8 STRENGTH in 10 sec",
+		["step"] = true
+	},
+	{
+		["t"] = 1260,
+		["text"] = "x8 STRENGTH, weights feel like nothing",
+		["step"] = true
+	},
+	{
+		["t"] = 1274,
+		["text"] = "x8 luck, x8 cash, x8 strength. huge",
+		["step"] = true
+	},
+	{
+		["t"] = 1288,
+		["text"] = "x8 luck still on, aim for a huge pet",
+		["step"] = true
+	},
+	{
+		["t"] = 1300,
+		["text"] = "lift between tosses, x8 strength rn",
+		["step"] = true
+	},
+	{
+		["t"] = 1310,
+		["text"] = "anyone reach the mirror realm yet?"
+	},
+	{
+		["t"] = 1320,
+		["text"] = "2 mins till the last gift, keep tossing",
+		["step"] = true
+	},
+	{
+		["t"] = 1334,
+		["text"] = "having fun? hit the like button"
+	},
+	{
+		["t"] = 1348,
+		["text"] = "last gift when the blizzard clock hits 6:00",
+		["step"] = true
+	},
+	{
+		["t"] = 1362,
+		["text"] = "whats ur highest throw? tell chat"
+	},
+	{
+		["t"] = 1380,
+		["text"] = "1 min till the last gift",
+		["step"] = true
+	},
+	{
+		["t"] = 1394,
+		["text"] = "lifting counts too, not just tossing",
+		["step"] = true
+	},
+	{
+		["t"] = 1410,
+		["text"] = "30 sec till the last gift",
+		["step"] = true
+	},
+	{
+		["t"] = 1425,
+		["text"] = "15 sec, keep tossing for the last gift",
+		["step"] = true
+	},
+	{
+		["t"] = 1440,
+		["text"] = "gift 3! +1 super lucky toss for u",
+		["step"] = true
+	},
+	{
+		["t"] = 1454,
+		["text"] = "last gift done, under 6 mins till blizzard",
+		["step"] = true
+	},
+	{
+		["t"] = 1466,
+		["text"] = "ok... time for something big",
+		["step"] = true
+	},
+	{
+		["t"] = 1478,
+		["text"] = "everything at once. ready?",
+		["step"] = true
+	},
+	{
+		["t"] = 1490,
+		["text"] = "EVERYTHING x10 in 10 sec",
+		["step"] = true
+	},
+	{
+		["t"] = 1500,
+		["text"] = "EVERYTHING x10. luck, cash AND strength",
+		["step"] = true
+	},
+	{
+		["t"] = 1514,
+		["text"] = "x10 luck, throw by hand rn",
+		["step"] = true
+	},
+	{
+		["t"] = 1528,
+		["text"] = "x10 cash, ur pets are printing money",
+		["step"] = true
+	},
+	{
+		["t"] = 1542,
+		["text"] = "x10 strength, lift between tosses",
+		["step"] = true
+	},
+	{
+		["t"] = 1560,
+		["text"] = "4 mins till the blizzard",
+		["step"] = true
+	},
+	{
+		["t"] = 1574,
+		["text"] = "who hatched their best pet ever? tell chat"
+	},
+	{
+		["t"] = 1596,
+		["text"] = "x10 cash? hmm i can do better",
+		["step"] = true
+	},
+	{
+		["t"] = 1610,
+		["text"] = "x16 CASH in 10 sec",
+		["step"] = true
+	},
+	{
+		["t"] = 1620,
+		["text"] = "x16 CASH, biggest cash boost all show",
+		["step"] = true
+	},
+	{
+		["t"] = 1634,
+		["text"] = "all boosts end when the blizzard hits",
+		["step"] = true
+	},
+	{
+		["t"] = 1648,
+		["text"] = "so use them now, throw throw throw",
+		["step"] = true
+	},
+	{
+		["t"] = 1662,
+		["text"] = "x10 luck, x16 cash, x10 strength",
+		["step"] = true
+	},
+	{
+		["t"] = 1680,
+		["text"] = "2 mins of boosts left, keep throwing",
+		["step"] = true
+	},
+	{
+		["t"] = 1694,
+		["text"] = "staying for the blizzard? type yes"
+	},
+	{
+		["t"] = 1708,
+		["text"] = "blizzard is almost ready..."
+	},
+	{
+		["t"] = 1722,
+		["text"] = "who\'s ready for frozen eggs? type me"
+	},
+	{
+		["t"] = 1740,
+		["text"] = "1 min till the blizzard",
+		["step"] = true
+	},
+	{
+		["t"] = 1754,
+		["text"] = "blizzard storms every 30 min, brrr",
+		["step"] = true
+	},
+	{
+		["t"] = 1770,
+		["text"] = "30 sec till the blizzard, get ready",
+		["step"] = true
+	},
+	{
+		["t"] = 1778,
+		["text"] = "here it comes"
+	},
+	{
+		["t"] = 1805,
+		["text"] = "THE BLIZZARD IS HERE"
+	},
+	{
+		["t"] = 1812,
+		["text"] = "type brrr if ur cold lol"
+	},
+	{
+		["t"] = 1820,
+		["text"] = "storm on! for 5 mins, 2 in 5 eggs freeze",
+		["step"] = true
+	},
+	{
+		["t"] = 1840,
+		["text"] = "frozen pets earn x2, go freeze some",
+		["step"] = true
+	},
+	{
+		["t"] = 1860,
+		["text"] = "blizzard lasts till january 1",
+		["step"] = true
+	},
+	{
+		["t"] = 1880,
+		["text"] = "gg, see u next sunday, same time",
+		["step"] = true
+	}
+}
+	GameData.WinterPass.NAME = "THE WINTER PASS"
+	GameData.WinterPass.CURRENCY = "SNOWBALLS"
+	GameData.WinterPass.PASS_NAME = "YETI PASS"
+	GameData.WinterPass.SACK_NAME = "YETI\'S SACK"
+	GameData.WinterPass.SEASON = 1
+	GameData.WinterPass.END = 1798761600
+	GameData.WinterPass.GRACE = 259200
+	GameData.WinterPass.WEEK_EPOCH = 1796563800
+	GameData.WinterPass.WEEK = 604800
+	GameData.WinterPass.WEEKS = 4
+	GameData.WinterPass.DAILY_EACH = 15
+	GameData.WinterPass.DAILY_ALL = 30
+	GameData.WinterPass.DAILY_SLOTS = 3
+	GameData.WinterPass.FROZEN_CATCH = 2
+	GameData.WinterPass.SACK_COST = 100
+	GameData.WinterPass.ALT = 14400
+	GameData.WinterPass.PAGE = 5
+	GameData.WinterPass.MAX_BALLS = 10000000
+	GameData.WinterPass.SNOW_WORTH = 0.03
+	GameData.WinterPass.SACK_OPENS = { 1, 3, 10 }
+	do
+		local v_u_4 = {}
+		for index, mutation in ipairs(GameData.Config.Mutations) do
+			v_u_4[mutation.id] = index
 		end
-		if unitTuningCache[unitId] then
-			return unitTuningCache[unitId]
-		end
-		local base = GameData.RarityTuning[unit.rarity]
-		if not base then
-			return nil
-		end
-		local previous = GameData.RarityTuning[unit.rarity - 1] or base
-		local nextTier = GameData.RarityTuning[unit.rarity + 1]
-		local siblings = {}
-		for _, id in ipairs(GameData.UnitOrder) do
-			if GameData.Units[id].rarity == unit.rarity then
-				table.insert(siblings, id)
+		local v_u_3 = { TASK_PAY = GameData.WinterPass.TASK_PAY }
+		GameData.WinterPass.YETI = {
+	["productId"] = 3740428625,
+	["price"] = 399
+}
+		GameData.WinterPass.KINDS = {
+	["balls"] = true,
+	["cash"] = true,
+	["strength"] = true,
+	["lucky"] = true,
+	["frost"] = true,
+	["egg"] = true,
+	["rainbow"] = true,
+	["lift"] = true,
+	["frozen"] = true,
+	["frostpet"] = true,
+	["sack"] = true
+}
+		GameData.WinterPass.PET_KINDS = {
+	["egg"] = true,
+	["frozen"] = true,
+	["frostpet"] = true
+}
+		GameData.WinterPass.ROWS = {
+	["free"] = true,
+	["yeti"] = true
+}
+		GameData.WinterPass.TASK_PAY = {
+	10,
+	15,
+	20,
+	25,
+	30,
+	40,
+	60
+}
+		GameData.WinterPass.WEEKLY = {
+	{
+		["stat"] = "toss",
+		["need"] = 500,
+		["text"] = "Toss 500 eggs",
+		["reward"] = {
+			["kind"] = "sack",
+			["n"] = 3
+		}
+	},
+	{
+		["stat"] = "frozen",
+		["need"] = 40,
+		["text"] = "Get 40 FROZEN pets by hand",
+		["reward"] = {
+			["kind"] = "sack",
+			["n"] = 3
+		}
+	},
+	{
+		["stat"] = "present",
+		["need"] = 500,
+		["text"] = "Tap 500 presents in the sky",
+		["reward"] = {
+			["kind"] = "sack",
+			["n"] = 3
+		}
+	},
+	{
+		["stat"] = "perfect",
+		["need"] = 30,
+		["text"] = "Toss 30 PERFECTS by hand",
+		["reward"] = {
+			["kind"] = "sack",
+			["n"] = 3
+		}
+	}
+}
+		GameData.WinterPass.TASKS = {
+	{
+		["id"] = "toss",
+		["stat"] = "toss",
+		["name"] = "TOSS EGGS",
+		["text"] = "Toss %s eggs",
+		["tiers"] = {
+			25,
+			100,
+			250,
+			500,
+			1000,
+			2000,
+			3500
+		},
+		["pay"] = v_u_3.TASK_PAY
+	},
+	{
+		["id"] = "lift",
+		["stat"] = "lift",
+		["name"] = "LIFT",
+		["text"] = "Lift %s times",
+		["tiers"] = {
+			500,
+			2000,
+			5000,
+			10000,
+			20000,
+			35000,
+			60000
+		},
+		["pay"] = v_u_3.TASK_PAY
+	},
+	{
+		["id"] = "big",
+		["stat"] = "big",
+		["name"] = "BIG PETS",
+		["text"] = "Get %s BIG pets by hand",
+		["tiers"] = {
+			5,
+			15,
+			35,
+			70,
+			120,
+			200,
+			300
+		},
+		["pay"] = v_u_3.TASK_PAY
+	},
+	{
+		["id"] = "perfect",
+		["stat"] = "perfect",
+		["name"] = "PERFECTS",
+		["text"] = "Toss %s PERFECTS by hand",
+		["tiers"] = {
+			3,
+			10,
+			25,
+			50,
+			90,
+			150,
+			250
+		},
+		["pay"] = v_u_3.TASK_PAY
+	},
+	{
+		["id"] = "frozen",
+		["stat"] = "frozen",
+		["name"] = "FROZEN PETS",
+		["text"] = "Get %s FROZEN pets by hand",
+		["tiers"] = {
+			2,
+			6,
+			15,
+			30,
+			55,
+			90,
+			140
+		},
+		["pay"] = v_u_3.TASK_PAY
+	},
+	{
+		["id"] = "present",
+		["stat"] = "present",
+		["name"] = "PRESENTS",
+		["text"] = "Tap %s presents in the sky",
+		["tiers"] = {
+			20,
+			60,
+			150,
+			300,
+			550,
+			900,
+			1400
+		},
+		["pay"] = v_u_3.TASK_PAY
+	}
+}
+		GameData.WinterPass.STEPS = {
+	{
+		["at"] = 600,
+		["free"] = {
+			["kind"] = "balls",
+			["n"] = 25
+		},
+		["yeti"] = {
+			["kind"] = "balls",
+			["n"] = 50
+		}
+	},
+	{
+		["at"] = 1200,
+		["free"] = {
+			["kind"] = "cash",
+			["seconds"] = 600,
+			["floor"] = 50
+		},
+		["yeti"] = {
+			["kind"] = "lucky",
+			["n"] = 2
+		}
+	},
+	{
+		["at"] = 1800,
+		["free"] = {
+			["kind"] = "balls",
+			["n"] = 30
+		},
+		["yeti"] = {
+			["kind"] = "balls",
+			["n"] = 60
+		}
+	},
+	{
+		["at"] = 2700,
+		["free"] = {
+			["kind"] = "lucky",
+			["n"] = 1
+		},
+		["yeti"] = {
+			["kind"] = "cash",
+			["seconds"] = 1800,
+			["floor"] = 150
+		}
+	},
+	{
+		["at"] = 3600,
+		["free"] = {
+			["kind"] = "balls",
+			["n"] = 40
+		},
+		["yeti"] = {
+			["kind"] = "balls",
+			["n"] = 80
+		}
+	},
+	{
+		["at"] = 7500,
+		["free"] = {
+			["kind"] = "strength",
+			["lifts"] = 300,
+			["set"] = 25000
+		},
+		["yeti"] = {
+			["kind"] = "lucky",
+			["n"] = 3
+		}
+	},
+	{
+		["at"] = 11700,
+		["free"] = {
+			["kind"] = "balls",
+			["n"] = 40
+		},
+		["yeti"] = {
+			["kind"] = "balls",
+			["n"] = 100
+		}
+	},
+	{
+		["at"] = 15600,
+		["free"] = {
+			["kind"] = "cash",
+			["seconds"] = 1800,
+			["floor"] = 150
+		},
+		["yeti"] = {
+			["kind"] = "lift",
+			["seconds"] = 600
+		}
+	},
+	{
+		["at"] = 19500,
+		["free"] = {
+			["kind"] = "balls",
+			["n"] = 50
+		},
+		["yeti"] = {
+			["kind"] = "strength",
+			["lifts"] = 600,
+			["set"] = 50000
+		}
+	},
+	{
+		["at"] = 23700,
+		["free"] = {
+			["kind"] = "rainbow",
+			["n"] = 1,
+			["random"] = true
+		},
+		["yeti"] = {
+			["kind"] = "frost",
+			["n"] = 1,
+			["random"] = true,
+			["fallback"] = {
+				["kind"] = "egg",
+				["ahead"] = 1,
+				["random"] = true,
+				["mut"] = v_u_4.rainbow or nil
+			}
+		}
+	},
+	{
+		["at"] = 27600,
+		["free"] = {
+			["kind"] = "balls",
+			["n"] = 50
+		},
+		["yeti"] = {
+			["kind"] = "balls",
+			["n"] = 100
+		}
+	},
+	{
+		["at"] = 31800,
+		["free"] = {
+			["kind"] = "lucky",
+			["n"] = 1
+		},
+		["yeti"] = {
+			["kind"] = "lucky",
+			["n"] = 3
+		}
+	},
+	{
+		["at"] = 35700,
+		["free"] = {
+			["kind"] = "balls",
+			["n"] = 50
+		},
+		["yeti"] = {
+			["kind"] = "cash",
+			["seconds"] = 3600,
+			["floor"] = 300
+		}
+	},
+	{
+		["at"] = 39600,
+		["free"] = {
+			["kind"] = "cash",
+			["seconds"] = 3600,
+			["floor"] = 300
+		},
+		["yeti"] = {
+			["kind"] = "balls",
+			["n"] = 120
+		}
+	},
+	{
+		["at"] = 43800,
+		["free"] = {
+			["kind"] = "balls",
+			["n"] = 60
+		},
+		["yeti"] = {
+			["kind"] = "lucky",
+			["n"] = 3
+		}
+	},
+	{
+		["at"] = 47700,
+		["free"] = {
+			["kind"] = "strength",
+			["lifts"] = 600,
+			["set"] = 50000
+		},
+		["yeti"] = {
+			["kind"] = "balls",
+			["n"] = 120
+		}
+	},
+	{
+		["at"] = 51600,
+		["free"] = {
+			["kind"] = "balls",
+			["n"] = 60
+		},
+		["yeti"] = {
+			["kind"] = "frozen",
+			["random"] = true
+		}
+	},
+	{
+		["at"] = 55800,
+		["free"] = {
+			["kind"] = "lucky",
+			["n"] = 2
+		},
+		["yeti"] = {
+			["kind"] = "cash",
+			["seconds"] = 7200,
+			["floor"] = 600
+		}
+	},
+	{
+		["at"] = 59700,
+		["free"] = {
+			["kind"] = "balls",
+			["n"] = 60
+		},
+		["yeti"] = {
+			["kind"] = "balls",
+			["n"] = 150
+		}
+	},
+	{
+		["at"] = 63900,
+		["free"] = {
+			["kind"] = "rainbow",
+			["n"] = 1,
+			["random"] = true
+		},
+		["yeti"] = {
+			["kind"] = "rainbow",
+			["n"] = 2,
+			["random"] = true
+		}
+	},
+	{
+		["at"] = 67800,
+		["free"] = {
+			["kind"] = "balls",
+			["n"] = 60
+		},
+		["yeti"] = {
+			["kind"] = "lucky",
+			["n"] = 4
+		}
+	},
+	{
+		["at"] = 71700,
+		["free"] = {
+			["kind"] = "cash",
+			["seconds"] = 5400,
+			["floor"] = 450
+		},
+		["yeti"] = {
+			["kind"] = "balls",
+			["n"] = 150
+		}
+	},
+	{
+		["at"] = 75900,
+		["free"] = {
+			["kind"] = "balls",
+			["n"] = 70
+		},
+		["yeti"] = {
+			["kind"] = "strength",
+			["lifts"] = 1200,
+			["set"] = 100000
+		}
+	},
+	{
+		["at"] = 79800,
+		["free"] = {
+			["kind"] = "lucky",
+			["n"] = 2
+		},
+		["yeti"] = {
+			["kind"] = "balls",
+			["n"] = 150
+		}
+	},
+	{
+		["at"] = 83700,
+		["free"] = {
+			["kind"] = "balls",
+			["n"] = 70
+		},
+		["yeti"] = {
+			["kind"] = "frost",
+			["n"] = 1,
+			["random"] = true,
+			["fallback"] = {
+				["kind"] = "egg",
+				["ahead"] = 1,
+				["random"] = true,
+				["mut"] = v_u_4.rainbow or nil
+			}
+		}
+	},
+	{
+		["at"] = 87900,
+		["free"] = {
+			["kind"] = "frozen",
+			["random"] = true
+		},
+		["yeti"] = {
+			["kind"] = "balls",
+			["n"] = 150
+		}
+	},
+	{
+		["at"] = 91800,
+		["free"] = {
+			["kind"] = "balls",
+			["n"] = 70
+		},
+		["yeti"] = {
+			["kind"] = "lucky",
+			["n"] = 5
+		}
+	},
+	{
+		["at"] = 96000,
+		["free"] = {
+			["kind"] = "cash",
+			["seconds"] = 7200,
+			["floor"] = 600
+		},
+		["yeti"] = {
+			["kind"] = "cash",
+			["seconds"] = 14400,
+			["floor"] = 1200
+		}
+	},
+	{
+		["at"] = 99900,
+		["free"] = {
+			["kind"] = "balls",
+			["n"] = 80
+		},
+		["yeti"] = {
+			["kind"] = "balls",
+			["n"] = 200
+		}
+	},
+	{
+		["at"] = 103800,
+		["free"] = {
+			["kind"] = "rainbow",
+			["n"] = 1,
+			["random"] = true
+		},
+		["yeti"] = {
+			["kind"] = "rainbow",
+			["n"] = 2,
+			["random"] = true
+		}
+	},
+	{
+		["at"] = 108000,
+		["free"] = {
+			["kind"] = "balls",
+			["n"] = 80
+		},
+		["yeti"] = {
+			["kind"] = "lucky",
+			["n"] = 5
+		}
+	},
+	{
+		["at"] = 111900,
+		["free"] = {
+			["kind"] = "strength",
+			["lifts"] = 1500,
+			["set"] = 250000
+		},
+		["yeti"] = {
+			["kind"] = "balls",
+			["n"] = 200
+		}
+	},
+	{
+		["at"] = 115800,
+		["free"] = {
+			["kind"] = "balls",
+			["n"] = 80
+		},
+		["yeti"] = {
+			["kind"] = "cash",
+			["seconds"] = 21600,
+			["floor"] = 1800
+		}
+	},
+	{
+		["at"] = 120000,
+		["free"] = {
+			["kind"] = "lucky",
+			["n"] = 3
+		},
+		["yeti"] = {
+			["kind"] = "balls",
+			["n"] = 200
+		}
+	},
+	{
+		["at"] = 123900,
+		["free"] = {
+			["kind"] = "balls",
+			["n"] = 90
+		},
+		["yeti"] = {
+			["kind"] = "lucky",
+			["n"] = 6
+		}
+	},
+	{
+		["at"] = 128100,
+		["free"] = {
+			["kind"] = "cash",
+			["seconds"] = 10800,
+			["floor"] = 900
+		},
+		["yeti"] = {
+			["kind"] = "balls",
+			["n"] = 250
+		}
+	},
+	{
+		["at"] = 132000,
+		["free"] = {
+			["kind"] = "balls",
+			["n"] = 100
+		},
+		["yeti"] = {
+			["kind"] = "strength",
+			["lifts"] = 2000,
+			["set"] = 500000
+		}
+	},
+	{
+		["at"] = 135900,
+		["free"] = {
+			["kind"] = "lucky",
+			["n"] = 3
+		},
+		["yeti"] = {
+			["kind"] = "balls",
+			["n"] = 300
+		}
+	},
+	{
+		["at"] = 140100,
+		["free"] = {
+			["kind"] = "balls",
+			["n"] = 150
+		},
+		["yeti"] = {
+			["kind"] = "frost",
+			["n"] = 1,
+			["random"] = true,
+			["fallback"] = {
+				["kind"] = "egg",
+				["ahead"] = 1,
+				["random"] = true,
+				["mut"] = v_u_4.rainbow or nil
+			}
+		}
+	},
+	{
+		["at"] = 144000,
+		["free"] = {
+			["kind"] = "rainbow",
+			["n"] = 2,
+			["random"] = true
+		},
+		["yeti"] = {
+			["kind"] = "frostpet",
+			["pet"] = "FrostNarwhal",
+			["mut"] = v_u_4.gold or nil
+		}
+	}
+}
+		GameData.WinterPass.SACK = {
+	{
+		["weight"] = 30,
+		["reward"] = {
+			["kind"] = "cash",
+			["seconds"] = 60,
+			["floor"] = 5
+		}
+	},
+	{
+		["weight"] = 15,
+		["reward"] = {
+			["kind"] = "lift",
+			["seconds"] = 300
+		}
+	},
+	{
+		["weight"] = 20,
+		["reward"] = {
+			["kind"] = "cash",
+			["seconds"] = 180,
+			["floor"] = 15
+		}
+	},
+	{
+		["weight"] = 10,
+		["reward"] = {
+			["kind"] = "strength",
+			["lifts"] = 300,
+			["set"] = 25000
+		}
+	},
+	{
+		["weight"] = 8,
+		["reward"] = {
+			["kind"] = "cash",
+			["seconds"] = 600,
+			["floor"] = 50
+		}
+	},
+	{
+		["weight"] = 15,
+		["reward"] = {
+			["kind"] = "lucky",
+			["n"] = 1
+		}
+	},
+	{
+		["weight"] = 1.5,
+		["reward"] = {
+			["kind"] = "rainbow",
+			["n"] = 1,
+			["random"] = true
+		}
+	},
+	{
+		["weight"] = 0.5,
+		["reward"] = {
+			["kind"] = "frost",
+			["n"] = 1,
+			["random"] = true,
+			["fallback"] = {
+				["kind"] = "egg",
+				["ahead"] = 1,
+				["random"] = true,
+				["mut"] = v_u_4.rainbow or nil
+			}
+		}
+	}
+}
+	end
+	GameData.Daily.Days = {
+		{
+			{
+				["kind"] = "cash",
+				["seconds"] = 1800,
+				["floor"] = 150,
+				["first"] = true
+			}
+		},
+		{
+			{
+				["kind"] = "strength",
+				["set"] = 50000,
+				["lifts"] = 600
+			}
+		},
+		{
+			{
+				["kind"] = "egg",
+				["ahead"] = 1,
+				["mut"] = "gold"
+			}
+		},
+		{
+			{
+				["kind"] = "cash",
+				["seconds"] = 5400,
+				["floor"] = 15000
+			}
+		},
+		{
+			{
+				["kind"] = "strength",
+				["set"] = 500000,
+				["lifts"] = 1500
+			}
+		},
+		{
+			{
+				["kind"] = "egg",
+				["ahead"] = 1,
+				["mut"] = "diamond"
+			}
+		},
+		{
+			{
+				["kind"] = "egg",
+				["ahead"] = 1,
+				["mut"] = "darkmatter"
+			},
+			{
+				["kind"] = "cash",
+				["seconds"] = 14400,
+				["floor"] = 60000
+			}
+		}
+	}
+	GameData.Daily.Starter = {
+		["off"] = true,
+		["productId"] = 3730954173,
+		["price"] = 19,
+		["worth"] = 199,
+		["seconds"] = 1800,
+		["rewards"] = {
+			{
+				["kind"] = "cash",
+				["seconds"] = 21600,
+				["floor"] = 150000
+			},
+			{
+				["kind"] = "strength",
+				["set"] = 2500000,
+				["times"] = 3
+			},
+			{
+				["kind"] = "egg",
+				["mut"] = "rainbow",
+				["zone"] = 3
+			}
+		}
+	}
+	GameData.Daily.FLOOR = 43200
+	GameData.Advent.Gold = {
+	{
+		{
+			["kind"] = "lucky",
+			["n"] = 1
+		},
+		{
+			["kind"] = "cash",
+			["seconds"] = 3600,
+			["floor"] = 300
+		}
+	},
+	{
+		{
+			["kind"] = "lucky",
+			["n"] = 1
+		}
+	},
+	{
+		{
+			["kind"] = "cash",
+			["seconds"] = 7200,
+			["floor"] = 600
+		}
+	},
+	{
+		{
+			["kind"] = "lucky",
+			["n"] = 2
+		}
+	},
+	{
+		{
+			["kind"] = "frost",
+			["n"] = 1,
+			["fallback"] = {
+				["kind"] = "egg",
+				["ahead"] = 1,
+				["mut"] = "rainbow"
+			}
+		}
+	},
+	{
+		{
+			["kind"] = "cash",
+			["seconds"] = 7200,
+			["floor"] = 600
+		}
+	},
+	{
+		{
+			["kind"] = "lucky",
+			["n"] = 2
+		}
+	},
+	{
+		{
+			["kind"] = "cash",
+			["seconds"] = 10800,
+			["floor"] = 900
+		}
+	},
+	{
+		{
+			["kind"] = "lucky",
+			["n"] = 2
+		}
+	},
+	{
+		{
+			["kind"] = "frost",
+			["n"] = 1,
+			["fallback"] = {
+				["kind"] = "egg",
+				["ahead"] = 1,
+				["mut"] = "rainbow"
+			}
+		}
+	},
+	{
+		{
+			["kind"] = "lucky",
+			["n"] = 2
+		}
+	},
+	{
+		{
+			["kind"] = "cash",
+			["seconds"] = 14400,
+			["floor"] = 1200
+		}
+	},
+	{
+		{
+			["kind"] = "lucky",
+			["n"] = 2
+		}
+	},
+	{
+		{
+			["kind"] = "lucky",
+			["n"] = 2
+		},
+		{
+			["kind"] = "cash",
+			["seconds"] = 7200,
+			["floor"] = 600
+		}
+	},
+	{
+		{
+			["kind"] = "frost",
+			["n"] = 1,
+			["fallback"] = {
+				["kind"] = "egg",
+				["ahead"] = 1,
+				["mut"] = "rainbow"
+			}
+		}
+	},
+	{
+		{
+			["kind"] = "lucky",
+			["n"] = 2
+		}
+	},
+	{
+		{
+			["kind"] = "cash",
+			["seconds"] = 21600,
+			["floor"] = 1800
+		}
+	},
+	{
+		{
+			["kind"] = "lucky",
+			["n"] = 2
+		}
+	},
+	{
+		{
+			["kind"] = "lucky",
+			["n"] = 2
+		}
+	},
+	{
+		{
+			["kind"] = "frost",
+			["n"] = 1,
+			["fallback"] = {
+				["kind"] = "egg",
+				["ahead"] = 1,
+				["mut"] = "rainbow"
+			}
+		}
+	},
+	{
+		{
+			["kind"] = "lucky",
+			["n"] = 2
+		}
+	},
+	{
+		{
+			["kind"] = "cash",
+			["seconds"] = 28800,
+			["floor"] = 2400
+		}
+	},
+	{
+		{
+			["kind"] = "lucky",
+			["n"] = 3
+		}
+	},
+	{
+		{
+			["kind"] = "lucky",
+			["n"] = 2
+		},
+		{
+			["kind"] = "cash",
+			["seconds"] = 14400,
+			["floor"] = 1200
+		}
+	},
+	{
+		{
+			["kind"] = "frost",
+			["n"] = 1,
+			["fallback"] = {
+				["kind"] = "egg",
+				["ahead"] = 1,
+				["mut"] = "rainbow"
+			}
+		},
+		{
+			["kind"] = "lucky",
+			["n"] = 3
+		},
+		{
+			["kind"] = "cash",
+			["seconds"] = 43200,
+			["floor"] = 3600
+		}
+	}
+}
+	GameData.Advent.GOLD_ALT = 14400
+	GameData.Forever.MEGA = {
+	[249] = 5,
+	[499] = 10,
+	[799] = 25
+}
+	GameData.Forever.CHESTS = {
+	{
+		["at"] = 3,
+		["rewards"] = {
+			{
+				["kind"] = "lucky",
+				["n"] = 10
+			}
+		}
+	},
+	{
+		["at"] = 6,
+		["rewards"] = {
+			{
+				["kind"] = "frost",
+				["n"] = 1
+			}
+		}
+	},
+	{
+		["at"] = 10,
+		["rewards"] = {
+			{
+				["kind"] = "frostPet",
+				["id"] = "YetiKing"
+			}
+		}
+	}
+}
+	GameData.Forever.MEGA_SPIN = 1.2
+	GameData.Forever.MEGA_FIXED = 3
+	GameData.Forever.BAR = 10
+	GameData.PlayGifts.List = {
+		{
+			["at"] = 1,
+			["rewards"] = {
+				{
+					["kind"] = "cash",
+					["seconds"] = 60,
+					["floor"] = 20
+				}
+			}
+		},
+		{
+			["at"] = 3,
+			["rewards"] = {
+				{
+					["kind"] = "strength",
+					["lifts"] = 60
+				}
+			}
+		},
+		{
+			["at"] = 5,
+			["rewards"] = {
+				{
+					["kind"] = "cash",
+					["seconds"] = 120,
+					["floor"] = 40
+				}
+			}
+		},
+		{
+			["at"] = 8,
+			["rewards"] = {
+				{
+					["kind"] = "lucky",
+					["n"] = 1
+				}
+			}
+		},
+		{
+			["at"] = 12,
+			["rewards"] = {
+				{
+					["kind"] = "strength",
+					["lifts"] = 100
+				}
+			}
+		},
+		{
+			["at"] = 16,
+			["rewards"] = {
+				{
+					["kind"] = "cash",
+					["seconds"] = 180,
+					["floor"] = 60
+				}
+			}
+		},
+		{
+			["at"] = 20,
+			["rewards"] = {
+				{
+					["kind"] = "strength",
+					["lifts"] = 150
+				}
+			}
+		},
+		{
+			["at"] = 25,
+			["rewards"] = {
+				{
+					["kind"] = "cash",
+					["seconds"] = 240,
+					["floor"] = 80
+				}
+			}
+		},
+		{
+			["at"] = 30,
+			["rewards"] = {
+				{
+					["kind"] = "egg",
+					["ahead"] = 0,
+					["mut"] = "gold"
+				}
+			}
+		},
+		{
+			["at"] = 45,
+			["rewards"] = {
+				{
+					["kind"] = "cash",
+					["seconds"] = 420,
+					["floor"] = 140
+				}
+			}
+		},
+		{
+			["at"] = 60,
+			["big"] = true,
+			["rewards"] = {
+				{
+					["kind"] = "egg",
+					["ahead"] = 1,
+					["mut"] = "diamond"
+				},
+				{
+					["kind"] = "lucky",
+					["n"] = 2
+				}
+			}
+		}
+	}
+	GameData.LuckyCatch.LONG = {
+	["pov"] = 2.5,
+	["share"] = 0.35,
+	["hold"] = 0.5,
+	["beats"] = 2,
+	["pause"] = 0.5,
+	["zoom"] = 1.5,
+	["more"] = 1.5,
+	["lo"] = 20,
+	["hi"] = 10000,
+	["show"] = 2.5,
+	["look"] = 1.4,
+	["rings"] = { 3, 8 }
+}
+	GameData.LuckyCatch.SIZE = {
+	["lead"] = 0.3,
+	["grow"] = 0.4,
+	["hold"] = 0.6
+}
+	GameData.LuckyCatch.HUSH = {
+	0.1,
+	0.16,
+	0.2,
+	0.3,
+	0.4,
+	0.5,
+	0.5
+}
+	GameData.LuckyCatch.CADENCE = {
+	["MAX_FORCED"] = 4,
+	["ABSORB"] = 90,
+	["LUCKY_GAP"] = { 240, 360 },
+	["SUPER_PITY"] = { 420, 720 },
+	["MEGA_GAP"] = { 1500, 2100 },
+	["FIRST_LUCKY"] = { 2, 3 },
+	["HOOK"] = { 4, 6 },
+	["HOOK_S"] = { 120, 240 },
+	["FIRST_ULTRA_S"] = { 2100, 2700 }
+}
+	GameData.LuckyCatch.STREAK = {
+	["mult"] = 1.5,
+	["tosses"] = 3
+}
+	GameData.LuckyCatch.FORCE = {
+	["size"] = 1,
+	["mut"] = 1,
+	["spread"] = 1.5,
+	["weight"] = 0.25
+}
+	GameData.LuckyCatch.CAP = {
+	["class"] = "HUGE",
+	["at"] = 1
+}
+	GameData.LuckyCatch.NAME_FILL = { 0.35, 0.6, 1.2 }
+	GameData.RainbowEgg.WEIGHT = { 3.1, 3.29 }
+	GameData.RainbowEgg.look = {
+	["model"] = "EggPrism",
+	["bands"] = {
+		"h0",
+		"h1",
+		"h2",
+		"h3",
+		"h4",
+		"h5"
+	}
+}
+	GameData.RainbowEgg.Root = {
+	["kind"] = "rainbow",
+	["name"] = "Rainbow Egg",
+	["tagline"] = "Hatches a random Rainbow Giant animal!",
+	["buys"] = {
+		{
+			["n"] = 1,
+			["productId"] = 3733223519,
+			["price"] = 69,
+			["testId"] = 3737658674,
+			["testPrice"] = 79
+		},
+		{
+			["n"] = 3,
+			["productId"] = 3733223568,
+			["price"] = 169,
+			["testId"] = 3737658678,
+			["testPrice"] = 199
+		},
+		{
+			["n"] = 10,
+			["productId"] = 3737658645,
+			["price"] = 499,
+			["testId"] = 3737658693,
+			["testPrice"] = 649
+		},
+		{
+			["n"] = 25,
+			["productId"] = 3739649059,
+			["price"] = 1199,
+			["hidden"] = true
+		},
+		{
+			["n"] = 50,
+			["productId"] = 3739750000,
+			["price"] = 2099
+		}
+	},
+	["STEP"] = 0.9,
+	["MUT"] = 0
+}
+	GameData.Settings.Root = {
+	["Music"] = {
+		["Category"] = "General",
+		["Frame"] = "Music",
+		["Type"] = "Slider",
+		["Default"] = 50,
+		["Minimum"] = 0,
+		["Maximum"] = 100,
+		["Step"] = 1
+	},
+	["SFX"] = {
+		["Category"] = "General",
+		["Frame"] = "SFX",
+		["Type"] = "Slider",
+		["Default"] = 100,
+		["Minimum"] = 0,
+		["Maximum"] = 100,
+		["Step"] = 1
+	},
+	["ShowMyPets"] = {
+		["Category"] = "General",
+		["Frame"] = "MyPets",
+		["Type"] = "Switcher",
+		["Default"] = true
+	},
+	["ShowOtherPets"] = {
+		["Category"] = "General",
+		["Frame"] = "OtherPets",
+		["Type"] = "Switcher",
+		["Default"] = true
+	},
+	["ShowMyFlag"] = {
+		["Category"] = "General",
+		["Frame"] = "MyFlag",
+		["Type"] = "Switcher",
+		["Default"] = true
+	},
+	["TradeRequests"] = {
+		["Category"] = "General",
+		["Frame"] = "TradeRequests",
+		["Type"] = "Toggle",
+		["Default"] = "Everyone",
+		["Options"] = { "Everyone", "Friends", "Off" }
+	},
+	["LowGraphics"] = {
+		["Category"] = "General",
+		["Frame"] = "LowGraphics",
+		["Type"] = "Switcher",
+		["Default"] = false
+	},
+	["SkipWeakHatch"] = {
+		["Category"] = "General",
+		["Frame"] = "SkipWeakHatch",
+		["Type"] = "Pick",
+		["Default"] = "Off",
+		["Options"] = {
+			"Off",
+			"Common",
+			"Uncommon",
+			"Rare",
+			"Epic",
+			"Legendary",
+			"Mythic",
+			"Cosmic",
+			"Secret",
+			"Eternal",
+			"Divine",
+			"Odds1K",
+			"Odds10K",
+			"Odds100K",
+			"Odds1M",
+			"Odds10M",
+			"Odds100M",
+			"Odds1B"
+		}
+	},
+	["UseLuckyPass"] = {
+		["Category"] = "General",
+		["Frame"] = "LuckyPass",
+		["Type"] = "Switcher",
+		["Default"] = true
+	},
+	["UseMegaLucky"] = {
+		["Category"] = "General",
+		["Frame"] = "MegaLucky",
+		["Type"] = "Switcher",
+		["Default"] = true
+	},
+	["UseOvercharge"] = {
+		["Category"] = "General",
+		["Frame"] = "Overcharge",
+		["Type"] = "Switcher",
+		["Default"] = true
+	}
+}
+	GameData.Mecha.byPet = {}
+	GameData.Mecha.Root = {
+	["name"] = "Mecha Egg",
+	["ends"] = 1796083200,
+	["pets"] = {
+		{
+			["pet"] = "NeonCyberJackal",
+			["name"] = "Neon Cyber Jackal",
+			["rarity"] = "Legendary",
+			["chance"] = 50,
+			["ofBest"] = 1.1,
+			["premium"] = true
+		},
+		{
+			["pet"] = "CrystalhornRhino",
+			["name"] = "Crystalhorn Rhino",
+			["rarity"] = "Mythic",
+			["chance"] = 30,
+			["ofBest"] = 1.75,
+			["premium"] = true
+		},
+		{
+			["pet"] = "NeonSaberTiger",
+			["name"] = "Neon Saber Tiger",
+			["rarity"] = "Cosmic",
+			["chance"] = 14,
+			["ofBest"] = 3,
+			["premium"] = true
+		},
+		{
+			["pet"] = "AzureSkybladeGriffin",
+			["name"] = "Azure Skyblade Griffin",
+			["rarity"] = "Secret",
+			["chance"] = 5,
+			["ofBest"] = 5.5,
+			["premium"] = true
+		},
+		{
+			["pet"] = "CrimsonMechadragon",
+			["name"] = "Crimson Mechadragon",
+			["rarity"] = "Divine",
+			["chance"] = 1,
+			["ofBest"] = 12,
+			["premium"] = true
+		}
+	},
+	["buys"] = {
+		{
+			["n"] = 1,
+			["productId"] = 3732468488,
+			["price"] = 79
+		},
+		{
+			["n"] = 3,
+			["productId"] = 3732468603,
+			["price"] = 199
+		},
+		{
+			["n"] = 10,
+			["productId"] = 3732468648,
+			["price"] = 599
+		},
+		{
+			["n"] = 25,
+			["productId"] = 3732468661,
+			["price"] = 1399
+		}
+	},
+	["SHOWN"] = 4
+}
+	GameData.LiveOps.Root = {
+	["MAX_BYTES"] = 900,
+	["BANNER_COLORS"] = {
+		"yellow",
+		"red",
+		"green",
+		"blue",
+		"purple"
+	},
+	["PERF_NAMES"] = {
+		[0] = "OFF",
+		[1] = "PHONES",
+		[2] = "EVERYONE"
+	},
+	["EVENTS"] = { "presents", "frost" },
+	["EVENT_LABELS"] = {
+		["presents"] = "Presents in the Sky",
+		["frost"] = "Frost Egg sale"
+	},
+	["GIFTS"] = {
+		["lucky"] = {
+			1,
+			3,
+			5,
+			10,
+			25
+		},
+		["cash"] = {
+			10,
+			30,
+			60,
+			180
+		}
+	},
+	["GIFT_HOURS"] = {
+		1,
+		3,
+		6,
+		12,
+		24,
+		48
+	},
+	["BOOST_KINDS"] = {
+		["Luck"] = true,
+		["Cash"] = true,
+		["Lift"] = true,
+		["All"] = true
+	},
+	["BOOST_MULTS"] = {
+		2,
+		3,
+		5,
+		10
+	},
+	["BOOST_MINUTES"] = {
+		15,
+		30,
+		60,
+		120
+	},
+	["MAX_SCHEDULE"] = 3,
+	["MAX_QUEUE"] = 4,
+	["MAX_LIST"] = 12,
+	["ITEM_KINDS"] = {
+		["bar"] = "number",
+		["pen"] = "number",
+		["trail"] = "id"
+	}
+}
+	GameData.LiftLevels.STREAK_MILESTONES = {
+	5,
+	10,
+	25,
+	50
+}
+	GameData.LiftLevels.COMBO_STOPS = {
+	2,
+	5,
+	10,
+	25,
+	50
+}
+	GameData.LiftLevels.COMBO_COLOURS = {
+	Color3.fromRGB(255, 244, 140),
+	Color3.fromRGB(255, 212, 50),
+	Color3.fromRGB(255, 148, 30),
+	Color3.fromRGB(255, 74, 50),
+	Color3.fromRGB(255, 60, 165)
+}
+	GameData.LikeRules.SOUND = {
+	["id"] = 113397864512278,
+	["volume"] = 0.35,
+	["pitch"] = { 1.25, 1.45 }
+}
+	GameData.LikeRules.BUSY = {
+	"run",
+	"tossHatch",
+	"hatching",
+	"lifting",
+	"liftScreen",
+	"levelUp",
+	"teaching",
+	"leading",
+	"menuOpen",
+	"bagOpen",
+	"barCard",
+	"moment",
+	"hudAway",
+	"robloxMenu"
+}
+	GameData.LikeRules.Root = {
+	["GREEN"] = "#8CFF3C"
+}
+	GameData.HatchFeed.OWNER_IDS = {
+	[4148083173] = true
+}
+
+	GameData.Remotes = {
+		Path = "ReplicatedStorage.Remotes",
+		Names = { "Act", "Fx", "Data", "Note" }
+	}
+	GameData.Workspace = { Map = "Map", Plots = "Plots", Slots = "Slots", Hub = "Hub", Kiosks = "Kiosks", FastTrack = "FastTrack", Boards = "Boards", Row = "Row", TossFx = "TossFx" }
+	GameData.PlotAttributes = { "Owner" }
+	GameData.SlotAttributes = { "Egg", "State", "ToBag", "ReadyAt", "Ready" }
+	GameData.PlayerAttributes = { "Benching", "Tossing", "TossReady", "FriendBoost", "DoubleCash", "AdCashAt", "GiftT0", "GiftGot" }
+	GameData.WorkspaceAttributes = { "ReplayMode", "AdventTestNow", "AbuseTestStart", "AbuseTestSpeed", "AutoLaunchAt" }
+	GameData.Tags = { "TossPet", "TossIncubating", "TossRainbow", "TossTrailFx", "TossRainbowTint", "PetRig", "BonePet", "PetTextureWant" }
+	GameData.DataKeys = { "Cash", "Rebirth", "ZoneBest", "Best", "Tutorial", "DailyQuest", "Daily", "Advent", "Xmas", "AutoToss", "AutoLucky", "AutoSell", "AutoTossPass", "LuckyThrows", "Tosses", "Boost", "Trail", "GroupGift", "Eggs", "Kinds", "Weights", "Size", "Grip", "Lamp", "Luck", "Funnel", "Starter", "NotifAsked", "FavAskedAt" }
+	GameData.Upgrades = { Names = { "Size", "Grip", "Boost", "Lamp", "Luck" }, Bench = "Bench" }
+	GameData.Cooldowns = { EquipBest = 5, Hatch = 0.15, Advent = 2, Daily = 2, Xmas = 3, PlayGift = 3, IndexClaim = 0.25, SellMany = 1, Upgrade = 0.5, Rebirth = 2 }
+	GameData.Formulas = {}
+	GameData.Priority = { "FreeClaims", "Hatch", "EquipBest", "IndexClaim", "Upgrade", "Rebirth" }
+	GameData.Inferred.SpyStartPositions = {
+		Vector3.new(41.5, 3.14999819, -20.9999657),
+		Vector3.new(31.0001488, 3.14999819, -24.4086514),
+		Vector3.new(43.4856071, 3.14999914, -23.155117),
+		Vector3.new(42.4504356, 3.14999962, -25.2789593)
+	}
+	GameData.Inferred.ThrowObserved = { frameRange = { 0.026728550111996015, 0.03872750788934522 }, tRange = { 1.024013462010771, 1.1504597691819072 } }
+
+	local petRarityIndex = {}
+	for index, name in ipairs(GameData.Config.PetRarities) do
+		petRarityIndex[name] = index
+	end
+	GameData.PetRarityIndex = petRarityIndex
+	GameData.AutoSellMax = #GameData.Config.PetRarities
+
+	function GameData.Formulas.zoneCap(rebirth)
+		local zones = GameData.Config.Zones
+		return zones[math.clamp((tonumber(rebirth) or 0) + 1, 1, #zones)].to
+	end
+
+	function GameData.Formulas.maxRebirth()
+		return #GameData.Config.Zones - 1
+	end
+
+	function GameData.Formulas.zoneAt(height)
+		local zones = GameData.Config.Zones
+		local found = 1
+		for index, zone in ipairs(zones) do
+			if (tonumber(height) or 0) >= zone.from then
+				found = index
 			end
 		end
-		table.sort(siblings, function(a, b)
-			return (GameData.Units[a].rollOdds or math.huge) < (GameData.Units[b].rollOdds or math.huge)
-		end)
-		local position = table.find(siblings, unitId) or 0
-		local fraction = #siblings <= 1 and 0 or (position - 1) / (#siblings - 1)
-		local result = {}
-		for _, key in ipairs({"dps", "speed", "capacity", "price"}) do
-			local upper = nextTier and nextTier[key] or (base[key] * base[key] / previous[key])
-			result[key] = base[key] * (upper / base[key]) ^ (fraction * GameData.Tuning.RARITY_CLIMB[key])
-		end
-		result.price = math.round(result.price)
-		unitTuningCache[unitId] = result
-		return result
-	end
-	GameData.getUnitUpgradePrice = function(unitId, level, giant)
-		local tuning = GameData.getUnitTuning(unitId)
-		local price = (tuning and tuning.price or 0) * (giant == true and GameData.Tuning.GIANT_PRICE or 1)
-		return GameData.getUnitUpgradeCost(price, math.max(level - 1, 0))
+		return found
 	end
 
-	local RemoteSchema = {
-		Roll = {path = "ReplicatedStorage.Remotes.Roll", kind = "RemoteEvent", params = {}, minInterval = GameData.Tuning.ROLL_SECONDS, status = "verified"},
-		BuyRolled = {path = "ReplicatedStorage.Remotes.BuyRolled", kind = "RemoteEvent", params = {{name = "spotIndex", type = "number", values = "SpotIndex of roll spot"}}, minInterval = 0.1, status = "verified"},
-		PlaceUnit = {path = "ReplicatedStorage.Remotes.PlaceUnit", kind = "RemoteEvent", params = {{name = "sideName", type = "string", values = "Side model name"}, {name = "spotIndex", type = "number", values = "SpotIndex"}}, minInterval = 0.1, status = "verified"},
-		BuySpot = {path = "ReplicatedStorage.Remotes.BuySpot", kind = "RemoteEvent", params = {{name = "sideName", type = "string", values = "Side model name"}, {name = "spotIndex", type = "number", values = "SpotIndex"}}, minInterval = 0.1, status = "verified"},
-		PickUpLogs = {path = "ReplicatedStorage.Remotes.PickUpLogs", kind = "RemoteEvent", params = {}, minInterval = 0.1, status = "verified"},
-		SellLogs = {path = "ReplicatedStorage.Remotes.SellLogs", kind = "RemoteEvent", params = {}, minInterval = 0.1, status = "verified"},
-		BuyUpgrade = {path = "ReplicatedStorage.Remotes.BuyUpgrade", kind = "RemoteEvent", params = {{name = "upgradeId", type = "string", values = GameData.UpgradeIds}}, minInterval = 0.1, status = "verified"},
-		UpgradeUnit = {path = "ReplicatedStorage.Remotes.UpgradeUnit", kind = "RemoteEvent", params = {{name = "unitId", type = "string", values = "UnitId attribute"}}, minInterval = 0.1, status = "verified"},
-		SetHotbar = {path = "ReplicatedStorage.Remotes.SetHotbar", kind = "RemoteEvent", params = {{name = "slots", type = "table", values = "six strings"}}, minInterval = 0.1, status = "verified"},
-		Teleport = {path = "ReplicatedStorage.Remotes.Teleport", kind = "RemoteEvent", params = {{name = "destination", type = "string", values = GameData.Observed.TeleportDestinations}}, minInterval = 0.5, status = "verified"},
-		BuyMutation = {path = "ReplicatedStorage.Remotes.BuyMutation", kind = "RemoteEvent", params = {{name = "mutationId", type = "string", values = "Mutations id"}}, minInterval = 0.1, status = "verified"},
-		ApplyMutation = {path = "ReplicatedStorage.Remotes.ApplyMutation", kind = "RemoteEvent", params = {{name = "unitId", type = "string", values = "UnitId"}, {name = "mutationId", type = "string", values = "Mutations id"}}, minInterval = 0.1, status = "verified"},
-		ClaimDailyReward = {path = "ReplicatedStorage.Remotes.ClaimDailyReward", kind = "RemoteEvent", params = {}, minInterval = 0.1, status = "verified"},
-		ClaimOnlineReward = {path = "ReplicatedStorage.Remotes.ClaimOnlineReward", kind = "RemoteEvent", params = {{name = "index", type = "number", values = "zero based"}}, minInterval = 0.1, status = "verified"},
-		ClaimLoyalty = {path = "ReplicatedStorage.Remotes.ClaimLoyalty", kind = "RemoteEvent", params = {{name = "rewardId", type = "string", values = "Loyalty Rewards id"}}, minInterval = 0.1, status = "partially verified"},
-		StartAutoRoll = {path = "ReplicatedStorage.Remotes.StartAutoRoll", kind = "RemoteEvent", params = {{name = "rarities", type = "table", values = "rarity indices"}, {name = "newOnly", type = "boolean", values = "true or false"}}, minInterval = 1, status = "verified"},
-		StopAutoRoll = {path = "ReplicatedStorage.Remotes.StopAutoRoll", kind = "RemoteEvent", params = {}, minInterval = 0.5, status = "verified"},
-		SetAutoEquip = {path = "ReplicatedStorage.Remotes.SetAutoEquip", kind = "RemoteEvent", params = {{name = "enabled", type = "boolean", values = "true or false"}}, minInterval = 0.5, status = "verified"},
-		SpinWheel = {path = "ReplicatedStorage.Remotes.SpinWheel", kind = "RemoteEvent", params = {}, minInterval = 1, status = "partially verified"},
-		GatherMapPickup = {path = "ReplicatedStorage.Remotes.GatherMapPickup", kind = "RemoteEvent", params = {{name = "kind", type = "string", values = "Plant or Cash"}, {name = "pickupId", type = "unknown", values = "unknown"}}, minInterval = 0.1, status = "unverified"},
-		FuseUnits = {path = "ReplicatedStorage.Remotes.FuseUnits", kind = "RemoteEvent", params = {{name = "unitType", type = "unknown", values = "unknown"}}, minInterval = 0.1, status = "unverified"}
-	}
+	local RemoteSchema = {}
 
-	local State = {
-		movementMethod = "Teleport",
-		movementTarget = "Collect Pad",
-		clickDestination = false,
-		showMarker = true,
-		usePathfinding = false,
-		tweenSpeed = 60,
-		arrivalDistance = 4,
-		moveTimeout = 10,
-		minRarityBuy = 1,
-		minRarityPlace = 1,
-		autoRollRarities = {},
-		autoRollNewOnly = false,
-		upgradeSelection = {},
-		mutationChoice = "Frosted",
-		mutationStock = 1,
-		walkSpeed = 24,
-		antiAfk = false,
-		master = false,
-		on = {},
-		delays = {},
-		notified = {},
-		notifiedAt = {},
-		purchaseAt = 0,
-		statDirty = true,
-		statConnections = {},
-		leaderFolder = nil,
-		plot = nil,
-		marker = nil,
-		goalText = "No data"
-	}
+	local function define(action, kind, status, minInterval, params, usable)
+		RemoteSchema[action] = { path = GameData.Remotes.Path .. ".Act", kind = kind, action = action, params = params, minInterval = minInterval, status = status, usable = usable }
+	end
 
-	local Generations = {}
-	local Connections = {}
-	local ToggleObjects = {}
-	local Remotes = {}
-	local lastSent = {}
+	local verified = "verified"
+	local partial = "partially verified"
+	local unverified = "unverified"
+	local filesOnly = "found in files, not in spy log"
+
+	define("collectAll", "RemoteEvent", unverified, 1, {}, false)
+	define("replay", "RemoteEvent", partial, 1, { { name = "payload", type = "table", values = "u:list, c:number, s:list" } }, false)
+	define("start", "RemoteEvent", partial, 1, { { name = "cframe", type = "CFrame" } }, false)
+	define("throw", "RemoteEvent", partial, 1, { { name = "payload", type = "table", values = "t:number, lucky:boolean, frame:number, oc:boolean" } }, false)
+	define("tutorial", "RemoteEvent", verified, 1, { { name = "step", type = "string", values = "shown|thrown|pet|placed|lifted|done|skip" } }, false)
+	define("bench", "RemoteEvent", partial, 0.5, { { name = "state", type = "boolean|table", values = "true|false|{off=true,dir=Vector3}" } }, false)
+	define("curlBoost", "RemoteEvent", partial, 0.2, { { name = "bubbleId", type = "number" } }, false)
+	define("track", "RemoteEvent", verified, 0.1, { { name = "topic", type = "string" }, { name = "event", type = "string" } }, false)
+	define("asked", "RemoteEvent", verified, 1, { { name = "topic", type = "string" } }, false)
+	define("menu", "RemoteEvent", verified, 0.1, { { name = "frameName", type = "string" } }, false)
+	define("trail", "RemoteEvent", partial, 1.5, { { name = "payload", type = "table", values = "id:string, robux:boolean?" } }, false)
+	define("advent", "RemoteEvent", verified, 2, {}, true)
+	define("hold", "RemoteEvent", partial, 0.2, { { name = "itemId", type = "number?" } }, false)
+	define("dailyQuest", "RemoteEvent", verified, 0.5, { { name = "payload", type = "table", values = "cmd:string(claim|reroll), i:number, on:number, id:any" } }, true)
+	define("favorite", "RemoteEvent", partial, 0.3, { { name = "payload", type = "table", values = "line:number | id:number" } }, false)
+	define("sellMany", "RemoteEvent", partial, 1, { { name = "payload", type = "table", values = "ids:list, lines:list" } }, false)
+	define("equipBest", "RemoteEvent", verified, 5, {}, true)
+	define("unlock", "RemoteEvent", verified, 1, {}, true)
+	define("upgrade", "RemoteEvent", verified, 0.5, { { name = "name", type = "string", values = "Size|Grip|Boost|Lamp|Luck|Bench" } }, true)
+	define("present", "RemoteEvent", partial, 0.2, { { name = "tossId", type = "number" }, { name = "index", type = "number" } }, false)
+	define("indexClaim", "RemoteEvent", verified, 0.25, { { name = "target", type = "table|string", values = "{zone:number}|all" } }, true)
+	define("cashPageClosed", "RemoteEvent", verified, 1, { { name = "page", type = "string", values = "page|shop" } }, false)
+	define("daily", "RemoteEvent", filesOnly, 2, {}, true)
+	define("hatch", "RemoteEvent", filesOnly, 0.15, { { name = "slot", type = "number" } }, true)
+	define("skip", "RemoteEvent", filesOnly, 1, { { name = "slot", type = "number" } }, false)
+	define("growAll", "RemoteEvent", filesOnly, 2, {}, false)
+	define("equip", "RemoteEvent", filesOnly, 0.5, { { name = "petId", type = "number" } }, false)
+	define("unequip", "RemoteEvent", filesOnly, 0.5, { { name = "line", type = "number" } }, false)
+	define("sell", "RemoteEvent", filesOnly, 1, { { name = "line", type = "number" } }, false)
+	define("rebirth", "RemoteEvent", filesOnly, 2, {}, true)
+	define("autoToss", "RemoteEvent", filesOnly, 1, { { name = "enabled", type = "boolean" } }, true)
+	define("autoLucky", "RemoteEvent", filesOnly, 1, { { name = "enabled", type = "boolean" } }, true)
+	define("autoSell", "RemoteEvent", filesOnly, 1, { { name = "rarityIndex", type = "number", values = "0.." .. tostring(GameData.AutoSellMax) } }, true)
+	define("autoHold", "RemoteEvent", filesOnly, 1, {}, false)
+	define("playGift", "RemoteEvent", filesOnly, 3, { { name = "which", type = "number|string", values = "all|list index" } }, true)
+	define("xmasClaim", "RemoteEvent", filesOnly, 3, { { name = "trackId", type = "number|string" } }, true)
+	define("forever", "RemoteEvent", filesOnly, 3, { { name = "cmd", type = "string", values = "claim|buy|sync" } }, false)
+	define("winter", "RemoteEvent", filesOnly, 1.2, { { name = "payload", type = "table", values = "cmd:string" } }, false)
+	define("offline", "RemoteEvent", filesOnly, 2, { { name = "cmd", type = "string", values = "claim|x10" } }, true)
+	define("mail", "RemoteEvent", filesOnly, 1, { { name = "cmd", type = "string", values = "ready|ok" } }, false)
+	define("home", "RemoteEvent", filesOnly, 2, {}, true)
+	define("code", "RemoteEvent", filesOnly, 3, { { name = "code", type = "string" } }, true)
+	define("setting", "RemoteEvent", filesOnly, 1, { { name = "pair", type = "table", values = "{key, value}" } }, false)
+	define("penSkin", "RemoteEvent", filesOnly, 1, { { name = "skin", type = "string" } }, false)
+	define("gift", "RemoteEvent", filesOnly, 1, { { name = "flag", type = "boolean" } }, false)
+	define("adCash", "RemoteEvent", filesOnly, 1, {}, false)
+	define("move", "RemoteEvent", filesOnly, 0.3, { { name = "payload", type = "table", values = "id:number, at:number" } }, false)
+	define("trade", "RemoteEvent", filesOnly, 0.3, { { name = "payload", type = "table" } }, false)
+	define("power", "RemoteEvent", filesOnly, 0.3, { { name = "value", type = "number" } }, false)
+	define("tripleToss", "RemoteEvent", filesOnly, 1, { { name = "enabled", type = "boolean" } }, false)
+	define("vote", "RemoteEvent", filesOnly, 1, { { name = "choice", type = "number" } }, false)
+	define("admin", "RemoteEvent", filesOnly, 1, { { name = "payload", type = "table" } }, false)
+
+	local generation = {}
+	local connections = {}
+	local statsConnections = {}
+	local toggles = {}
+	local enabled = {}
+	local lastFired = {}
+	local notified = {}
+	local remotes = {}
+	local live = {}
 	local unloaded = false
+	local statsDirty = true
+	local idleConn = nil
+	local inputConn = nil
+	local activeTween = nil
+	local markerPart = nil
+	local markerHideAt = 0
+	local noDestinationAt = 0
+	local moveEpoch = 0
 
-	local function track(connection)
-		table.insert(Connections, connection)
-		return connection
-	end
+	local state = {
+		data = nil,
+		delay = 1,
+		minRarity = GameData.Config.PetRarities[1],
+		upgradeChoice = "All",
+		moveTarget = "My Plot",
+		code = "",
+		walkSpeed = 0,
+		desiredAutoToss = false,
+		desiredAutoLucky = false,
+		desiredAutoSell = false,
+		masterRebirth = false
+	}
 
-	local function notifyOnce(key, title, content)
-		if State.notified[key] then
-			return
-		end
-		State.notified[key] = true
-		Gui:Notify({Title = title, Content = content, Duration = 4})
-	end
+	local movement = {
+		method = "Teleport",
+		clickEnabled = false,
+		marker = true,
+		pathfinding = true,
+		tweenSpeed = 80,
+		arrival = 4,
+		timeout = 15
+	}
 
-	local function notifyThrottled(key, interval, title, content)
-		local now = os.clock()
-		if State.notifiedAt[key] and now - State.notifiedAt[key] < interval then
-			return
-		end
-		State.notifiedAt[key] = now
-		Gui:Notify({Title = title, Content = content, Duration = 3})
-	end
+	local scheduler = { queue = {}, current = nil, busy = false, origin = nil, served = {}, counter = 0 }
+	local controller = { requests = {}, original = nil, humanoid = nil }
+	local buttonBusy = {}
 
 	local function resolve(root, ...)
-		local node = root
-		for _, name in ipairs({...}) do
-			if typeof(node) ~= "Instance" then
+		local current = root
+		for _, name in ipairs({ ... }) do
+			if not current then
 				return nil
 			end
-			node = node:FindFirstChild(name)
-			if not node then
-				return nil
-			end
+			current = current:FindFirstChild(name)
 		end
-		return node
+		return current
 	end
 
 	local function fire(remote, ...)
-		if typeof(remote) ~= "Instance" then
-			return false, "missing"
+		if not remote then
+			return false, nil
 		end
-		local args = table.pack(...)
+		local arguments = table.pack(...)
 		return pcall(function()
 			if remote:IsA("RemoteFunction") then
-				return remote:InvokeServer(table.unpack(args, 1, args.n))
+				return remote:InvokeServer(table.unpack(arguments, 1, arguments.n))
 			end
-			remote:FireServer(table.unpack(args, 1, args.n))
+			remote:FireServer(table.unpack(arguments, 1, arguments.n))
 			return true
 		end)
 	end
 
 	local function getCharacter()
-		local character = LocalPlayer.Character
-		if not character then
-			return nil
-		end
-		local humanoid = character:FindFirstChildOfClass("Humanoid")
-		local rootPart = character:FindFirstChild("HumanoidRootPart")
-		if humanoid and rootPart and humanoid.Health > 0 then
-			return character, humanoid, rootPart
+		local char = player.Character
+		local humanoid = char and char:FindFirstChildOfClass("Humanoid")
+		local rootPart = char and char:FindFirstChild("HumanoidRootPart")
+		if char and humanoid and rootPart and humanoid.Health > 0 then
+			return char, humanoid, rootPart
 		end
 		return nil
 	end
 
-	local function send(name, ...)
-		local schema = RemoteSchema[name]
-		if not schema then
-			return false
-		end
-		if schema.status == "unverified" then
-			notifyOnce("unverified:" .. name, "Unverified", "Unverified: needs more data")
-			return false
-		end
-		local remote = Remotes[name]
-		if not remote then
-			notifyOnce("missing:" .. name, "Missing Remote", name .. " was not found")
-			return false
-		end
-		local now = os.clock()
-		if lastSent[name] and now - lastSent[name] < schema.minInterval then
-			return false
-		end
-		lastSent[name] = now
-		local ok = fire(remote, ...)
-		return ok
+	local function notify(title, content)
+		pcall(function()
+			Gui:Notify({ Title = title, Content = content, Duration = 4 })
+		end)
 	end
 
-	local function formatNumber(value)
-		if type(value) ~= "number" then
-			return tostring(value)
+	local function notifyOnce(key, title, content)
+		if not notified[key] then
+			notified[key] = true
+			notify(title, content)
 		end
-		if value ~= value then
-			return "nan"
-		end
-		if math.abs(value) == math.huge then
-			return value > 0 and "inf" or "-inf"
-		end
-		if math.abs(value) >= 1e15 then
-			return string.format("%.3e", value)
-		end
-		local text
-		if value == math.floor(value) then
-			text = string.format("%.0f", value)
-		else
-			text = string.format("%.2f", value)
-		end
-		local sign, whole, rest = string.match(text, "^(%-?)(%d+)(.*)$")
-		local reversed = string.reverse(whole)
-		reversed = string.gsub(reversed, "(%d%d%d)", "%1,")
-		whole = string.reverse(reversed)
-		if string.sub(whole, 1, 1) == "," then
-			whole = string.sub(whole, 2)
-		end
-		return sign .. whole .. rest
+	end
+
+	local function notifyUnverified()
+		notify("Unverified", "Unverified: needs more data")
 	end
 
 	local function setLoop(name, isActive, intervalFn, fn)
-		Generations[name] = (Generations[name] or 0) + 1
-		local generation = Generations[name]
-		if not isActive then
+		generation[name] = (generation[name] or 0) + 1
+		local current = generation[name]
+		if unloaded or not isActive() then
 			return
 		end
 		task.spawn(function()
-			while Generations[name] == generation and not unloaded do
+			while not unloaded and generation[name] == current and isActive() do
 				pcall(fn)
-				local wait = intervalFn()
-				task.wait(wait + math.random() * 0.05)
+				task.wait(intervalFn())
 			end
 		end)
 	end
 
-	local function readNumber(instance, attribute)
-		local value = instance and instance:GetAttribute(attribute)
-		return type(value) == "number" and value or 0
-	end
-
-	local function getCash()
-		return readNumber(LocalPlayer, GameData.Attr.cash)
-	end
-
-	local function getPlot()
-		local cached = State.plot
-		if cached and cached.Parent then
-			return cached
+	local function bumpAll()
+		for name in pairs(generation) do
+			generation[name] = generation[name] + 1
 		end
-		local folder = Workspace:FindFirstChild(GameData.World.PLOTS_FOLDER)
-		if not folder then
+	end
+
+	local actRemote = nil
+	local remoteFolder = ReplicatedStorage:WaitForChild("Remotes", 10)
+	local found = 0
+	local missingNames = {}
+	for _, name in ipairs(GameData.Remotes.Names) do
+		local remote = remoteFolder and remoteFolder:WaitForChild(name, 2)
+		if remote then
+			remotes[name] = remote
+			found = found + 1
+		else
+			table.insert(missingNames, name)
+		end
+	end
+	actRemote = remotes.Act
+
+	local function send(action, ...)
+		local schema = RemoteSchema[action]
+		if unloaded or not schema then
+			return false, nil
+		end
+		if not schema.usable then
+			notifyUnverified()
+			return false, nil
+		end
+		if not actRemote then
+			notifyOnce("missingAct", "Remote Missing", "ReplicatedStorage.Remotes.Act was not found")
+			return false, nil
+		end
+		local now = os.clock()
+		if now - (lastFired[action] or -math.huge) < schema.minInterval then
+			return false, nil
+		end
+		lastFired[action] = now
+		return fire(actRemote, action, ...)
+	end
+
+	local function requireLive(...)
+		local ok, result = pcall(function()
+			local node = ReplicatedStorage
+			for _, name in ipairs({ ... }) do
+				node = node:WaitForChild(name, 5)
+			end
+			return require(node)
+		end)
+		if ok and type(result) == "table" then
+			return result
+		end
+		return nil
+	end
+
+	live.Config = requireLive("Shared", "Config")
+	live.Daily = requireLive("Shared", "Daily")
+	live.Advent = requireLive("Shared", "Advent")
+	live.PlayGifts = requireLive("Shared", "PlayGifts")
+	live.Quests = requireLive("Shared", "Quests")
+	live.Presents = requireLive("Shared", "Presents")
+
+	local function liveCall(module, name, ...)
+		local target = live[module]
+		local fn = target and target[name]
+		if type(fn) ~= "function" then
+			return false, nil
+		end
+		local arguments = table.pack(...)
+		local ok, first, second = pcall(fn, table.unpack(arguments, 1, arguments.n))
+		if ok then
+			return true, first, second
+		end
+		return false, nil
+	end
+
+	local function numberOf(value)
+		return tonumber(value) or 0
+	end
+
+	local function commas(value)
+		if type(value) ~= "number" then
+			return tostring(value)
+		end
+		if value ~= value or math.abs(value) >= 1e15 then
+			return string.format("%.3g", value)
+		end
+		local text = value == math.floor(value) and string.format("%.0f", value) or string.format("%.2f", value)
+		local count
+		repeat
+			text, count = text:gsub("^(%-?%d+)(%d%d%d)", "%1,%2")
+		until count == 0
+		return text
+	end
+
+	local function currentData()
+		return state.data
+	end
+
+	local function teaching(data)
+		local ok, result = liveCall("Config", "teaching", data)
+		return ok and result == true
+	end
+
+	local function deviceOffset()
+		local ok, result = pcall(function()
+			return os.time() - os.time(os.date("!*t"))
+		end)
+		return ok and result or 0
+	end
+
+	local function serverNow()
+		return Workspace:GetServerTimeNow()
+	end
+
+	local function flatDistance(first, second)
+		return math.sqrt((first.X - second.X) ^ 2 + (first.Z - second.Z) ^ 2)
+	end
+
+	local function markDirty()
+		statsDirty = true
+	end
+
+	if remotes.Data then
+		table.insert(connections, remotes.Data.OnClientEvent:Connect(function(payload)
+			if type(payload) == "table" then
+				state.data = payload
+			end
+		end))
+	end
+
+	local function applyController()
+		local _, humanoid = getCharacter()
+		if not humanoid then
+			return
+		end
+		if not controller.original or controller.humanoid ~= humanoid then
+			controller.humanoid = humanoid
+			controller.original = { WalkSpeed = humanoid.WalkSpeed, AutoRotate = humanoid.AutoRotate }
+		end
+		local merged = {}
+		for _, properties in pairs(controller.requests) do
+			for property, value in pairs(properties) do
+				merged[property] = value
+			end
+		end
+		for property, original in pairs(controller.original) do
+			local wanted = merged[property]
+			if wanted == nil then
+				wanted = original
+			end
+			if humanoid[property] ~= wanted then
+				humanoid[property] = wanted
+			end
+		end
+	end
+
+	local function controllerSet(owner, property, value)
+		controller.requests[owner] = controller.requests[owner] or {}
+		controller.requests[owner][property] = value
+		applyController()
+	end
+
+	local function controllerClear(owner)
+		controller.requests[owner] = nil
+		applyController()
+	end
+
+	local function computePath(from, to)
+		local ok, points = pcall(function()
+			local path = PathfindingService:CreatePath({ AgentCanJump = true })
+			path:ComputeAsync(from, to)
+			if path.Status == Enum.PathStatus.Success then
+				return path:GetWaypoints()
+			end
+			return nil
+		end)
+		return ok and points or nil
+	end
+
+	local function cancelTween()
+		if activeTween then
+			pcall(function()
+				activeTween:Cancel()
+			end)
+			activeTween = nil
+		end
+	end
+
+	local function teleportTo(position)
+		local _, _, rootPart = getCharacter()
+		if not rootPart then
+			return false
+		end
+		rootPart.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+		rootPart.CFrame = CFrame.new(position)
+		return true
+	end
+
+	local function tweenTo(position, epoch, deadline)
+		local _, _, rootPart = getCharacter()
+		if not rootPart then
+			return false
+		end
+		local distance = (rootPart.Position - position).Magnitude
+		local duration = math.max(0.05, distance / math.max(1, movement.tweenSpeed))
+		local tween = TweenService:Create(rootPart, TweenInfo.new(duration, Enum.EasingStyle.Linear), { CFrame = CFrame.new(position) })
+		activeTween = tween
+		local finished = false
+		local connection = tween.Completed:Connect(function()
+			finished = true
+		end)
+		tween:Play()
+		while not unloaded and not finished and epoch == moveEpoch and os.clock() < deadline do
+			rootPart.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+			task.wait()
+		end
+		connection:Disconnect()
+		cancelTween()
+		return finished
+	end
+
+	local function walkTo(position, epoch, deadline, arrival)
+		local _, humanoid, rootPart = getCharacter()
+		if not rootPart then
+			return false
+		end
+		controllerSet("Movement", "AutoRotate", true)
+		local waypoints = nil
+		if movement.pathfinding then
+			waypoints = computePath(rootPart.Position, position)
+		end
+		local goals = {}
+		if waypoints then
+			for index = 2, #waypoints do
+				table.insert(goals, waypoints[index])
+			end
+		end
+		table.insert(goals, { Position = position, Action = Enum.PathWaypointAction.Walk })
+		local reached = false
+		for _, waypoint in ipairs(goals) do
+			local stepStart = os.clock()
+			local lastPosition = rootPart.Position
+			local lastCheck = os.clock()
+			while not unloaded and epoch == moveEpoch and os.clock() < deadline do
+				local _, currentHumanoid, currentRoot = getCharacter()
+				if currentRoot ~= rootPart or not currentHumanoid then
+					return false
+				end
+				if waypoint.Action == Enum.PathWaypointAction.Jump then
+					currentHumanoid.Jump = true
+				end
+				currentHumanoid:MoveTo(waypoint.Position)
+				if flatDistance(rootPart.Position, waypoint.Position) <= (waypoint.Position == position and arrival or 3) then
+					break
+				end
+				if os.clock() - lastCheck >= 1 then
+					if (rootPart.Position - lastPosition).Magnitude < 0.5 then
+						currentHumanoid.Jump = true
+					end
+					lastPosition = rootPart.Position
+					lastCheck = os.clock()
+				end
+				if os.clock() - stepStart > 8 then
+					break
+				end
+				task.wait(0.1)
+			end
+			if unloaded or epoch ~= moveEpoch or os.clock() >= deadline then
+				break
+			end
+		end
+		local _, finalHumanoid, finalRoot = getCharacter()
+		if finalHumanoid and finalRoot then
+			reached = flatDistance(finalRoot.Position, position) <= arrival + 1
+			finalHumanoid:MoveTo(finalRoot.Position)
+		end
+		controllerClear("Movement")
+		return reached
+	end
+
+	local function moveTo(position, options)
+		options = options or {}
+		local method = options.method or movement.method
+		local epoch = options.epoch or moveEpoch
+		local arrival = options.arrival or movement.arrival
+		local deadline = os.clock() + (options.timeout or movement.timeout)
+		if typeof(position) ~= "Vector3" or not getCharacter() then
+			return false
+		end
+		local reached = false
+		if method == "Teleport" then
+			reached = teleportTo(position)
+		elseif method == "Tween" then
+			reached = tweenTo(position, epoch, deadline)
+		else
+			reached = walkTo(position, epoch, deadline, arrival)
+		end
+		return reached and epoch == moveEpoch
+	end
+
+	local function showMarker(position)
+		if not movement.marker or unloaded then
+			return
+		end
+		if not markerPart or not markerPart.Parent then
+			markerPart = Instance.new("Part")
+			markerPart.Name = "TEG_DestinationMarker"
+			markerPart.Shape = Enum.PartType.Ball
+			markerPart.Size = Vector3.new(1.5, 1.5, 1.5)
+			markerPart.Anchored = true
+			markerPart.CanCollide = false
+			markerPart.CanQuery = false
+			markerPart.CanTouch = false
+			markerPart.Material = Enum.Material.Neon
+			markerPart.Color = Color3.fromRGB(255, 200, 40)
+			markerPart.Parent = Workspace
+		end
+		markerPart.Position = position
+		markerPart.Transparency = 0.2
+		markerHideAt = os.clock() + 6
+	end
+
+	local function hideMarker()
+		if markerPart then
+			markerPart.Transparency = 1
+		end
+	end
+
+	local function nextJob()
+		local best = nil
+		for _, job in ipairs(scheduler.queue) do
+			if not best or job.priority > best.priority or (job.priority == best.priority and (scheduler.served[job.owner] or 0) < (scheduler.served[best.owner] or 0)) then
+				best = job
+			end
+		end
+		return best
+	end
+
+	local function schedulerLoop()
+		if scheduler.busy then
+			return
+		end
+		scheduler.busy = true
+		task.spawn(function()
+			local restore = true
+			local _, _, rootPart = getCharacter()
+			scheduler.origin = rootPart and rootPart.CFrame or nil
+			while not unloaded do
+				local job = nextJob()
+				if not job then
+					break
+				end
+				for index, queued in ipairs(scheduler.queue) do
+					if queued == job then
+						table.remove(scheduler.queue, index)
+						break
+					end
+				end
+				scheduler.counter = scheduler.counter + 1
+				scheduler.served[job.owner] = scheduler.counter
+				scheduler.current = job
+				if job.keepPosition then
+					restore = false
+				end
+				local epoch = moveEpoch
+				local finished = false
+				task.spawn(function()
+					pcall(job.run, epoch)
+					finished = true
+				end)
+				local limit = os.clock() + (job.timeout or 30)
+				while not unloaded and not finished and os.clock() < limit and epoch == moveEpoch do
+					task.wait(0.05)
+				end
+				if not finished then
+					moveEpoch = moveEpoch + 1
+				end
+				scheduler.current = nil
+			end
+			local _, _, currentRoot = getCharacter()
+			if restore and scheduler.origin and currentRoot and not unloaded then
+				pcall(function()
+					currentRoot.CFrame = scheduler.origin
+				end)
+			end
+			scheduler.origin = nil
+			scheduler.busy = false
+			if #scheduler.queue > 0 and not unloaded then
+				schedulerLoop()
+			end
+		end)
+	end
+
+	local function schedule(job)
+		if unloaded then
+			return
+		end
+		local key = job.owner .. "|" .. tostring(job.target or "")
+		for index = #scheduler.queue, 1, -1 do
+			local queued = scheduler.queue[index]
+			if queued.key == key or (job.owner == "ManualClick" and queued.owner == "ManualClick") then
+				table.remove(scheduler.queue, index)
+			end
+		end
+		job.key = key
+		table.insert(scheduler.queue, job)
+		schedulerLoop()
+	end
+
+	local function cancelMovement()
+		moveEpoch = moveEpoch + 1
+		table.clear(scheduler.queue)
+		cancelTween()
+		local _, humanoid, rootPart = getCharacter()
+		if humanoid and rootPart then
+			pcall(function()
+				humanoid:MoveTo(rootPart.Position)
+			end)
+		end
+		controllerClear("Movement")
+		hideMarker()
+	end
+
+	local function positionOf(instance)
+		if not instance then
 			return nil
 		end
-		for _, plot in ipairs(folder:GetChildren()) do
-			if plot:GetAttribute(GameData.Attr.owner) == LocalPlayer.UserId then
-				State.plot = plot
+		if instance:IsA("BasePart") then
+			return instance.Position
+		end
+		if instance:IsA("Model") then
+			return instance:GetPivot().Position
+		end
+		local part = instance:FindFirstChildWhichIsA("BasePart", true)
+		return part and part.Position or nil
+	end
+
+	local function myPlot()
+		local plots = resolve(Workspace, GameData.Workspace.Plots)
+		if not plots then
+			return nil
+		end
+		for _, plot in ipairs(plots:GetChildren()) do
+			local owner = plot:GetAttribute("Owner")
+			if owner == player.UserId or owner == player.Name or tostring(owner) == tostring(player.UserId) then
 				return plot
 			end
 		end
 		return nil
 	end
 
-	local function standPosition(instance)
-		if not instance then
+	local function mySlots()
+		local result = {}
+		local plot = myPlot()
+		if not plot then
+			return result
+		end
+		for _, descendant in ipairs(plot:GetDescendants()) do
+			if descendant:IsA("Model") and descendant:GetAttribute("ReadyAt") ~= nil then
+				local slotNumber = tonumber(descendant:GetAttribute("N")) or tonumber(descendant.Name:match("%d+"))
+				if slotNumber then
+					table.insert(result, { n = slotNumber, model = descendant })
+				end
+			end
+		end
+		table.sort(result, function(first, second)
+			return first.n < second.n
+		end)
+		return result
+	end
+
+	local function kioskNames()
+		local names = {}
+		local hub = resolve(Workspace, GameData.Workspace.Hub)
+		local kiosks = hub and hub:FindFirstChild(GameData.Workspace.Kiosks)
+		if kiosks then
+			for _, kiosk in ipairs(kiosks:GetChildren()) do
+				table.insert(names, "Kiosk " .. kiosk.Name)
+			end
+		end
+		table.sort(names)
+		return names
+	end
+
+	local function targetOptions()
+		local options = { "My Plot" }
+		for _, slot in ipairs(mySlots()) do
+			table.insert(options, "Slot " .. tostring(slot.n))
+		end
+		for _, name in ipairs(kioskNames()) do
+			table.insert(options, name)
+		end
+		return options
+	end
+
+	local function targetPosition(label)
+		if label == "My Plot" then
+			return positionOf(myPlot())
+		end
+		local slotNumber = tonumber(label:match("^Slot (%d+)$"))
+		if slotNumber then
+			for _, slot in ipairs(mySlots()) do
+				if slot.n == slotNumber then
+					return positionOf(slot.model)
+				end
+			end
 			return nil
 		end
-		if instance:IsA("BasePart") then
-			return instance.Position + Vector3.new(0, instance.Size.Y / 2, 0)
-		end
-		if instance:IsA("Model") then
-			return instance:GetPivot().Position
+		local kioskName = label:match("^Kiosk (.+)$")
+		if kioskName then
+			return positionOf(resolve(Workspace, GameData.Workspace.Hub, GameData.Workspace.Kiosks, kioskName))
 		end
 		return nil
 	end
 
-	local function purchaseReady()
-		return os.clock() - State.purchaseAt >= 0.3
-	end
-
-	local function markPurchase()
-		State.purchaseAt = os.clock()
-	end
-
-	local function rarityOfUnit(unitType, rarityAttribute)
-		if type(rarityAttribute) == "number" then
-			return rarityAttribute
+	local function standPosition(position)
+		local _, humanoid, rootPart = getCharacter()
+		if not rootPart then
+			return position
 		end
-		local unit = GameData.Units[unitType]
-		return unit and unit.rarity or nil
+		return position + Vector3.new(0, humanoid.HipHeight + rootPart.Size.Y / 2, 0)
 	end
 
-	local function isOverGround(plot, position)
-		local ground = resolve(plot, "Ground")
-		if not ground then
+	local function clickDestination(input, processed)
+		if processed or unloaded or not movement.clickEnabled then
+			return
+		end
+		if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
+			return
+		end
+		local char, humanoid, rootPart = getCharacter()
+		local camera = Workspace.CurrentCamera
+		if not char or not camera then
+			return
+		end
+		local screen = input.UserInputType == Enum.UserInputType.Touch and Vector2.new(input.Position.X, input.Position.Y) or UserInputService:GetMouseLocation()
+		local ray = camera:ViewportPointToRay(screen.X, screen.Y)
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { char }
+		local result = Workspace:Raycast(ray.Origin, ray.Direction * 1000, params)
+		if not result then
+			if os.clock() - noDestinationAt > 2 then
+				noDestinationAt = os.clock()
+				notify("Click Destination", "No destination under the cursor")
+			end
+			return
+		end
+		local destination = result.Position + Vector3.new(0, humanoid.HipHeight + rootPart.Size.Y / 2, 0)
+		showMarker(destination)
+		schedule({
+			owner = "ManualClick",
+			priority = 100,
+			target = tostring(destination),
+			keepPosition = true,
+			timeout = movement.timeout + 5,
+			run = function(epoch)
+				moveTo(destination, { epoch = epoch })
+				hideMarker()
+			end
+		})
+	end
+
+	inputConn = UserInputService.InputBegan:Connect(clickDestination)
+	table.insert(connections, inputConn)
+
+	table.insert(connections, RunService.Heartbeat:Connect(function()
+		if markerPart and markerPart.Transparency < 1 and os.clock() > markerHideAt then
+			hideMarker()
+		end
+	end))
+
+	table.insert(connections, player.CharacterAdded:Connect(function()
+		moveEpoch = moveEpoch + 1
+		controller.original = nil
+		controller.humanoid = nil
+		table.clear(scheduler.queue)
+		markDirty()
+		task.defer(function()
+			if not unloaded then
+				task.wait(0.5)
+				applyController()
+			end
+		end)
+	end))
+
+	local function isOn(name)
+		return enabled[name] == true
+	end
+
+	local function dataNumber(key)
+		local data = currentData()
+		return data and tonumber(data[key]) or 0
+	end
+
+	local function upgradeCostOf(name, data)
+		local config = live.Config
+		local entry = config and config.Upgrades and config.Upgrades[name]
+		if not entry or type(entry.cost) ~= "function" then
+			return nil, nil
+		end
+		local level = tonumber(data[name]) or 0
+		local maxLevel = tonumber(entry.max) or math.huge
+		if level >= maxLevel then
+			return nil, level
+		end
+		local ok, cost = pcall(entry.cost, level, data)
+		return ok and tonumber(cost) or nil, level
+	end
+
+	local function nextUpgradeName(data)
+		local names = GameData.Upgrades.Names
+		if state.upgradeChoice ~= "All" then
+			names = { state.upgradeChoice }
+		end
+		local bestName, bestCost = nil, nil
+		for _, name in ipairs(names) do
+			local cost = upgradeCostOf(name, data)
+			if cost and cost <= numberOf(data.Cash) and (not bestCost or cost < bestCost) then
+				bestName, bestCost = name, cost
+			end
+		end
+		return bestName
+	end
+
+	local function rebirthReady(data)
+		local config = live.Config
+		if not config or type(config.zoneCap) ~= "function" or type(config.rebirthCost) ~= "function" then
 			return false
 		end
-		for _, part in ipairs(ground:GetChildren()) do
-			if part:IsA("BasePart") then
-				local relative = part.CFrame:PointToObjectSpace(position)
-				if math.abs(relative.X) <= part.Size.X / 2 and math.abs(relative.Z) <= part.Size.Z / 2 then
+		local rebirth = tonumber(data.Rebirth) or 0
+		if rebirth >= GameData.Formulas.maxRebirth() then
+			return false
+		end
+		local okCap, cap = pcall(config.zoneCap, rebirth)
+		local okCost, cost = pcall(config.rebirthCost, rebirth)
+		if not okCap or not okCost then
+			return false
+		end
+		return numberOf(data.ZoneBest) >= cap * 0.9985 and numberOf(data.Cash) >= cost
+	end
+
+	local function stepFreeClaims()
+		local data = currentData()
+		if not data or teaching(data) then
+			return false
+		end
+		local now = math.floor(serverNow())
+		local okTz, dailyTz = liveCall("Daily", "tzOf", data, deviceOffset())
+		local okState, _, ready = liveCall("Daily", "state", data, now, okTz and dailyTz or deviceOffset())
+		if okState and ready == true then
+			send("daily")
+		end
+		local okNow, adventNow = liveCall("Advent", "now")
+		local okAdventTz, adventTz = liveCall("Advent", "tzOf", data, deviceOffset())
+		if okNow then
+			for day = 1, #GameData.Advent.Gold do
+				local okDay, result = liveCall("Advent", "state", data, day, adventNow, okAdventTz and adventTz or deviceOffset())
+				if okDay and result == "ready" then
+					send("advent")
+					break
+				end
+			end
+		end
+		local okReady, readyList = liveCall("PlayGifts", "ready", data, tonumber(player:GetAttribute("GiftGot")) or 0)
+		if okReady and type(readyList) == "table" and #readyList > 0 then
+			send("playGift", "all")
+		end
+		local presents = live.Presents
+		if presents and type(presents.TRACK) == "table" and type(presents.claimable) == "function" then
+			local ids = {}
+			for id in pairs(presents.TRACK) do
+				table.insert(ids, id)
+			end
+			table.sort(ids, function(first, second)
+				return tostring(first) < tostring(second)
+			end)
+			for _, id in ipairs(ids) do
+				local okClaim, claimable = pcall(presents.claimable, data, id, serverNow())
+				if okClaim and claimable == true then
+					send("xmasClaim", id)
+					break
+				end
+			end
+		end
+		return true
+	end
+
+	local function stepDailyQuests()
+		local data = currentData()
+		local quests = live.Quests
+		if not data or not quests or type(quests.canClaim) ~= "function" then
+			return false
+		end
+		local board = data.DailyQuest
+		if type(board) ~= "table" or type(board.Ids) ~= "table" or board.V ~= quests.V then
+			return false
+		end
+		for index = 1, tonumber(quests.SLOTS) or #board.Ids do
+			local okClaim, claimable = pcall(quests.canClaim, board, index)
+			if okClaim and claimable == true then
+				send("dailyQuest", { cmd = "claim", i = index, on = board.On, id = board.Ids[index] })
+				return true
+			end
+		end
+		return false
+	end
+
+	local function stepHatch()
+		local data = currentData()
+		if data and teaching(data) then
+			return false
+		end
+		local now = serverNow()
+		for _, slot in ipairs(mySlots()) do
+			local readyAt = tonumber(slot.model:GetAttribute("ReadyAt"))
+			if readyAt and readyAt <= now and slot.model:GetAttribute("State") ~= "empty" then
+				if send("hatch", slot.n) then
 					return true
 				end
 			end
@@ -1148,1530 +4795,591 @@ function Framework.AddScript(Window, Gui)
 		return false
 	end
 
-	local CharacterController = {registrations = {}, original = {}}
-
-	function CharacterController.apply()
-		local _, humanoid, rootPart = getCharacter()
-		if not humanoid then
-			return
-		end
-		local speedValue = nil
-		local anchorValue = false
-		for _, properties in pairs(CharacterController.registrations) do
-			if properties.WalkSpeed and (not speedValue or properties.WalkSpeed > speedValue) then
-				speedValue = properties.WalkSpeed
-			end
-			if properties.Anchored then
-				anchorValue = true
-			end
-		end
-		local original = CharacterController.original
-		if speedValue then
-			if original.WalkSpeed == nil then
-				original.WalkSpeed = humanoid.WalkSpeed
-			end
-			humanoid.WalkSpeed = speedValue
-		elseif original.WalkSpeed ~= nil then
-			humanoid.WalkSpeed = original.WalkSpeed
-			original.WalkSpeed = nil
-		end
-		if anchorValue then
-			if original.Anchored == nil then
-				original.Anchored = rootPart.Anchored
-			end
-			rootPart.Anchored = true
-		elseif original.Anchored ~= nil then
-			rootPart.Anchored = original.Anchored
-			original.Anchored = nil
-		end
-	end
-
-	function CharacterController.set(owner, property, value)
-		local entry = CharacterController.registrations[owner] or {}
-		entry[property] = value
-		CharacterController.registrations[owner] = entry
-		CharacterController.apply()
-	end
-
-	function CharacterController.clear(owner)
-		CharacterController.registrations[owner] = nil
-		CharacterController.apply()
-	end
-
-	local Engine = {tween = nil}
-
-	function Engine.cancelTween()
-		local tween = Engine.tween
-		Engine.tween = nil
-		if tween then
-			pcall(function()
-				tween:Cancel()
-				tween:Destroy()
-			end)
-		end
-		CharacterController.clear("MovementEngine")
-	end
-
-	function Engine.tweenTo(target, ctx)
-		local _, _, rootPart = getCharacter()
-		if not rootPart then
-			return false
-		end
-		Engine.cancelTween()
-		local distance = (rootPart.Position - target).Magnitude
-		local duration = math.max(distance / math.max(State.tweenSpeed, 1), 0.05)
-		CharacterController.set("MovementEngine", "Anchored", true)
-		local tween = TweenService:Create(rootPart, TweenInfo.new(duration, Enum.EasingStyle.Linear), {CFrame = CFrame.new(target) * rootPart.CFrame.Rotation})
-		Engine.tween = tween
-		local finished = false
-		local finalState = nil
-		local connection = tween.Completed:Connect(function(playbackState)
-			finished = true
-			finalState = playbackState
-		end)
-		tween:Play()
-		local deadline = os.clock() + duration + 1
-		while not finished do
-			if unloaded or not getCharacter() or (ctx and ctx.stopped()) or os.clock() > deadline then
-				break
-			end
-			task.wait(0.03)
-		end
-		connection:Disconnect()
-		local success = finished and finalState == Enum.PlaybackState.Completed
-		Engine.cancelTween()
-		return success
-	end
-
-	function Engine.walkTo(target, within, ctx)
-		local _, humanoid, rootPart = getCharacter()
-		if not humanoid then
-			return false
-		end
-		local deadline = os.clock() + State.moveTimeout
-		local function stopped()
-			return unloaded or not getCharacter() or (ctx and ctx.stopped()) or os.clock() > deadline
-		end
-		local function arrived()
-			local _, _, currentRoot = getCharacter()
-			return currentRoot ~= nil and (currentRoot.Position - target).Magnitude <= within
-		end
-		local waypoints = nil
-		if State.usePathfinding then
-			local path = PathfindingService:CreatePath()
-			local ok = pcall(function()
-				path:ComputeAsync(rootPart.Position, target)
-			end)
-			if ok and path.Status == Enum.PathStatus.Success then
-				waypoints = path:GetWaypoints()
-			end
-		end
-		local finished = false
-		local connection = humanoid.MoveToFinished:Connect(function()
-			finished = true
-		end)
-		if waypoints then
-			for _, waypoint in ipairs(waypoints) do
-				if stopped() or arrived() then
-					break
-				end
-				if waypoint.Action == Enum.PathWaypointAction.Jump then
-					humanoid.Jump = true
-				end
-				finished = false
-				humanoid:MoveTo(waypoint.Position)
-				local legEnd = os.clock() + 3
-				local lastIssue = os.clock()
-				while not finished and not stopped() and os.clock() < legEnd do
-					if os.clock() - lastIssue >= 1.5 then
-						humanoid:MoveTo(waypoint.Position)
-						lastIssue = os.clock()
-					end
-					task.wait(0.05)
-				end
-			end
-		else
-			local lastIssue = 0
-			while not stopped() and not arrived() do
-				if finished or os.clock() - lastIssue >= 1.5 then
-					finished = false
-					humanoid:MoveTo(target)
-					lastIssue = os.clock()
-				end
-				task.wait(0.05)
-			end
-		end
-		connection:Disconnect()
-		local result = arrived()
-		local _, currentHumanoid, currentRoot = getCharacter()
-		if currentHumanoid and currentRoot then
-			currentHumanoid:MoveTo(currentRoot.Position)
-		end
-		return result
-	end
-
-	function Engine.moveTo(position, options)
-		options = options or {}
-		local ctx = options.ctx
-		local _, humanoid, rootPart = getCharacter()
-		if not rootPart then
-			return false
-		end
-		local target = position + Vector3.new(0, humanoid.HipHeight + rootPart.Size.Y / 2, 0)
-		local within = options.within or State.arrivalDistance
-		local method = options.method or State.movementMethod
-		if (rootPart.Position - target).Magnitude <= within then
-			return true
-		end
-		if method == "Teleport" then
-			rootPart.CFrame = CFrame.new(target) * rootPart.CFrame.Rotation
-			rootPart.AssemblyLinearVelocity = Vector3.zero
-			return true
-		end
-		if method == "Tween" then
-			return Engine.tweenTo(target, ctx)
-		end
-		if Engine.walkTo(target, within, ctx) then
-			return true
-		end
-		if unloaded or not getCharacter() or (ctx and ctx.stopped()) then
-			return false
-		end
-		return Engine.tweenTo(target, ctx)
-	end
-
-	local Scheduler = {queue = {}, running = nil, served = {}, counter = 0, origin = nil}
-
-	function Scheduler.submit(job)
-		job.id = job.owner .. ":" .. job.key
-		if Scheduler.running and Scheduler.running.id == job.id then
-			return false
-		end
-		for index = #Scheduler.queue, 1, -1 do
-			local queued = Scheduler.queue[index]
-			if queued.id == job.id or (job.owner == "ManualClick" and queued.owner == "ManualClick") then
-				if queued.id == job.id and job.owner ~= "ManualClick" then
-					return false
-				end
-				table.remove(Scheduler.queue, index)
-			end
-		end
-		table.insert(Scheduler.queue, job)
-		local running = Scheduler.running
-		if running and job.priority > running.priority and running.ctx then
-			running.ctx.cancel()
-		end
-		return true
-	end
-
-	function Scheduler.removeOwner(owner)
-		for index = #Scheduler.queue, 1, -1 do
-			if Scheduler.queue[index].owner == owner then
-				table.remove(Scheduler.queue, index)
-			end
-		end
-		local running = Scheduler.running
-		if running and running.owner == owner and running.ctx then
-			running.ctx.cancel()
-		end
-	end
-
-	function Scheduler.clear()
-		Scheduler.queue = {}
-		local running = Scheduler.running
-		if running and running.ctx then
-			running.ctx.cancel()
-		end
-	end
-
-	function Scheduler.pick()
-		local best = nil
-		local bestIndex = nil
-		for index, job in ipairs(Scheduler.queue) do
-			if not best or job.priority > best.priority or (job.priority == best.priority and (Scheduler.served[job.owner] or 0) < (Scheduler.served[best.owner] or 0)) then
-				best = job
-				bestIndex = index
-			end
-		end
-		if bestIndex then
-			table.remove(Scheduler.queue, bestIndex)
-		end
-		return best
-	end
-
-	function Scheduler.makeContext(timeout)
-		local ctx = {cancelled = false, deadline = os.clock() + timeout}
-		function ctx.cancel()
-			ctx.cancelled = true
-		end
-		function ctx.stopped()
-			return ctx.cancelled or unloaded or os.clock() > ctx.deadline or getCharacter() == nil
-		end
-		return ctx
-	end
-
-	function Scheduler.restoreOrigin()
-		local origin = Scheduler.origin
-		Scheduler.origin = nil
-		if origin and getCharacter() then
-			Engine.moveTo(origin, {ctx = Scheduler.makeContext(15), within = State.arrivalDistance})
-		end
-	end
-
-	function Scheduler.step()
-		local job = Scheduler.pick()
-		if not job then
-			if Scheduler.origin then
-				Scheduler.restoreOrigin()
-			end
-			return
-		end
-		if not Scheduler.origin then
-			local _, humanoid, rootPart = getCharacter()
-			if rootPart then
-				Scheduler.origin = rootPart.Position - Vector3.new(0, humanoid.HipHeight + rootPart.Size.Y / 2, 0)
-			end
-		end
-		local ctx = Scheduler.makeContext(job.timeout or 25)
-		job.ctx = ctx
-		Scheduler.running = job
-		pcall(job.run, ctx)
-		Scheduler.running = nil
-		Scheduler.counter = Scheduler.counter + 1
-		Scheduler.served[job.owner] = Scheduler.counter
-		if ctx.cancelled and not job.requeued and not unloaded and getCharacter() then
-			job.requeued = true
-			table.insert(Scheduler.queue, job)
-		end
-		if job.keepPosition then
-			Scheduler.origin = nil
-		end
-	end
-
-	local TutorialPriority = {}
-	for index, step in ipairs(GameData.Tutorial.Steps) do
-		TutorialPriority[step] = index * 10
-	end
-	local JobPriority = {
-		SellLogs = TutorialPriority.sell,
-		PickUpLogs = TutorialPriority.collect,
-		PlaceUnit = TutorialPriority.place,
-		UpgradeUnit = TutorialPriority.place - 5,
-		BuySpot = TutorialPriority.buySpot,
-		BuyRolled = TutorialPriority.buyUnit,
-		Roll = TutorialPriority.roll,
-		MoveToSelected = 500,
-		ManualClick = 1000
-	}
-
-	local function submitJob(owner, key, run, keepPosition)
-		return Scheduler.submit({owner = owner, key = key, priority = JobPriority[owner], run = run, keepPosition = keepPosition})
-	end
-
-	local function approach(instance, promptDistance, ctx)
-		local position = standPosition(instance)
-		local _, _, rootPart = getCharacter()
-		if not position or not rootPart then
-			return false
-		end
-		local limit = math.max(promptDistance - GameData.Inferred.ApproachMargin, 2)
-		if (rootPart.Position - position).Magnitude <= limit then
-			return true
-		end
-		return Engine.moveTo(position, {ctx = ctx, within = limit})
-	end
-
-	local function ensureBase(ctx, plot)
-		local _, _, rootPart = getCharacter()
-		if not rootPart then
-			return false
-		end
-		if isOverGround(plot, rootPart.Position) then
-			return true
-		end
-		send("Teleport", "Base")
-		local deadline = os.clock() + 4
-		while os.clock() < deadline and not ctx.stopped() do
-			task.wait(0.2)
-			local _, _, currentRoot = getCharacter()
-			if currentRoot and isOverGround(plot, currentRoot.Position) then
-				return true
-			end
+	local function stepEquipBest()
+		local data = currentData()
+		if data and not teaching(data) then
+			return send("equipBest")
 		end
 		return false
 	end
 
-	local function getUnitTools()
-		local tools = {}
-		local containers = {LocalPlayer:FindFirstChildOfClass("Backpack"), LocalPlayer.Character}
-		for _, container in ipairs(containers) do
-			for _, child in ipairs(container and container:GetChildren() or {}) do
-				if child:IsA("Tool") and child:GetAttribute(GameData.Attr.unitId) ~= nil and child:GetAttribute(GameData.Attr.stored) ~= true and child:GetAttribute(GameData.Attr.restored) ~= true then
-					table.insert(tools, child)
-				end
-			end
+	local function stepIndexClaim()
+		local data = currentData()
+		if data and not teaching(data) then
+			return send("indexClaim", "all")
 		end
-		return tools
+		return false
 	end
 
-	local function toolScore(tool)
-		local unitType = tool:GetAttribute(GameData.Attr.unitType)
-		local rarity = rarityOfUnit(unitType, tool:GetAttribute(GameData.Attr.rarity)) or 0
-		local unit = GameData.Units[unitType]
-		return rarity, unit and unit.rollOdds or 0
-	end
-
-	local function getSpots(plot, requireActive)
-		local spots = {}
-		local sides = resolve(plot, "Sides")
-		if not sides then
-			return spots
-		end
-		local allowedSides = GameData.Tuning.STARTING_SIDES + readNumber(LocalPlayer, "Upgrade_expandPlot")
-		for _, side in ipairs(sides:GetChildren()) do
-			local sideIndex = side:GetAttribute(GameData.Attr.sideIndex)
-			if side:IsA("Model") and type(sideIndex) == "number" and sideIndex <= allowedSides then
-				for _, spot in ipairs(side:GetChildren()) do
-					local spotIndex = spot:GetAttribute(GameData.Attr.spotIndex)
-					if spot:IsA("BasePart") and type(spotIndex) == "number" then
-						table.insert(spots, {side = side, part = spot, sideIndex = sideIndex, spotIndex = spotIndex, active = spot:GetAttribute(GameData.Attr.active) == true, occupied = spot:GetAttribute(GameData.Attr.occupant) ~= nil})
-					end
-				end
-			end
-		end
-		table.sort(spots, function(a, b)
-			if a.sideIndex ~= b.sideIndex then
-				return a.sideIndex < b.sideIndex
-			end
-			return a.spotIndex < b.spotIndex
-		end)
-		return spots
-	end
-
-	local function waitUntil(ctx, seconds, condition)
-		local deadline = os.clock() + seconds
-		while os.clock() < deadline and not ctx.stopped() do
-			if condition() then
-				return true
-			end
-			task.wait(0.1)
-		end
-		return condition()
-	end
-
-	local Modules = {}
-
-	Modules.AutoRoll = {interval = 1, remote = "Roll", tick = function()
-		local plot = getPlot()
-		if not plot or plot:GetAttribute(GameData.Attr.rolling) == true or plot:GetAttribute(GameData.Attr.autoRolling) == true then
-			return
-		end
-		local machine = resolve(plot, "Base", "RollMachine", "Machine")
-		if not machine then
-			return
-		end
-		submitJob("Roll", "machine", function(ctx)
-			if not ensureBase(ctx, plot) or not approach(machine, GameData.World.PROMPT_DISTANCE.machine, ctx) then
-				return
-			end
-			if plot:GetAttribute(GameData.Attr.rolling) == true then
-				return
-			end
-			if send("Roll") then
-				task.wait(0.5)
-				waitUntil(ctx, GameData.Tuning.ROLL_SECONDS + 3, function()
-					return plot:GetAttribute(GameData.Attr.rolling) ~= true
-				end)
-			end
-		end)
-	end}
-
-	Modules.AutoPickUp = {interval = 1, remote = "PickUpLogs", tick = function()
-		local plot = getPlot()
-		if not plot or readNumber(plot, GameData.Attr.collectedLogs) <= 0 or plot:GetAttribute(GameData.Attr.autoCollectOn) == true then
-			return
-		end
-		local pad = resolve(plot, "Base", "CollectArea", "Pad")
-		if not pad then
-			return
-		end
-		submitJob("PickUpLogs", "pad", function(ctx)
-			if not ensureBase(ctx, plot) or not approach(pad, GameData.World.PROMPT_DISTANCE.pad, ctx) then
-				return
-			end
-			if readNumber(plot, GameData.Attr.collectedLogs) > 0 then
-				send("PickUpLogs")
-			end
-		end)
-	end}
-
-	Modules.AutoSell = {interval = 1, remote = "SellLogs", tick = function()
-		local plot = getPlot()
-		if not plot or readNumber(LocalPlayer, GameData.Attr.carriedLogs) <= 0 and readNumber(plot, GameData.Attr.carriedLogs) <= 0 then
-			return
-		end
-		local pad = resolve(plot, "Base", "SellPoint", "Pad")
-		if not pad then
-			return
-		end
-		submitJob("SellLogs", "pad", function(ctx)
-			if not ensureBase(ctx, plot) or not approach(pad, GameData.World.PROMPT_DISTANCE.pad, ctx) then
-				return
-			end
-			send("SellLogs")
-		end)
-	end}
-
-	Modules.AutoBuyRolled = {interval = 0.5, remote = "BuyRolled", tick = function()
-		local plot = getPlot()
-		local spotsFolder = plot and resolve(plot, "Base", "RollMachine", "RollSpots")
-		if not spotsFolder or not purchaseReady() then
-			return
-		end
-		local bestPart, bestRarity = nil, 0
-		for _, part in ipairs(spotsFolder:GetChildren()) do
-			local unitType = part:GetAttribute(GameData.Attr.unitType)
-			local spotIndex = part:GetAttribute(GameData.Attr.spotIndex)
-			local unit = type(unitType) == "string" and GameData.Units[unitType]
-			if part:IsA("BasePart") and unit and type(spotIndex) == "number" and unit.rarity >= State.minRarityBuy then
-				local tuning = GameData.getUnitTuning(unitType)
-				if tuning and tuning.price <= getCash() and unit.rarity > bestRarity then
-					bestPart, bestRarity = part, unit.rarity
-				end
-			end
-		end
-		if not bestPart then
-			return
-		end
-		local spotIndex = bestPart:GetAttribute(GameData.Attr.spotIndex)
-		submitJob("BuyRolled", "spot" .. spotIndex, function(ctx)
-			if not ensureBase(ctx, plot) or not approach(bestPart, GameData.World.PROMPT_DISTANCE.rollSpot, ctx) then
-				return
-			end
-			local unitType = bestPart:GetAttribute(GameData.Attr.unitType)
-			local tuning = type(unitType) == "string" and GameData.getUnitTuning(unitType)
-			if tuning and tuning.price <= getCash() and purchaseReady() then
-				markPurchase()
-				send("BuyRolled", spotIndex)
-			end
-		end)
-	end}
-
-	Modules.AutoBuySpot = {interval = 1, remote = "BuySpot", tick = function()
-		local plot = getPlot()
-		if not plot or not purchaseReady() then
-			return
-		end
-		if GameData.getSpotPrice(readNumber(plot, GameData.Attr.spotsBought)) > getCash() then
-			return
-		end
-		local target = nil
-		for _, spot in ipairs(getSpots(plot, false)) do
-			if not spot.active then
-				target = spot
-				break
-			end
-		end
-		if not target then
-			return
-		end
-		submitJob("BuySpot", target.side.Name .. target.spotIndex, function(ctx)
-			if not ensureBase(ctx, plot) or not approach(target.part, GameData.World.CARD_REACH, ctx) then
-				return
-			end
-			if target.part:GetAttribute(GameData.Attr.active) ~= true and GameData.getSpotPrice(readNumber(plot, GameData.Attr.spotsBought)) <= getCash() and purchaseReady() then
-				markPurchase()
-				send("BuySpot", target.side.Name, target.spotIndex)
-			end
-		end)
-	end}
-
-	Modules.AutoPlace = {interval = 1, remote = "PlaceUnit", tick = function()
-		local plot = getPlot()
-		if not plot then
-			return
-		end
-		local target = nil
-		for _, spot in ipairs(getSpots(plot, true)) do
-			if spot.active and not spot.occupied then
-				target = spot
-				break
-			end
-		end
-		if not target then
-			return
-		end
-		local bestTool, bestRarity, bestOdds = nil, 0, 0
-		for _, tool in ipairs(getUnitTools()) do
-			local rarity, odds = toolScore(tool)
-			if rarity >= State.minRarityPlace and (rarity > bestRarity or (rarity == bestRarity and odds > bestOdds)) then
-				bestTool, bestRarity, bestOdds = tool, rarity, odds
-			end
-		end
-		if not bestTool then
-			return
-		end
-		local unitId = bestTool:GetAttribute(GameData.Attr.unitId)
-		submitJob("PlaceUnit", target.side.Name .. target.spotIndex, function(ctx)
-			if not ensureBase(ctx, plot) or not approach(target.part, GameData.World.CARD_REACH, ctx) then
-				return
-			end
-			if target.part:GetAttribute(GameData.Attr.occupant) ~= nil or not bestTool.Parent then
-				return
-			end
-			local slots = {unitId}
-			for slot = 2, GameData.Observed.HotbarSlots do
-				slots[slot] = ""
-			end
-			send("SetHotbar", slots)
-			task.wait(0.2)
-			local _, humanoid = getCharacter()
-			if humanoid then
-				humanoid:EquipTool(bestTool)
-			end
-			if waitUntil(ctx, 2, function()
-				return bestTool.Parent == LocalPlayer.Character
-			end) then
-				send("PlaceUnit", target.side.Name, target.spotIndex)
-				task.wait(GameData.Tuning.PLACE_FLIGHT_SECONDS + 0.2)
-			end
-		end)
-	end}
-
-	Modules.AutoUpgradeUnits = {interval = 1, remote = "UpgradeUnit", tick = function()
-		local plot = getPlot()
-		local units = plot and resolve(plot, GameData.World.UNITS_FOLDER)
-		if not units then
-			return
-		end
-		local bestUnit, bestCost = nil, math.huge
-		for _, unit in ipairs(units:GetChildren()) do
-			local unitId = unit:GetAttribute(GameData.Attr.unitId)
-			local unitType = unit:GetAttribute(GameData.Attr.unitType)
-			local level = readNumber(unit, GameData.UnitAttributes.level)
-			if type(unitId) == "string" and type(unitType) == "string" and level < GameData.Tuning.UNIT_MAX_LEVEL then
-				local cost = GameData.getUnitUpgradePrice(unitType, level, unit:GetAttribute(GameData.UnitAttributes.giant))
-				if cost <= getCash() and cost < bestCost then
-					bestUnit, bestCost = unit, cost
-				end
-			end
-		end
-		if not bestUnit then
-			return
-		end
-		local unitId = bestUnit:GetAttribute(GameData.Attr.unitId)
-		submitJob("UpgradeUnit", unitId, function(ctx)
-			if not ensureBase(ctx, plot) or not approach(bestUnit, GameData.World.CARD_REACH, ctx) then
-				return
-			end
-			send("UpgradeUnit", unitId)
-		end)
-	end}
-
-	local function upgradeAvailable(id)
-		local upgrade = GameData.Upgrades[id]
-		local level = readNumber(LocalPlayer, "Upgrade_" .. id)
-		if not upgrade or level >= upgrade.maxLevel then
+	local function stepUpgrade()
+		local data = currentData()
+		if not data or teaching(data) then
 			return false
 		end
-		if id == "autoRoll" then
-			return readNumber(LocalPlayer, "Upgrade_rollSpots") >= GameData.Upgrades.rollSpots.maxLevel
+		local name = nextUpgradeName(data)
+		if name then
+			return send("upgrade", name)
 		end
-		if id == "autoSpeed" then
-			return readNumber(LocalPlayer, "Upgrade_autoRoll") > 0
-		end
-		if id == "widenSides" then
-			local plotSpots = GameData.Tuning.PLOT_SIDES * GameData.Tuning.SPOTS_PER_SIDE
-			return readNumber(LocalPlayer, "Upgrade_expandPlot") >= GameData.Upgrades.expandPlot.maxLevel and readNumber(LocalPlayer, GameData.Attr.spotsOwned) >= plotSpots and 1 + readNumber(LocalPlayer, "Upgrade_tree") >= GameData.Tuning.WIDEN_FROM_TIER
-		end
-		return true
+		return false
 	end
 
-	Modules.AutoBuyUpgrades = {interval = 1, remote = "BuyUpgrade", tick = function()
-		if not purchaseReady() then
-			return
+	local function stepBench()
+		local data = currentData()
+		local config = live.Config
+		if not data or teaching(data) or not config or type(config.Benches) ~= "table" then
+			return false
 		end
-		local bestId, bestCost = nil, math.huge
-		for id in pairs(State.upgradeSelection) do
-			if upgradeAvailable(id) then
-				local cost = GameData.getUpgradeCost(id, readNumber(LocalPlayer, "Upgrade_" .. id))
-				if cost <= getCash() and cost < bestCost then
-					bestId, bestCost = id, cost
-				end
+		local level = tonumber(data.Bench) or 0
+		local nextBench = config.Benches[level + 1]
+		if not nextBench then
+			return false
+		end
+		if type(config.barLocked) == "function" then
+			local okLock, locked = pcall(config.barLocked, data, level + 1)
+			if okLock and locked then
+				return false
 			end
 		end
-		if bestId then
-			markPurchase()
-			send("BuyUpgrade", bestId)
+		if numberOf(data.Cash) >= numberOf(nextBench.cost) then
+			return send("upgrade", GameData.Upgrades.Bench)
 		end
-	end}
-
-	Modules.AutoBuyMutation = {interval = 1, remote = "BuyMutation", tick = function()
-		if not purchaseReady() then
-			return
-		end
-		for _, mutation in ipairs(GameData.Mutations) do
-			if mutation.id == State.mutationChoice and not mutation.adminOnly then
-				local owned = readNumber(LocalPlayer, string.format(GameData.MutationCountAttributePattern, mutation.id))
-				if owned < State.mutationStock and mutation.price <= getCash() then
-					markPurchase()
-					send("BuyMutation", mutation.id)
-				end
-			end
-		end
-	end}
-
-	Modules.AutoClaimDaily = {interval = 3, remote = "ClaimDailyReward", tick = function()
-		if LocalPlayer:GetAttribute(GameData.Rewards.DAILY_READY_ATTRIBUTE) == true then
-			send("ClaimDailyReward")
-		end
-	end}
-
-	Modules.AutoClaimOnline = {interval = 3, remote = "ClaimOnlineReward", tick = function()
-		local startedAt = LocalPlayer:GetAttribute(GameData.Rewards.ONLINE_START_ATTRIBUTE)
-		if type(startedAt) ~= "number" then
-			return
-		end
-		local seconds = math.max(0, Workspace:GetServerTimeNow() - startedAt)
-		for index, reward in ipairs(GameData.Rewards.ONLINE_REWARDS) do
-			if LocalPlayer:GetAttribute("OnlineClaimed_" .. index) ~= true and seconds >= reward.minutes * 60 then
-				send("ClaimOnlineReward", index - 1)
-				return
-			end
-		end
-	end}
-
-	Modules.AutoClaimLoyalty = {interval = 5, remote = "ClaimLoyalty", tick = function()
-		local startedAt = LocalPlayer:GetAttribute(GameData.Loyalty.LOYALTY_START_ATTRIBUTE)
-		local seconds = type(startedAt) == "number" and math.max(0, Workspace:GetServerTimeNow() - startedAt) or 0
-		local friendSeconds = readNumber(LocalPlayer, GameData.Loyalty.LOYALTY_FRIEND_SECONDS_ATTRIBUTE)
-		for _, reward in ipairs(GameData.Loyalty.Rewards) do
-			local claimed = LocalPlayer:GetAttribute("LoyaltyClaimed_" .. reward.id) == true
-			local ready = (reward.seconds and seconds >= reward.seconds) or (reward.friendSeconds and friendSeconds >= reward.friendSeconds)
-			if not claimed and ready then
-				send("ClaimLoyalty", reward.id)
-				return
-			end
-		end
-	end}
-
-	Modules.AutoSpin = {interval = 5, remote = "SpinWheel", tick = function()
-		if LocalPlayer:GetAttribute(GameData.Spin.SPIN_READY_ATTRIBUTE) == true then
-			send("SpinWheel")
-		end
-	end}
-
-	Modules.ServerAutoRoll = {interval = 2, remote = "StartAutoRoll", tick = function()
-		local plot = getPlot()
-		if not plot or plot:GetAttribute(GameData.Attr.autoRolling) == true then
-			return
-		end
-		if readNumber(LocalPlayer, "Upgrade_autoRoll") <= 0 then
-			notifyOnce("noAutoRoll", "Server Auto Roll", "Buy the Auto Roll upgrade first")
-			return
-		end
-		local list = {}
-		for index in pairs(State.autoRollRarities) do
-			table.insert(list, index)
-		end
-		table.sort(list)
-		if #list > 0 then
-			send("StartAutoRoll", list, State.autoRollNewOnly)
-		end
-	end}
-
-	local MasterSet = {AutoRoll = true, AutoPickUp = true, AutoSell = true, AutoBuyRolled = true, AutoBuySpot = true, AutoPlace = true, AutoUpgradeUnits = true, AutoBuyUpgrades = true, AutoClaimDaily = true, AutoClaimOnline = true, AutoClaimLoyalty = true}
-
-	local function refreshLoop(name)
-		local module = Modules[name]
-		local active = (State.on[name] == true) or (State.master and MasterSet[name] == true)
-		local minimum = RemoteSchema[module.remote].minInterval
-		setLoop(name, active, function()
-			return math.max(State.delays[name] or module.interval, minimum)
-		end, module.tick)
+		return false
 	end
 
-	local function refreshAllLoops()
-		for name in pairs(Modules) do
-			refreshLoop(name)
+	local function stepRebirth()
+		local data = currentData()
+		if data and not teaching(data) and rebirthReady(data) then
+			return send("rebirth")
 		end
+		return false
 	end
 
-	setLoop("MovementScheduler", true, function()
-		return 0.1
-	end, Scheduler.step)
-
-	local function hideMarker()
-		if State.marker then
-			State.marker.Transparency = 1
+	local function stepAutoSell()
+		local data = currentData()
+		if not data or tonumber(data.AutoTossPass) ~= 1 then
+			return false
 		end
+		local order = state.minRarity and GameData.PetRarityIndex[state.minRarity]
+		if not order then
+			return false
+		end
+		return send("autoSell", math.max(0, math.min(order - 1, GameData.AutoSellMax)))
 	end
 
-	local function showMarker(position)
-		if not State.showMarker then
-			return
+	local function applyPassToggle(action, key, desired)
+		local data = currentData()
+		if not data or tonumber(data.AutoTossPass) ~= 1 then
+			notify("Pass Required", "Auto toss pass not detected in your data")
+			return false
 		end
-		if not State.marker then
-			local marker = Instance.new("Part")
-			marker.Name = "DestinationMarker"
-			marker.Shape = Enum.PartType.Ball
-			marker.Size = Vector3.new(1.5, 1.5, 1.5)
-			marker.Anchored = true
-			marker.CanCollide = false
-			marker.CanQuery = false
-			marker.CanTouch = false
-			marker.Material = Enum.Material.Neon
-			marker.Color = Color3.fromRGB(0, 150, 170)
-			marker.Parent = Workspace
-			State.marker = marker
-		end
-		State.marker.Position = position + Vector3.new(0, 1, 0)
-		State.marker.Transparency = 0.2
+		return send(action, desired)
 	end
 
-	local function submitMove(owner, position)
-		local keep = owner == "ManualClick"
-		submitJob(owner, "destination", function(ctx)
-			showMarker(position)
-			Engine.moveTo(position, {ctx = ctx, within = State.arrivalDistance})
-			hideMarker()
-		end, keep)
+	local function manualOn(name)
+		return enabled[name] == true
 	end
 
-	track(UserInputService.InputBegan:Connect(function(input, gameProcessed)
-		if gameProcessed or not State.clickDestination then
-			return
-		end
-		local inputType = input.UserInputType
-		if inputType ~= Enum.UserInputType.MouseButton1 and inputType ~= Enum.UserInputType.Touch then
-			return
-		end
-		local camera = Workspace.CurrentCamera
-		if not camera then
-			return
-		end
-		local ray
-		if inputType == Enum.UserInputType.MouseButton1 then
-			local mouse = UserInputService:GetMouseLocation()
-			ray = camera:ViewportPointToRay(mouse.X, mouse.Y)
-		else
-			ray = camera:ScreenPointToRay(input.Position.X, input.Position.Y)
-		end
-		local params = RaycastParams.new()
-		params.FilterType = Enum.RaycastFilterType.Exclude
-		params.FilterDescendantsInstances = {LocalPlayer.Character or Instance.new("Folder")}
-		local result = Workspace:Raycast(ray.Origin, ray.Direction * 1000, params)
-		if not result or result.Position.Y < Workspace.FallenPartsDestroyHeight + 5 or result.Position.Magnitude > 100000 then
-			notifyThrottled("noDestination", 4, "Click Destination", "No valid destination")
-			return
-		end
-		submitMove("ManualClick", result.Position)
-	end))
-
-	local MovementTargets = {
-		["Collect Pad"] = {"Base", "CollectArea", "Pad"},
-		["Sell Pad"] = {"Base", "SellPoint", "Pad"},
-		["Roll Machine"] = {"Base", "RollMachine", "Machine"},
-		["Auto Lever"] = {"Base", "RollMachine", "AutoLever", "Pad"},
-		["Fuse Machine"] = {"Base", "FuseMachine", "Pad"},
-		["Mailbox"] = {"Base", "Mailbox", "Pad"},
-		["Plot Spawn"] = {"Base", "Spawn"},
-		["Hub Shop Pad"] = GameData.HubPaths.ShopPad,
-		["Hub Loyalty Pad"] = GameData.HubPaths.LoyaltyPad,
-		["Hub Arcade Pad"] = GameData.HubPaths.ArcadePad,
-		["Hub Daily Spin Pad"] = GameData.HubPaths.DailySpinPad,
-		["Hub Spawn"] = GameData.HubPaths.HubSpawn
+	local masterSteps = {
+		{ key = "FreeClaims", run = stepFreeClaims, single = false },
+		{ key = "DailyQuests", run = stepDailyQuests, single = false },
+		{ key = "Hatch", run = stepHatch, single = false },
+		{ key = "EquipBest", run = stepEquipBest, single = false },
+		{ key = "IndexClaim", run = stepIndexClaim, single = false },
+		{ key = "Upgrade", run = stepUpgrade, single = true },
+		{ key = "Bench", run = stepBench, single = true },
+		{ key = "Rebirth", run = stepRebirth, single = true }
 	}
-	local MovementTargetNames = {"Collect Pad", "Sell Pad", "Roll Machine", "Auto Lever", "Fuse Machine", "Mailbox", "Plot Spawn", "Hub Shop Pad", "Hub Loyalty Pad", "Hub Arcade Pad", "Hub Daily Spin Pad", "Hub Spawn"}
 
-	local function resolveMovementTarget()
-		local path = MovementTargets[State.movementTarget]
-		if not path then
-			return nil
-		end
-		local root = path[1] == "Base" and getPlot() or Workspace
-		return resolve(root, table.unpack(path))
-	end
-
-	local function sortedLines(entries)
-		table.sort(entries, function(a, b)
-			return a.name < b.name
-		end)
-		local lines = {}
-		for _, entry in ipairs(entries) do
-			table.insert(lines, entry.name .. ": " .. entry.value)
-		end
-		return #lines > 0 and table.concat(lines, "\n") or "No data"
-	end
-
-	local function displayValue(value)
-		local valueType = type(value)
-		if valueType == "number" then
-			return formatNumber(value)
-		end
-		if valueType == "string" or valueType == "boolean" then
-			return tostring(value)
-		end
-		return typeof(value)
-	end
-
-	local StatisticsParagraphs = {}
-
-	local function rebuildStatistics()
-		local leaderEntries = {}
-		local folder = State.leaderFolder
-		if folder and folder.Parent then
-			for _, child in ipairs(folder:GetChildren()) do
-				local value = child:IsA("ValueBase") and child.Value or child.ClassName
-				table.insert(leaderEntries, {name = child.Name, value = displayValue(value)})
-			end
-		end
-		local attributeEntries = {}
-		for name, value in pairs(LocalPlayer:GetAttributes()) do
-			table.insert(attributeEntries, {name = name, value = displayValue(value)})
-		end
-		if StatisticsParagraphs.leaderstats then
-			StatisticsParagraphs.leaderstats:SetContent(sortedLines(leaderEntries))
-		end
-		if StatisticsParagraphs.attributes then
-			StatisticsParagraphs.attributes:SetContent(sortedLines(attributeEntries))
-		end
-	end
-
-	local function hookStat(child)
-		if child:IsA("ValueBase") then
-			table.insert(State.statConnections, child.Changed:Connect(function()
-				State.statDirty = true
-			end))
-		end
-	end
-
-	local function rebuildStatListeners(folder)
-		for _, connection in ipairs(State.statConnections) do
-			connection:Disconnect()
-		end
-		State.statConnections = {}
-		State.leaderFolder = folder
-		State.statDirty = true
-		if not folder then
-			return
-		end
-		table.insert(State.statConnections, folder.ChildAdded:Connect(function(child)
-			hookStat(child)
-			State.statDirty = true
-		end))
-		table.insert(State.statConnections, folder.ChildRemoved:Connect(function()
-			State.statDirty = true
-		end))
-		for _, child in ipairs(folder:GetChildren()) do
-			hookStat(child)
-		end
-	end
-
-	track(LocalPlayer.ChildAdded:Connect(function(child)
-		if child.Name == "leaderstats" and child ~= State.leaderFolder then
-			rebuildStatListeners(child)
-		end
-	end))
-	track(LocalPlayer.AttributeChanged:Connect(function()
-		State.statDirty = true
-	end))
-	task.spawn(function()
-		local folder = LocalPlayer:WaitForChild("leaderstats", 10)
-		if folder and folder ~= State.leaderFolder then
-			rebuildStatListeners(folder)
-		end
-	end)
-
-	local function computeNextGoal()
-		local cash = getCash()
-		local bestLabel, bestCost = nil, math.huge
-		local plot = getPlot()
-		if plot then
-			for _, spot in ipairs(getSpots(plot, false)) do
-				if not spot.active then
-					bestLabel = "Buy Spot " .. spot.side.Name .. " #" .. spot.spotIndex
-					bestCost = GameData.getSpotPrice(readNumber(plot, GameData.Attr.spotsBought))
-					break
+	local function masterStep()
+		local spent = false
+		for _, step in ipairs(masterSteps) do
+			if not manualOn(step.key) then
+				if step.single then
+					if not spent then
+						if step.key ~= "Rebirth" or state.masterRebirth then
+							if step.run() then
+								spent = true
+							end
+						end
+					end
+				else
+					step.run()
 				end
 			end
 		end
-		for _, id in ipairs(GameData.UpgradeIds) do
-			if upgradeAvailable(id) then
-				local level = readNumber(LocalPlayer, "Upgrade_" .. id)
-				local cost = GameData.getUpgradeCost(id, level)
-				if cost < bestCost then
-					bestLabel = GameData.Upgrades[id].label .. " (Level " .. level .. ")"
-					bestCost = cost
-				end
-			end
-		end
-		if not bestLabel then
-			return "No data"
-		end
-		return string.format("Next: %s\nCost: %s\nCash: %s\nRemaining: %s", bestLabel, formatNumber(bestCost), formatNumber(cash), formatNumber(math.max(bestCost - cash, 0)))
 	end
 
-	local ProgressParagraphs = {}
-
-	setLoop("StatisticsRefresh", true, function()
-		return 0.75
-	end, function()
-		if State.statDirty then
-			State.statDirty = false
-			rebuildStatistics()
+	local function intervalFor(floor)
+		return function()
+			return math.max(state.delay, floor) + math.random() * 0.1
 		end
-	end)
+	end
 
-	setLoop("ProgressRefresh", true, function()
-		return 1
-	end, function()
-		State.goalText = computeNextGoal()
-		if ProgressParagraphs.goal then
-			ProgressParagraphs.goal:SetContent(State.goalText)
-		end
-	end)
+	local loopSpecs = {
+		FreeClaims = { floor = 2, step = stepFreeClaims },
+		DailyQuests = { floor = 1, step = stepDailyQuests },
+		Hatch = { floor = 0.5, step = stepHatch },
+		EquipBest = { floor = 5, step = stepEquipBest },
+		IndexClaim = { floor = 2, step = stepIndexClaim },
+		Upgrade = { floor = 1, step = stepUpgrade },
+		Bench = { floor = 1, step = stepBench },
+		Rebirth = { floor = 2, step = stepRebirth },
+		AutoSell = { floor = 5, step = stepAutoSell },
+		Master = { floor = 1, step = masterStep }
+	}
 
-	track(LocalPlayer.CharacterAdded:Connect(function()
-		CharacterController.original = {}
-		task.wait(0.5)
-		CharacterController.apply()
-	end))
+	local function setAutomation(name, value)
+		enabled[name] = value and true or false
+		local spec = loopSpecs[name]
+		setLoop(name, function()
+			return enabled[name] == true
+		end, intervalFor(spec.floor), spec.step)
+	end
 
-	track(LocalPlayer.Idled:Connect(function()
-		if State.antiAfk then
-			pcall(function()
-				local virtualUser = game:GetService("VirtualUser")
-				virtualUser:CaptureController()
-				virtualUser:ClickButton2(Vector2.new())
+	local function debounced(name, action)
+		return function()
+			if buttonBusy[name] then
+				return
+			end
+			buttonBusy[name] = true
+			task.spawn(function()
+				pcall(action)
+				task.wait(0.6)
+				buttonBusy[name] = false
 			end)
 		end
+	end
+
+	local function confirm(title, message, action)
+		pcall(function()
+			Gui:ConfirmationAction({
+				Title = title,
+				Message = message,
+				ConfirmText = "Confirm",
+				CancelText = "Cancel",
+				OnConfirm = function()
+					task.spawn(action)
+				end,
+				OnCancel = function() end
+			})
+		end)
+	end
+
+	local function paragraph(tab, title, description)
+		local _, _, _, controllerObject = tab:CreateParagraph({ Title = title, Content = "No data", Description = description })
+		return controllerObject
+	end
+
+	local function setParagraph(target, text)
+		if target and target.SetContent then
+			pcall(function()
+				target:SetContent(text)
+			end)
+		end
+	end
+
+	local statisticsTab = Window:CreateTab("Statistics", 4483362458)
+	local progressTab = Window:CreateTab("Rebirth and Progress", 4483362458)
+	local rewardsTab = Window:CreateTab("Rewards", 4483362458)
+	local teleportTab = Window:CreateTab("Teleport", 4483362458)
+	local utilsTab = Window:CreateTab("Utils", 4483362458)
+	local experimentalTab = Window:CreateTab("Experimental", 4483362458)
+
+	local leaderParagraph = paragraph(statisticsTab, "Leaderstats", "Live leaderstats values")
+	local attributeParagraph = paragraph(statisticsTab, "Player Attributes", "Live player attributes")
+
+	local function addToggle(tab, name, title, description, callback)
+		toggles[name] = tab:CreateToggle({ Name = title, Description = description, Flag = "TEG_" .. name, CurrentValue = false, Callback = callback })
+	end
+
+	local function addAutomation(tab, name, title, description)
+		addToggle(tab, name, title, description, function(value)
+			setAutomation(name, value)
+		end)
+	end
+
+	progressTab:CreateSection({ Name = "Master", Description = "Combined progression", Expanded = true })
+	addToggle(progressTab, "Master", "Auto Progress", "Runs claims, hatching, equip best, index, one upgrade or rebirth per tick. Skips any step whose own toggle is on", function(value)
+		setAutomation("Master", value)
+	end)
+	progressTab:CreateToggle({ Name = "Master Includes Rebirth", Description = "Lets Auto Progress also rebirth when the zone ceiling is reached", Flag = "TEG_MasterRebirth", CurrentValue = false, Callback = function(value)
+		state.masterRebirth = value and true or false
+	end })
+	progressTab:CreateSlider({ Name = "Loop Delay", Description = "Minimum delay between automation steps", Range = { 0.5, 10 }, Increment = 0.5, CurrentValue = 1, Suffix = "s", Flag = "TEG_Delay", Callback = function(value)
+		state.delay = value
+	end })
+	progressTab:CreateSection({ Name = "Upgrades", Description = "Cash spending", Expanded = true })
+	local upgradeOptions = { "All" }
+	for _, name in ipairs(GameData.Upgrades.Names) do
+		table.insert(upgradeOptions, name)
+	end
+	progressTab:CreateDropdown({ Name = "Upgrade Choice", Description = "Which upgrade Auto Upgrade buys. All buys the cheapest affordable", Options = upgradeOptions, CurrentOption = "All", Flag = "TEG_UpgradeChoice", Callback = function(option)
+		state.upgradeChoice = option
+	end })
+	addAutomation(progressTab, "Upgrade", "Auto Upgrade", "Buys one affordable upgrade per tick using the game's own cost formula")
+	addAutomation(progressTab, "Bench", "Auto Bench Upgrade", "Buys the next bench bar when unlocked and affordable")
+	progressTab:CreateSection({ Name = "Rebirth", Description = "Zone progression", Expanded = true })
+	addAutomation(progressTab, "Rebirth", "Auto Rebirth", "Rebirths when the zone ceiling is reached and the cost is affordable")
+	progressTab:CreateButton({ Name = "Rebirth Now", Description = "Sends one rebirth request after confirmation", Interact = "Rebirth", Callback = debounced("rebirthNow", function()
+		local data = currentData()
+		if not data then
+			notify("Rebirth", "No data")
+			return
+		end
+		if not rebirthReady(data) then
+			notify("Rebirth", "Not ready yet")
+			return
+		end
+		confirm("Rebirth", "Rebirth now? Your zone progress resets.", function()
+			send("rebirth")
+		end)
+	end) })
+	local goalParagraph = paragraph(progressTab, "Next Goal", "Computed from game formulas")
+
+	rewardsTab:CreateSection({ Name = "Claims", Description = "Free rewards and passes", Expanded = true })
+	addAutomation(rewardsTab, "FreeClaims", "Auto Free Claims", "Claims daily, advent, playtime gifts and Xmas presents when ready")
+	addAutomation(rewardsTab, "DailyQuests", "Auto Daily Quests", "Claims finished daily quests")
+	addAutomation(rewardsTab, "Hatch", "Auto Hatch", "Hatches eggs in your pen when their timer is done")
+	addAutomation(rewardsTab, "EquipBest", "Auto Equip Best", "Equips your best pets")
+	addAutomation(rewardsTab, "IndexClaim", "Auto Index Claim", "Claims all index rewards")
+	rewardsTab:CreateSection({ Name = "Pass Features", Description = "Needs the auto toss pass", Expanded = true })
+	rewardsTab:CreateToggle({ Name = "Auto Toss", Description = "Asks the server to toss for you. Requires the auto toss pass", Flag = "TEG_AutoToss", CurrentValue = false, Callback = function(value)
+		state.desiredAutoToss = value and true or false
+		if value then
+			applyPassToggle("autoToss", "AutoToss", true)
+		else
+			send("autoToss", false)
+		end
+	end })
+	rewardsTab:CreateToggle({ Name = "Auto Lucky", Description = "Asks the server to use lucky throws automatically. Requires the auto toss pass", Flag = "TEG_AutoLucky", CurrentValue = false, Callback = function(value)
+		state.desiredAutoLucky = value and true or false
+		if value then
+			applyPassToggle("autoLucky", "AutoLucky", true)
+		else
+			send("autoLucky", false)
+		end
+	end })
+	local rarityOptions = {}
+	for _, name in ipairs(GameData.Config.PetRarities) do
+		table.insert(rarityOptions, name)
+	end
+	rewardsTab:CreateDropdown({ Name = "Minimum Rarity", Description = "Auto Sell keeps pets at or above this rarity. Common sells nothing", Options = rarityOptions, CurrentOption = GameData.Config.PetRarities[1], Flag = "TEG_MinRarity", Callback = function(option)
+		state.minRarity = option
+	end })
+	addAutomation(rewardsTab, "AutoSell", "Auto Sell", "Sets the server auto sell threshold from Minimum Rarity. Requires the auto toss pass")
+	rewardsTab:CreateSection({ Name = "Actions", Description = "One time requests", Expanded = true })
+	rewardsTab:CreateButton({ Name = "Claim Offline Reward", Description = "Sends the offline claim request", Interact = "Claim", Callback = debounced("offlineClaim", function()
+		send("offline", "claim")
+	end) })
+	rewardsTab:CreateButton({ Name = "Stop Benching", Description = "Tells the server you stopped benching", Interact = "Stop", Callback = debounced("stopBench", function()
+		if actRemote then
+			fire(actRemote, "bench", false)
+		end
+	end) })
+	rewardsTab:CreateButton({ Name = "Unlock Next", Description = "Sends the unlock request after confirmation", Interact = "Unlock", Callback = debounced("unlock", function()
+		confirm("Unlock", "Send the unlock request? It may spend cash.", function()
+			send("unlock")
+		end)
+	end) })
+
+	teleportTab:CreateSection({ Name = "Movement", Description = "How every movement is performed", Expanded = true })
+	teleportTab:CreateDropdown({ Name = "Movement Method", Description = "Teleport jumps, Tween glides, Click To Move walks", Options = { "Teleport", "Tween", "Click To Move" }, CurrentOption = "Teleport", Flag = "TEG_MoveMethod", Callback = function(option)
+		movement.method = option
+	end })
+	teleportTab:CreateToggle({ Name = "Click Destination", Description = "Click or tap the world to move there", Flag = "TEG_ClickDestination", CurrentValue = false, Callback = function(value)
+		movement.clickEnabled = value and true or false
+	end })
+	teleportTab:CreateToggle({ Name = "Show Destination Marker", Description = "Shows a marker at the click destination", Flag = "TEG_ShowMarker", CurrentValue = true, Callback = function(value)
+		movement.marker = value and true or false
+		if not value then
+			hideMarker()
+		end
+	end })
+	teleportTab:CreateToggle({ Name = "Use Pathfinding", Description = "Click To Move follows computed paths around obstacles", Flag = "TEG_UsePathfinding", CurrentValue = true, Callback = function(value)
+		movement.pathfinding = value and true or false
+	end })
+	teleportTab:CreateSlider({ Name = "Tween Speed", Description = "Studs per second while tweening", Range = { 16, 300 }, Increment = 2, CurrentValue = 80, Flag = "TEG_TweenSpeed", Callback = function(value)
+		movement.tweenSpeed = value
+	end })
+	teleportTab:CreateSlider({ Name = "Arrival Distance", Description = "How close counts as arrived", Range = { 1, 20 }, Increment = 1, CurrentValue = 4, Flag = "TEG_ArrivalDistance", Callback = function(value)
+		movement.arrival = value
+	end })
+	teleportTab:CreateSlider({ Name = "Move Timeout", Description = "Seconds before a movement gives up", Range = { 3, 60 }, Increment = 1, CurrentValue = 15, Suffix = "s", Flag = "TEG_MoveTimeout", Callback = function(value)
+		movement.timeout = value
+	end })
+	teleportTab:CreateSection({ Name = "Destinations", Description = "Fixed places", Expanded = true })
+	local targetDropdown = teleportTab:CreateDropdown({ Name = "Destination", Description = "Plot, egg slot or hub kiosk", Options = { "My Plot" }, CurrentOption = "My Plot", Flag = "TEG_Destination", Callback = function(option)
+		state.moveTarget = option
+	end })
+	teleportTab:CreateButton({ Name = "Refresh Destinations", Description = "Reloads plot, slot and kiosk targets", Interact = "Refresh", Callback = debounced("refreshTargets", function()
+		local options = targetOptions()
+		targetDropdown:Refresh(options, true)
+		notify("Destinations", tostring(#options) .. " found")
+	end) })
+	teleportTab:CreateButton({ Name = "Move To Selected", Description = "Moves to the selected destination using the chosen method", Interact = "Move", Callback = debounced("moveSelected", function()
+		local label = state.moveTarget
+		local position = label and targetPosition(label)
+		if not position then
+			notify("Move", "Destination not found")
+			return
+		end
+		local destination = standPosition(position)
+		showMarker(destination)
+		schedule({
+			owner = "MoveSelected",
+			priority = 50,
+			target = label,
+			keepPosition = true,
+			timeout = movement.timeout + 5,
+			run = function(epoch)
+				moveTo(destination, { epoch = epoch })
+				hideMarker()
+			end
+		})
+	end) })
+	teleportTab:CreateButton({ Name = "Cancel Movement", Description = "Stops the current movement and clears queued ones", Interact = "Cancel", Callback = function()
+		cancelMovement()
+	end })
+	teleportTab:CreateButton({ Name = "Go Home", Description = "Uses the game's own home request", Interact = "Go", Callback = debounced("goHome", function()
+		send("home")
+	end) })
+
+	local statusParagraph = paragraph(utilsTab, "Automation Status", "Running automations and movement")
+	utilsTab:CreateToggle({ Name = "Anti AFK", Description = "Prevents the Roblox idle kick", Flag = "TEG_AntiAfk", CurrentValue = false, Callback = function(value)
+		if idleConn then
+			idleConn:Disconnect()
+			idleConn = nil
+		end
+		if value and not unloaded then
+			idleConn = player.Idled:Connect(function()
+				pcall(function()
+					local virtualUser = game:GetService("VirtualUser")
+					virtualUser:CaptureController()
+					virtualUser:ClickButton2(Vector2.new(0, 0))
+				end)
+			end)
+		end
+	end })
+	utilsTab:CreateButton({ Name = "Stop All Automation", Description = "Turns every automation off and cancels movement", Interact = "Stop", Callback = function()
+		for name, toggle in pairs(toggles) do
+			pcall(function()
+				toggle.Set(false)
+			end)
+			enabled[name] = false
+			generation[name] = (generation[name] or 0) + 1
+		end
+		cancelMovement()
+		notify("Automation", "All automation stopped")
+	end })
+
+	experimentalTab:CreateSection({ Name = "Codes", Description = "Server validated", Expanded = true })
+	experimentalTab:CreateInput({ Name = "Code", Description = "Type a code, then press Redeem", PlaceholderText = "Code", CurrentValue = "", RemoveTextAfterFocusLost = false, Callback = function(text)
+		state.code = tostring(text or "")
+	end })
+	experimentalTab:CreateButton({ Name = "Redeem Code", Description = "The server decides whether the code is valid", Interact = "Redeem", Callback = debounced("redeem", function()
+		if state.code ~= "" then
+			send("code", state.code)
+		else
+			notify("Code", "Type a code first")
+		end
+	end) })
+	experimentalTab:CreateSection({ Name = "Unverified", Description = "Needs more data", Expanded = true })
+	for _, spec in ipairs({
+		{ "Collect All", "Collect request", "collectAll" },
+		{ "Sell Many", "Bulk sell request", "sellMany" },
+		{ "Grow All", "Grow request", "growAll" },
+		{ "Manual Toss", "Throw request", "throw" }
+	}) do
+		experimentalTab:CreateButton({ Name = spec[1], Description = spec[2] .. ". Unverified: needs more data", Interact = "Info", Callback = debounced("info" .. spec[3], function()
+			send(spec[3])
+		end) })
+	end
+
+	local function formatValue(value)
+		local kind = typeof(value)
+		if kind == "number" then
+			return commas(value)
+		end
+		if kind == "table" or kind == "Instance" then
+			return kind
+		end
+		return tostring(value)
+	end
+
+	local function sortedText(entries)
+		local names = {}
+		for name in pairs(entries) do
+			table.insert(names, name)
+		end
+		table.sort(names)
+		local output = {}
+		for _, name in ipairs(names) do
+			table.insert(output, name .. ": " .. entries[name])
+		end
+		return #output > 0 and table.concat(output, "\n") or "No data"
+	end
+
+	local function clearStatsConnections()
+		for _, connection in ipairs(statsConnections) do
+			connection:Disconnect()
+		end
+		table.clear(statsConnections)
+	end
+
+	local function watchLeaderstats(folder)
+		clearStatsConnections()
+		local function watch(stat)
+			if stat:IsA("ValueBase") then
+				table.insert(statsConnections, stat.Changed:Connect(markDirty))
+			end
+		end
+		for _, stat in ipairs(folder:GetChildren()) do
+			watch(stat)
+		end
+		table.insert(statsConnections, folder.ChildAdded:Connect(function(stat)
+			watch(stat)
+			markDirty()
+		end))
+		table.insert(statsConnections, folder.ChildRemoved:Connect(markDirty))
+		markDirty()
+	end
+
+	table.insert(connections, player.ChildAdded:Connect(function(child)
+		if child.Name == "leaderstats" then
+			watchLeaderstats(child)
+		end
 	end))
-
-	local remoteFolder = ReplicatedStorage:FindFirstChild("Remotes") or ReplicatedStorage:WaitForChild("Remotes", 5)
-	local foundCount, missingNames = 0, {}
-	for name in pairs(RemoteSchema) do
-		local remote = remoteFolder and remoteFolder:FindFirstChild(name)
-		if remote then
-			Remotes[name] = remote
-			foundCount = foundCount + 1
-		else
-			table.insert(missingNames, name)
+	table.insert(connections, player.AttributeChanged:Connect(markDirty))
+	task.spawn(function()
+		local folder = player:WaitForChild("leaderstats", 10)
+		if folder and not unloaded then
+			watchLeaderstats(folder)
 		end
-	end
-	table.sort(missingNames)
-	local shownMissing = {}
-	for index = 1, math.min(3, #missingNames) do
-		shownMissing[index] = missingNames[index]
-	end
-	Gui:Notify({Title = "Remote Check", Content = string.format("Found %d, missing %d%s", foundCount, #missingNames, #shownMissing > 0 and (": " .. table.concat(shownMissing, ", ")) or ""), Duration = 5})
+	end)
 
-	local Icons = {main = 4483362458}
-
-	local function syncDropdown(dropdown)
-		dropdown:Set(dropdown.State())
-	end
-
-	local function addToggle(tab, label, description, flag, key, onChange)
-		local object = tab:CreateToggle({
-			Name = label,
-			Description = description,
-			Flag = "LJ_" .. flag,
-			CurrentValue = false,
-			Callback = function(state)
-				State.on[key] = state
-				if Modules[key] then
-					refreshLoop(key)
-				end
-				if onChange then
-					onChange(state)
+	local function refreshStatistics()
+		if not statsDirty then
+			return
+		end
+		statsDirty = false
+		local stats = {}
+		local folder = player:FindFirstChild("leaderstats")
+		if folder then
+			for _, stat in ipairs(folder:GetChildren()) do
+				if stat:IsA("ValueBase") then
+					stats[stat.Name] = formatValue(stat.Value)
 				end
 			end
-		})
-		ToggleObjects[key] = object
-		return object
+		end
+		local attributes = {}
+		for name, value in pairs(player:GetAttributes()) do
+			attributes[name] = formatValue(value)
+		end
+		setParagraph(leaderParagraph, sortedText(stats))
+		setParagraph(attributeParagraph, sortedText(attributes))
 	end
 
-	local function addDelay(tab, label, description, key, defaultValue, maximum)
-		tab:CreateSlider({
-			Name = label,
-			Description = description,
-			Range = {0.1, maximum or 10},
-			Increment = 0.1,
-			CurrentValue = defaultValue,
-			Suffix = "s",
-			Flag = "LJ_Delay" .. key,
-			Callback = function(value)
-				State.delays[key] = value
-				if Modules[key] and (State.on[key] or State.master) then
-					refreshLoop(key)
+	local function goalLine(label, current, required)
+		return label .. ": " .. commas(current) .. " / " .. commas(required) .. " (remaining " .. commas(math.max(0, required - current)) .. ")"
+	end
+
+	local function refreshPanels()
+		local data = currentData()
+		local lines = {}
+		if data then
+			local cash = numberOf(data.Cash)
+			local rebirth = tonumber(data.Rebirth) or 0
+			local maxRebirth = GameData.Formulas.maxRebirth()
+			if rebirth < maxRebirth then
+				local cap = GameData.Formulas.zoneCap(rebirth)
+				local config = live.Config
+				if config and type(config.zoneCap) == "function" then
+					local okCap, liveCap = pcall(config.zoneCap, rebirth)
+					cap = okCap and tonumber(liveCap) or cap
 				end
-			end
-		})
-	end
-
-	local function addRarityDropdown(tab, flag, stateKey, description)
-		local dropdown = tab:CreateDropdown({
-			Name = "Minimum Rarity",
-			Description = description,
-			Options = GameData.RarityOrder,
-			CurrentOption = GameData.RarityOrder[1],
-			MultipleOptions = false,
-			Flag = "LJ_" .. flag,
-			Callback = function(option)
-				State[stateKey] = table.find(GameData.RarityOrder, option) or 1
-			end
-		})
-		syncDropdown(dropdown)
-	end
-
-	local Tabs = {}
-
-	Tabs.Statistics = Window:CreateTab("Statistics", Icons.main)
-	do
-		local _, _, _, leaderController = Tabs.Statistics:CreateParagraph({Title = "Leaderstats", Content = "No data"})
-		local _, _, _, attributeController = Tabs.Statistics:CreateParagraph({Title = "Player Attributes", Content = "No data"})
-		StatisticsParagraphs.leaderstats = leaderController
-		StatisticsParagraphs.attributes = attributeController
-		State.statDirty = true
-	end
-
-	Tabs.AutoFarm = Window:CreateTab("Auto Farm", Icons.main)
-	do
-		local tab = Tabs.AutoFarm
-		tab:CreateSection({Name = "Log Loop", Description = "Roll, collect and sell"})
-		addToggle(tab, "Auto Roll", "Walks to your roll machine and rolls (movement job)", "AutoRoll", "AutoRoll")
-		addDelay(tab, "Roll Check Delay", "Seconds between roll checks", "AutoRoll", 1)
-		addToggle(tab, "Auto Pick Up Logs", "Collects logs from the collect pad (movement job)", "AutoPickUp", "AutoPickUp")
-		addDelay(tab, "Pick Up Check Delay", "Seconds between pick up checks", "AutoPickUp", 1)
-		addToggle(tab, "Auto Sell Logs", "Sells carried logs at the sell pad (movement job)", "AutoSell", "AutoSell")
-		addDelay(tab, "Sell Check Delay", "Seconds between sell checks", "AutoSell", 1)
-		tab:CreateSection({Name = "Rolled Units", Description = "Buy rolled units by rarity"})
-		addToggle(tab, "Auto Buy Rolled", "Buys affordable rolled units at or above the minimum rarity (movement job)", "AutoBuyRolled", "AutoBuyRolled")
-		addRarityDropdown(tab, "MinRarityBuy", "minRarityBuy", "Rolled units below this rarity are skipped before buying")
-		addDelay(tab, "Buy Rolled Delay", "Seconds between rolled unit checks", "AutoBuyRolled", 0.5)
-		tab:CreateSection({Name = "Server Auto Roll", Description = "Uses the game's auto roll lever upgrade"})
-		addToggle(tab, "Server Auto Roll", "Starts the game's own auto roll with the selected rarities (needs Auto Roll upgrade)", "ServerAutoRoll", "ServerAutoRoll", function(state)
-			if not state then
-				send("StopAutoRoll")
-			end
-		end)
-		local rollDropdown = tab:CreateDropdown({
-			Name = "Auto Roll Rarities",
-			Description = "Rarities the game's auto roll keeps",
-			Options = GameData.RarityOrder,
-			CurrentOption = GameData.RarityOrder[1],
-			MultipleOptions = true,
-			Flag = "LJ_AutoRollRarities",
-			Callback = function(selection)
-				local indices = {}
-				for name in pairs(selection) do
-					local index = table.find(GameData.RarityOrder, name)
-					if index then
-						indices[index] = true
+				table.insert(lines, goalLine("Zone ceiling for rebirth " .. (rebirth + 1), numberOf(data.ZoneBest), cap))
+				if config and type(config.rebirthCost) == "function" then
+					local okCost, cost = pcall(config.rebirthCost, rebirth)
+					if okCost and tonumber(cost) then
+						table.insert(lines, goalLine("Rebirth cost", cash, tonumber(cost)))
 					end
 				end
-				State.autoRollRarities = indices
-			end
-		})
-		syncDropdown(rollDropdown)
-		tab:CreateToggle({
-			Name = "New Units Only",
-			Description = "Auto roll only keeps units you do not own yet",
-			Flag = "LJ_AutoRollNewOnly",
-			CurrentValue = false,
-			Callback = function(state)
-				State.autoRollNewOnly = state
-			end
-		})
-	end
-
-	Tabs.Units = Window:CreateTab("Units", Icons.main)
-	do
-		local tab = Tabs.Units
-		tab:CreateSection({Name = "Placement", Description = "Spots and units"})
-		addToggle(tab, "Auto Buy Spots", "Buys the next unlocked spot when affordable (movement job)", "AutoBuySpot", "AutoBuySpot")
-		addDelay(tab, "Buy Spot Delay", "Seconds between spot checks", "AutoBuySpot", 1)
-		addToggle(tab, "Auto Place Best Units", "Equips the best owned unit and places it on a free spot (movement job)", "AutoPlace", "AutoPlace")
-		addRarityDropdown(tab, "MinRarityPlace", "minRarityPlace", "Owned units below this rarity are never placed")
-		addDelay(tab, "Place Delay", "Seconds between placement checks", "AutoPlace", 1)
-		tab:CreateSection({Name = "Upgrades", Description = "Placed unit levels"})
-		addToggle(tab, "Auto Upgrade Units", "Upgrades the cheapest placed unit below the maximum level (movement job)", "AutoUpgradeUnits", "AutoUpgradeUnits")
-		addDelay(tab, "Upgrade Unit Delay", "Seconds between unit upgrade checks", "AutoUpgradeUnits", 1)
-		tab:CreateSection({Name = "Inventory", Description = "Game side equip"})
-		tab:CreateToggle({
-			Name = "Auto Equip Best",
-			Description = "Switches the game's own auto equip best setting",
-			Flag = "LJ_AutoEquipBest",
-			CurrentValue = false,
-			Callback = function(state)
-				send("SetAutoEquip", state)
-			end
-		})
-	end
-
-	Tabs.Shop = Window:CreateTab("Upgrades and Shop", Icons.main)
-	do
-		local tab = Tabs.Shop
-		tab:CreateSection({Name = "Board Upgrades", Description = "Cash upgrades"})
-		addToggle(tab, "Auto Buy Upgrades", "Buys the cheapest affordable selected upgrade", "AutoBuyUpgrades", "AutoBuyUpgrades")
-		local upgradeDropdown = tab:CreateDropdown({
-			Name = "Upgrades To Buy",
-			Description = "Upgrade ids the loop may buy",
-			Options = GameData.UpgradeIds,
-			CurrentOption = GameData.UpgradeIds[1],
-			MultipleOptions = true,
-			Flag = "LJ_UpgradeSelection",
-			Callback = function(selection)
-				State.upgradeSelection = selection
-			end
-		})
-		if next(upgradeDropdown.State()) == nil then
-			upgradeDropdown:Set({expandPlot = true, rollLuck = true, rollSpots = true, tree = true, crewDps = true, crewSpeed = true, crewCapacity = true})
-		else
-			syncDropdown(upgradeDropdown)
-		end
-		addDelay(tab, "Upgrade Delay", "Seconds between upgrade purchases", "AutoBuyUpgrades", 1)
-		tab:CreateSection({Name = "Mutations", Description = "Buy mutation stock"})
-		local mutationNames = {}
-		for _, mutation in ipairs(GameData.Mutations) do
-			if not mutation.adminOnly then
-				table.insert(mutationNames, mutation.id)
-			end
-		end
-		local mutationDropdown = tab:CreateDropdown({
-			Name = "Mutation",
-			Description = "Mutation to keep in stock",
-			Options = mutationNames,
-			CurrentOption = mutationNames[1],
-			MultipleOptions = false,
-			Flag = "LJ_MutationChoice",
-			Callback = function(option)
-				State.mutationChoice = option
-			end
-		})
-		syncDropdown(mutationDropdown)
-		tab:CreateSlider({
-			Name = "Mutation Stock",
-			Description = "Stop buying when you own this many",
-			Range = {1, 50},
-			Increment = 1,
-			CurrentValue = 1,
-			Flag = "LJ_MutationStock",
-			Callback = function(value)
-				State.mutationStock = value
-			end
-		})
-		addToggle(tab, "Auto Buy Mutation", "Buys the selected mutation up to the stock limit", "AutoBuyMutation", "AutoBuyMutation")
-	end
-
-	Tabs.Rewards = Window:CreateTab("Rewards", Icons.main)
-	do
-		local tab = Tabs.Rewards
-		tab:CreateSection({Name = "Claims", Description = "Time based rewards"})
-		addToggle(tab, "Auto Claim Daily", "Claims the daily reward when the game marks it ready", "AutoClaimDaily", "AutoClaimDaily")
-		addToggle(tab, "Auto Claim Online", "Claims online rewards once their minutes have passed", "AutoClaimOnline", "AutoClaimOnline")
-		addToggle(tab, "Auto Claim Loyalty", "Claims loyalty rewards whose time requirement is met", "AutoClaimLoyalty", "AutoClaimLoyalty")
-	end
-
-	Tabs.Progress = Window:CreateTab("Progress", Icons.main)
-	do
-		local tab = Tabs.Progress
-		tab:CreateSection({Name = "Master", Description = "Follows the game order"})
-		tab:CreateToggle({
-			Name = "Auto Progress",
-			Description = "Runs roll, buy, place, collect, sell, upgrades and claims together",
-			Flag = "LJ_AutoProgress",
-			CurrentValue = false,
-			Callback = function(state)
-				State.master = state
-				refreshAllLoops()
-			end
-		})
-		ToggleObjects.Master = {Set = function(state)
-			State.master = state
-			refreshAllLoops()
-		end}
-		local _, _, _, goalController = tab:CreateParagraph({Title = "Next Goal", Content = "No data"})
-		ProgressParagraphs.goal = goalController
-	end
-
-	Tabs.Teleport = Window:CreateTab("Teleport", Icons.main)
-	do
-		local tab = Tabs.Teleport
-		tab:CreateSection({Name = "Movement", Description = "How the character moves"})
-		local methodDropdown = tab:CreateDropdown({
-			Name = "Movement Method",
-			Description = "Used by every movement job",
-			Options = {"Teleport", "Tween", "Click To Move"},
-			CurrentOption = "Teleport",
-			MultipleOptions = false,
-			Flag = "LJ_MovementMethod",
-			Callback = function(option)
-				State.movementMethod = option
-			end
-		})
-		syncDropdown(methodDropdown)
-		tab:CreateToggle({
-			Name = "Click Destination",
-			Description = "The next click or tap sets a destination",
-			Flag = "LJ_ClickDestination",
-			CurrentValue = false,
-			Callback = function(state)
-				State.clickDestination = state
-				if not state then
-					Scheduler.removeOwner("ManualClick")
-					hideMarker()
-				end
-			end
-		})
-		tab:CreateToggle({
-			Name = "Show Destination Marker",
-			Description = "Shows a marker at the destination",
-			Flag = "LJ_ShowMarker",
-			CurrentValue = true,
-			Callback = function(state)
-				State.showMarker = state
-				if not state then
-					hideMarker()
-				end
-			end
-		})
-		tab:CreateToggle({
-			Name = "Use Pathfinding",
-			Description = "Click To Move follows pathfinding waypoints",
-			Flag = "LJ_UsePathfinding",
-			CurrentValue = false,
-			Callback = function(state)
-				State.usePathfinding = state
-			end
-		})
-		tab:CreateSlider({
-			Name = "Tween Speed",
-			Description = "Studs per second for Tween",
-			Range = {10, 200},
-			Increment = 5,
-			CurrentValue = 60,
-			Flag = "LJ_TweenSpeed",
-			Callback = function(value)
-				State.tweenSpeed = value
-			end
-		})
-		tab:CreateSlider({
-			Name = "Arrival Distance",
-			Description = "Studs from the destination that count as arrived",
-			Range = {2, 20},
-			Increment = 1,
-			CurrentValue = 4,
-			Flag = "LJ_ArrivalDistance",
-			Callback = function(value)
-				State.arrivalDistance = value
-			end
-		})
-		tab:CreateSlider({
-			Name = "Move Timeout",
-			Description = "Seconds before Click To Move falls back to Tween",
-			Range = {3, 30},
-			Increment = 1,
-			CurrentValue = 10,
-			Flag = "LJ_MoveTimeout",
-			Callback = function(value)
-				State.moveTimeout = value
-			end
-		})
-		tab:CreateSection({Name = "Targets", Description = "Verified map locations"})
-		local targetDropdown = tab:CreateDropdown({
-			Name = "Movement Target",
-			Description = "Location used by Move To Selected",
-			Options = MovementTargetNames,
-			CurrentOption = "Collect Pad",
-			MultipleOptions = false,
-			Flag = "LJ_MovementTarget",
-			Callback = function(option)
-				State.movementTarget = option
-			end
-		})
-		syncDropdown(targetDropdown)
-		tab:CreateButton({
-			Name = "Move To Selected",
-			Description = "Moves to the selected target with the selected method",
-			Interact = "Move",
-			Callback = function()
-				local target = resolveMovementTarget()
-				local position = standPosition(target)
-				if not position then
-					notifyThrottled("noTarget", 3, "Move", "Target not found")
-					return
-				end
-				submitMove("MoveToSelected", position)
-			end
-		})
-		tab:CreateButton({
-			Name = "Cancel Movement",
-			Description = "Cancels the manual click and manual move jobs",
-			Interact = "Cancel",
-			Callback = function()
-				Scheduler.removeOwner("ManualClick")
-				Scheduler.removeOwner("MoveToSelected")
-				hideMarker()
-			end
-		})
-		tab:CreateSection({Name = "Game Teleport", Description = "Uses the game's Teleport remote"})
-		tab:CreateButton({
-			Name = "Teleport To Hub",
-			Description = "Fires the game's Teleport remote for the hub",
-			Interact = "Hub",
-			Callback = function()
-				send("Teleport", "Hub")
-			end
-		})
-		tab:CreateButton({
-			Name = "Teleport To Base",
-			Description = "Fires the game's Teleport remote for your base",
-			Interact = "Base",
-			Callback = function()
-				send("Teleport", "Base")
-			end
-		})
-	end
-
-	Tabs.Utils = Window:CreateTab("Utils", Icons.main)
-	do
-		local tab = Tabs.Utils
-		tab:CreateSection({Name = "Utility", Description = "Safety and character"})
-		tab:CreateToggle({
-			Name = "Anti AFK",
-			Description = "Prevents the idle kick",
-			Flag = "LJ_AntiAfk",
-			CurrentValue = false,
-			Callback = function(state)
-				State.antiAfk = state
-			end
-		})
-		tab:CreateSlider({
-			Name = "Walk Speed",
-			Description = "Value used by the Walk Speed toggle",
-			Range = {16, 120},
-			Increment = 1,
-			CurrentValue = GameData.Tuning.PLAYER_WALK_SPEED,
-			Flag = "LJ_WalkSpeed",
-			Callback = function(value)
-				State.walkSpeed = value
-				if State.on.WalkSpeed then
-					CharacterController.set("WalkSpeed", "WalkSpeed", value)
-				end
-			end
-		})
-		addToggle(tab, "Walk Speed Override", "Applies the Walk Speed value through the character controller", "WalkSpeedOverride", "WalkSpeed", function(state)
-			if state then
-				CharacterController.set("WalkSpeed", "WalkSpeed", State.walkSpeed)
 			else
-				CharacterController.clear("WalkSpeed")
+				table.insert(lines, "Final zone reached")
 			end
-		end)
-		tab:CreateButton({
-			Name = "Stop All Automation",
-			Description = "Turns every automation off and clears queued movement",
-			Interact = "Stop",
-			Callback = function()
-				for _, object in pairs(ToggleObjects) do
-					object.Set(false)
+			for _, name in ipairs(GameData.Upgrades.Names) do
+				local cost, level = upgradeCostOf(name, data)
+				if cost then
+					table.insert(lines, goalLine(name .. " level " .. tostring((level or 0) + 1), cash, cost))
 				end
-				State.master = false
-				for name in pairs(Generations) do
-					if Modules[name] then
-						Generations[name] = Generations[name] + 1
-					end
-				end
-				Scheduler.clear()
-				Engine.cancelTween()
-				CharacterController.registrations = {}
-				CharacterController.apply()
-				hideMarker()
 			end
-		})
+			local config = live.Config
+			if config and type(config.Benches) == "table" then
+				local nextBench = config.Benches[(tonumber(data.Bench) or 0) + 1]
+				if nextBench then
+					table.insert(lines, goalLine("Bench bar " .. tostring((tonumber(data.Bench) or 0) + 1), cash, numberOf(nextBench.cost)))
+				end
+			end
+		end
+		setParagraph(goalParagraph, #lines > 0 and table.concat(lines, "\n") or "No data")
+		local running = {}
+		for name, value in pairs(enabled) do
+			if value then
+				table.insert(running, name)
+			end
+		end
+		table.sort(running)
+		local current = scheduler.current and scheduler.current.owner or "Idle"
+		setParagraph(statusParagraph, "Movement: " .. movement.method .. "\nJob: " .. current .. "\nQueued: " .. tostring(#scheduler.queue) .. "\nRunning: " .. (#running > 0 and table.concat(running, ", ") or "None"))
 	end
 
-	Tabs.Experimental = Window:CreateTab("Experimental", Icons.main)
-	do
-		local tab = Tabs.Experimental
-		tab:CreateSection({Name = "Warning", Description = "Server checks for these are not in the files"})
-		addToggle(tab, "Auto Spin", "May be rejected: spin pad distance is not verified", "AutoSpin", "AutoSpin")
-		tab:CreateButton({
-			Name = "Apply Mutation To Strongest Unit",
-			Description = "Uses one owned mutation on your best unit. Cannot be undone",
-			Interact = "Apply",
-			Callback = function()
-				local bestTool, bestRarity, bestOdds = nil, 0, 0
-				for _, tool in ipairs(getUnitTools()) do
-					local rarity, odds = toolScore(tool)
-					if tool:GetAttribute(GameData.UnitAttributes.mutation) == nil and (rarity > bestRarity or (rarity == bestRarity and odds > bestOdds)) then
-						bestTool, bestRarity, bestOdds = tool, rarity, odds
-					end
-				end
-				local owned = readNumber(LocalPlayer, string.format(GameData.MutationCountAttributePattern, State.mutationChoice))
-				if not bestTool or owned <= 0 then
-					notifyThrottled("noMutationTarget", 3, "Mutation", "No unit or no stock for " .. State.mutationChoice)
-					return
-				end
-				Gui:ConfirmationAction({
-					Title = "Apply Mutation",
-					Message = "Apply " .. State.mutationChoice .. " to " .. tostring(bestTool:GetAttribute(GameData.Attr.unitType)) .. "?",
-					ConfirmText = "Apply",
-					CancelText = "Cancel",
-					OnConfirm = function()
-						send("ApplyMutation", bestTool:GetAttribute(GameData.Attr.unitId), State.mutationChoice)
-					end
-				})
-			end
-		})
-		tab:CreateButton({
-			Name = "Gather Map Pickups",
-			Description = "Unverified: pickup ids are not in the files",
-			Interact = "Gather",
-			Callback = function()
-				send("GatherMapPickup", "Cash", 0)
-			end
-		})
-		tab:CreateButton({
-			Name = "Fuse Units",
-			Description = "Unverified: fuse argument is not in the files",
-			Interact = "Fuse",
-			Callback = function()
-				send("FuseUnits", "")
-			end
-		})
+	local function alive()
+		return not unloaded
 	end
 
-	refreshAllLoops()
+	setLoop("StatisticsRefresh", alive, function()
+		return 0.75
+	end, refreshStatistics)
+	setLoop("PanelRefresh", alive, function()
+		return 1
+	end, refreshPanels)
+
+	local missingText = ""
+	if #missingNames > 0 then
+		missingText = ": " .. table.concat(missingNames, ", ", 1, math.min(3, #missingNames))
+	end
+	notify("Remote Check", tostring(found) .. " found, " .. tostring(#missingNames) .. " missing" .. missingText)
 
 	local function unload()
 		unloaded = true
-		for name in pairs(Generations) do
-			Generations[name] = Generations[name] + 1
+		moveEpoch = moveEpoch + 1
+		bumpAll()
+		for name in pairs(enabled) do
+			enabled[name] = false
 		end
-		Scheduler.clear()
-		Engine.cancelTween()
-		CharacterController.registrations = {}
-		CharacterController.apply()
-		for _, connection in ipairs(Connections) do
-			pcall(function()
-				connection:Disconnect()
-			end)
+		cancelTween()
+		table.clear(scheduler.queue)
+		controller.requests = {}
+		applyController()
+		for _, connection in ipairs(connections) do
+			connection:Disconnect()
 		end
-		for _, connection in ipairs(State.statConnections) do
-			pcall(function()
-				connection:Disconnect()
-			end)
+		table.clear(connections)
+		clearStatsConnections()
+		if idleConn then
+			idleConn:Disconnect()
+			idleConn = nil
 		end
-		State.statConnections = {}
-		if State.marker then
-			State.marker:Destroy()
-			State.marker = nil
+		if markerPart then
+			markerPart:Destroy()
+			markerPart = nil
 		end
 	end
 
-	return {Tabs = Tabs, Unload = unload}
+	return {
+		Tabs = { statisticsTab, progressTab, rewardsTab, teleportTab, utilsTab, experimentalTab },
+		Unload = unload
+	}
 end
 
 return Framework
