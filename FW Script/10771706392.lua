@@ -925,6 +925,7 @@ function Framework.AddScript(Window, Gui)
 		walkSpeed = 24,
 		antiAfk = false,
 		master = false,
+		progressDelay = 1.5,
 		on = {},
 		delays = {},
 		notified = {},
@@ -1358,15 +1359,17 @@ function Framework.AddScript(Window, Gui)
 
 	function Scheduler.submit(job)
 		job.id = job.owner .. ":" .. job.key
+		job.finished = false
 		if Scheduler.running and Scheduler.running.id == job.id then
-			return false
+			return nil
 		end
 		for index = #Scheduler.queue, 1, -1 do
 			local queued = Scheduler.queue[index]
 			if queued.id == job.id or (job.owner == "ManualClick" and queued.owner == "ManualClick") then
 				if queued.id == job.id and job.owner ~= "ManualClick" then
-					return false
+					return nil
 				end
+				queued.finished = true
 				table.remove(Scheduler.queue, index)
 			end
 		end
@@ -1375,12 +1378,13 @@ function Framework.AddScript(Window, Gui)
 		if running and job.priority > running.priority and running.ctx then
 			running.ctx.cancel()
 		end
-		return true
+		return job
 	end
 
 	function Scheduler.removeOwner(owner)
 		for index = #Scheduler.queue, 1, -1 do
 			if Scheduler.queue[index].owner == owner then
+				Scheduler.queue[index].finished = true
 				table.remove(Scheduler.queue, index)
 			end
 		end
@@ -1391,6 +1395,9 @@ function Framework.AddScript(Window, Gui)
 	end
 
 	function Scheduler.clear()
+		for _, queued in ipairs(Scheduler.queue) do
+			queued.finished = true
+		end
 		Scheduler.queue = {}
 		local running = Scheduler.running
 		if running and running.ctx then
@@ -1451,10 +1458,12 @@ function Framework.AddScript(Window, Gui)
 		Scheduler.running = job
 		pcall(job.run, ctx)
 		Scheduler.running = nil
+		job.finished = true
 		Scheduler.counter = Scheduler.counter + 1
 		Scheduler.served[job.owner] = Scheduler.counter
 		if ctx.cancelled and not job.requeued and not unloaded and getCharacter() then
 			job.requeued = true
+			job.finished = false
 			table.insert(Scheduler.queue, job)
 		end
 		if job.keepPosition then
@@ -1584,7 +1593,7 @@ function Framework.AddScript(Window, Gui)
 		if not machine then
 			return
 		end
-		submitJob("Roll", "machine", function(ctx)
+		return submitJob("Roll", "machine", function(ctx)
 			if not ensureBase(ctx, plot) or not approach(machine, GameData.World.PROMPT_DISTANCE.machine, ctx) then
 				return
 			end
@@ -1609,7 +1618,7 @@ function Framework.AddScript(Window, Gui)
 		if not pad then
 			return
 		end
-		submitJob("PickUpLogs", "pad", function(ctx)
+		return submitJob("PickUpLogs", "pad", function(ctx)
 			if not ensureBase(ctx, plot) or not approach(pad, GameData.World.PROMPT_DISTANCE.pad, ctx) then
 				return
 			end
@@ -1628,7 +1637,7 @@ function Framework.AddScript(Window, Gui)
 		if not pad then
 			return
 		end
-		submitJob("SellLogs", "pad", function(ctx)
+		return submitJob("SellLogs", "pad", function(ctx)
 			if not ensureBase(ctx, plot) or not approach(pad, GameData.World.PROMPT_DISTANCE.pad, ctx) then
 				return
 			end
@@ -1658,7 +1667,7 @@ function Framework.AddScript(Window, Gui)
 			return
 		end
 		local spotIndex = bestPart:GetAttribute(GameData.Attr.spotIndex)
-		submitJob("BuyRolled", "spot" .. spotIndex, function(ctx)
+		return submitJob("BuyRolled", "spot" .. spotIndex, function(ctx)
 			if not ensureBase(ctx, plot) or not approach(bestPart, GameData.World.PROMPT_DISTANCE.rollSpot, ctx) then
 				return
 			end
@@ -1689,7 +1698,7 @@ function Framework.AddScript(Window, Gui)
 		if not target then
 			return
 		end
-		submitJob("BuySpot", target.side.Name .. target.spotIndex, function(ctx)
+		return submitJob("BuySpot", target.side.Name .. target.spotIndex, function(ctx)
 			if not ensureBase(ctx, plot) or not approach(target.part, GameData.World.CARD_REACH, ctx) then
 				return
 			end
@@ -1726,7 +1735,7 @@ function Framework.AddScript(Window, Gui)
 			return
 		end
 		local unitId = bestTool:GetAttribute(GameData.Attr.unitId)
-		submitJob("PlaceUnit", target.side.Name .. target.spotIndex, function(ctx)
+		return submitJob("PlaceUnit", target.side.Name .. target.spotIndex, function(ctx)
 			if not ensureBase(ctx, plot) or not approach(target.part, GameData.World.CARD_REACH, ctx) then
 				return
 			end
@@ -1774,7 +1783,7 @@ function Framework.AddScript(Window, Gui)
 			return
 		end
 		local unitId = bestUnit:GetAttribute(GameData.Attr.unitId)
-		submitJob("UpgradeUnit", unitId, function(ctx)
+		return submitJob("UpgradeUnit", unitId, function(ctx)
 			if not ensureBase(ctx, plot) or not approach(bestUnit, GameData.World.CARD_REACH, ctx) then
 				return
 			end
@@ -1894,21 +1903,80 @@ function Framework.AddScript(Window, Gui)
 		end
 	end}
 
-	local MasterSet = {AutoRoll = true, AutoPickUp = true, AutoSell = true, AutoBuyRolled = true, AutoBuySpot = true, AutoPlace = true, AutoUpgradeUnits = true, AutoBuyUpgrades = true, AutoClaimDaily = true, AutoClaimOnline = true, AutoClaimLoyalty = true}
+	local ChainSet = {AutoRoll = true, AutoPickUp = true, AutoSell = true, AutoBuyRolled = true, AutoBuySpot = true, AutoPlace = true}
+	local MasterSet = {AutoBuyUpgrades = true, AutoClaimDaily = true, AutoClaimOnline = true, AutoClaimLoyalty = true}
 
 	local function refreshLoop(name)
 		local module = Modules[name]
-		local active = (State.on[name] == true) or (State.master and MasterSet[name] == true)
+		local active
+		if ChainSet[name] then
+			active = State.on[name] == true and not State.master
+		else
+			active = (State.on[name] == true) or (State.master and MasterSet[name] == true)
+		end
 		local minimum = RemoteSchema[module.remote].minInterval
 		setLoop(name, active, function()
-			return math.max(State.delays[name] or module.interval, minimum)
+			local interval = math.max(State.delays[name] or module.interval, minimum)
+			if State.master then
+				interval = math.max(interval, 3)
+			end
+			return interval
 		end, module.tick)
+	end
+
+	local function awaitJob(job, alive)
+		local deadline = os.clock() + 60
+		while not job.finished and alive() and os.clock() < deadline do
+			task.wait(0.1)
+		end
+	end
+
+	local function progressCycle()
+		local generation = Generations.AutoProgress
+		local function alive()
+			return State.master and Generations.AutoProgress == generation and not unloaded
+		end
+		local function pause(seconds)
+			local deadline = os.clock() + seconds
+			while os.clock() < deadline and alive() do
+				task.wait(0.1)
+			end
+		end
+		local steps = {"AutoPickUp", "AutoSell", "AutoRoll", "AutoBuyRolled", "Place"}
+		local acted = false
+		for _, step in ipairs(steps) do
+			if not alive() then
+				return
+			end
+			local job
+			if step == "Place" then
+				job = Modules.AutoPlace.tick()
+				if not job then
+					job = Modules.AutoBuySpot.tick()
+				end
+			else
+				job = Modules[step].tick()
+			end
+			if job then
+				acted = true
+				awaitJob(job, alive)
+				pause(State.progressDelay)
+			elseif step == "AutoBuyRolled" then
+				break
+			end
+		end
+		if not acted then
+			pause(3)
+		end
 	end
 
 	local function refreshAllLoops()
 		for name in pairs(Modules) do
 			refreshLoop(name)
 		end
+		setLoop("AutoProgress", State.master, function()
+			return State.progressDelay
+		end, progressCycle)
 	end
 
 	setLoop("MovementScheduler", true, function()
@@ -2392,9 +2460,9 @@ function Framework.AddScript(Window, Gui)
 	do
 		local tab = Tabs.Progress
 		tab:CreateSection({Name = "Master", Description = "Follows the game order"})
-		tab:CreateToggle({
+		ToggleObjects.Master = tab:CreateToggle({
 			Name = "Auto Progress",
-			Description = "Runs roll, buy, place, collect, sell, upgrades and claims together",
+			Description = "Cycle: pick up logs, sell, roll, buy result if affordable, place best, repeat. Chain toggles pause while this is on",
 			Flag = "LJ_AutoProgress",
 			CurrentValue = false,
 			Callback = function(state)
@@ -2402,10 +2470,18 @@ function Framework.AddScript(Window, Gui)
 				refreshAllLoops()
 			end
 		})
-		ToggleObjects.Master = {Set = function(state)
-			State.master = state
-			refreshAllLoops()
-		end}
+		tab:CreateSlider({
+			Name = "Progress Step Delay",
+			Description = "Seconds to wait between Auto Progress steps",
+			Range = {0.5, 10},
+			Increment = 0.5,
+			CurrentValue = 1.5,
+			Suffix = "s",
+			Flag = "LJ_ProgressDelay",
+			Callback = function(value)
+				State.progressDelay = value
+			end
+		})
 		local _, _, _, goalController = tab:CreateParagraph({Title = "Next Goal", Content = "No data"})
 		ProgressParagraphs.goal = goalController
 	end
