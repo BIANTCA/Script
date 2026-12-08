@@ -360,7 +360,7 @@ function Framework.AddScript(Window, Gui)
 	local notified = {}
 	local remotes = {}
 	local belt = {}
-	local settings = { delay = 1, minTier = 1, sellTier = 0, spendPercent = 100, gear = "Slap", code = "", pet = nil, mode = "Click To Move", speed = 32, hold = 3 }
+	local settings = { delay = 1, minTier = 1, sellTier = 0, spendPercent = 100, gear = "Slap", code = "", pet = nil, mode = "Click To Move", speed = 16, hold = 3 }
 	local data = {}
 	local freePetStamp = os.clock()
 	local moving = false
@@ -1373,7 +1373,7 @@ function Framework.AddScript(Window, Gui)
 		settings.mode = option
 	end })
 	settings.mode = modeDropdown.State() or "Click To Move"
-	createSetting("Slider", { Name = "Movement Speed", Description = "Speed for Click To Move and Tween", Range = { 16, 100 }, Increment = 1, CurrentValue = 32, Flag = "PPS_Speed", Callback = function(value)
+	createSetting("Slider", { Name = "Movement Speed", Description = "Speed for Click To Move and Tween", Range = { 16, 100 }, Increment = 1, CurrentValue = 16, Flag = "PPS_Speed", Callback = function(value)
 		settings.speed = value
 	end })
 	createSetting("Slider", { Name = "Pickup Hold", Description = "How long the Pick up prompt is held", Range = { 0, 5 }, Increment = 0.5, CurrentValue = 3, Suffix = "s", Flag = "PPS_Hold", Callback = function(value)
