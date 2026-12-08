@@ -9,6 +9,7 @@ local data = {
  {"+1 Cat Evolution",10772419911,83855269216949,6},
  {"Merge A Pet",10773816070,126966665845337,6},
  {"Snipe For Animals",10776692342,134649509355224,1},
+ {"Throw An Egg Into Space",10775691788,128516664027669,1},
 }
 
 local games = {}
