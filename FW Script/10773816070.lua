@@ -227,7 +227,7 @@ function Framework.AddScript(Window, Gui)
 	GameData.Leaderboards = { "Money", "Strength", "Merges" }
 	GameData.NumberSuffixes = { "", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc", "Ud", "Dd", "Td", "Qad", "Qid", "Sxd", "Spd", "Ocd", "Nod", "Vg", "Uvg", "Dvg", "Tvg", "Qavg", "Qivg", "Sxvg", "Spvg", "Ocvg", "Novg", "Tg", "Utg", "Dtg", "Ttg" }
 	GameData.PlayerAttributes = { "Cash", "Strength", "Income", "PunchGain", "PlotIndex", "Carrying", "HoldingTier", "HoldingLimited", "Training", "TrainBoostOffer", "TrainBoostUntil", "LiftTier", "Perk_AutoMerge", "FriendBoost", "DataLoaded", "IntroPlaying", "PerfMode" }
-	GameData.Workspace = { Plots = "Plots", PlotPrefix = "Plot", PlotPets = "PlotPets", Conveyor = "Conveyor", BagMat = "BagMat", DropZone = "DropZone", BagButton = "BagButton", BagSign = "BagSign", PenSign = "PenSign", PenFloor = "PenFloor" }
+	GameData.Workspace = { Plots = "Plots", PlotPrefix = "Plot", PlotPets = "PlotPets", Conveyor = "Conveyor", BagMat = "BagMat", DropZone = "DropZone", BagButton = "BagButton", BagSign = "BagSign", PenSign = "PenSign", PenFloor = "PenFloor", ClientBelt = "ClientBelt", BeltModelPrefix = "Belt_" }
 	GameData.WorkspaceAttributes = { "EventId", "EventEnds", "EventNextId", "EventNextStarts", "AdminBoost", "AdminBoostEnds" }
 	GameData.Priority = { "FreeClaims", "EquipBest", "Purchase", "TrainBoost", "Collect", "Merge", "Train" }
 
@@ -360,7 +360,7 @@ function Framework.AddScript(Window, Gui)
 	local notified = {}
 	local remotes = {}
 	local belt = {}
-	local settings = { delay = 1, minTier = 1, sellTier = 0, spendPercent = 100, gear = "Slap", code = "", pet = nil, mode = "Teleport", speed = 32, hold = 3 }
+	local settings = { delay = 1, minTier = 1, sellTier = 0, spendPercent = 100, gear = "Slap", code = "", pet = nil, mode = "Click To Move", speed = 32, hold = 3 }
 	local data = {}
 	local freePetStamp = os.clock()
 	local moving = false
@@ -374,6 +374,7 @@ function Framework.AddScript(Window, Gui)
 	local naturalSpeed = nil
 	local appliedSpeed = nil
 	local settingFrames = {}
+	local mergeSkip = {}
 
 	local function resolve(root, ...)
 		local current = root
@@ -642,20 +643,21 @@ function Framework.AddScript(Window, Gui)
 		end
 	end
 
-	local function moveTo(getPosition, range, holdTime)
+	local function moveTo(getPosition, range, interact, extraTime)
 		local epoch = moveEpoch
 		local _, _, rootPart = getCharacter()
 		local position = getPosition()
 		if not rootPart or not position then
 			return false
 		end
-		local limit = os.clock() + flatDistance(rootPart.Position, position) / settings.speed + holdTime + 10
+		local limit = os.clock() + flatDistance(rootPart.Position, position) / settings.speed + (extraTime or 0) + 10
 		local waypoints = nil
 		if settings.mode == "Click To Move" then
 			waypoints = computePath(rootPart.Position, position)
 		end
 		local waypointIndex = 2
-		local arrivedAt = nil
+		local pathGoal = position
+		local pathAt = os.clock()
 		local checkedAt = os.clock()
 		local checkedPosition = rootPart.Position
 		local elapsed = 0.03
@@ -672,6 +674,12 @@ function Framework.AddScript(Window, Gui)
 				tweenStep(rootPart, position + Vector3.new(0, 3, 0), elapsed)
 			else
 				applySpeed(humanoid)
+				if os.clock() - pathAt >= 1.5 and flatDistance(pathGoal, position) > 10 and flatDistance(rootPart.Position, position) > 15 then
+					pathGoal = position
+					pathAt = os.clock()
+					waypoints = computePath(rootPart.Position, position)
+					waypointIndex = 2
+				end
 				local goal = position
 				if waypoints and flatDistance(rootPart.Position, position) > 15 then
 					while waypoints[waypointIndex] and flatDistance(rootPart.Position, waypoints[waypointIndex].Position) < 4 do
@@ -687,21 +695,19 @@ function Framework.AddScript(Window, Gui)
 				end
 				humanoid:MoveTo(goal)
 				if os.clock() - checkedAt >= 1 then
-					if not arrivedAt and flatDistance(rootPart.Position, checkedPosition) < 1 then
+					if flatDistance(rootPart.Position, position) > range and flatDistance(rootPart.Position, checkedPosition) < 1 then
 						humanoid.Jump = true
 					end
 					checkedAt = os.clock()
 					checkedPosition = rootPart.Position
 				end
 			end
-			if flatDistance(rootPart.Position, position) <= range then
-				arrivedAt = arrivedAt or os.clock()
-				if os.clock() - arrivedAt >= holdTime then
-					reached = true
-					break
-				end
-			else
-				arrivedAt = nil
+			local inRange = flatDistance(rootPart.Position, position) <= range
+			if interact then
+				interact(inRange)
+			elseif inRange then
+				reached = true
+				break
 			end
 			elapsed = task.wait() or 0.03
 		end
@@ -730,7 +736,7 @@ function Framework.AddScript(Window, Gui)
 	local function goToPlot(name, range)
 		return moveTo(function()
 			return plotPosition(name)
-		end, range, 0)
+		end, range)
 	end
 
 	local function isCarrying()
@@ -808,43 +814,6 @@ function Framework.AddScript(Window, Gui)
 		end
 	end
 
-	local function releaseStray()
-		if settings.mode ~= "Teleport" and not moving and not enabled.Merge and not enabled.Master then
-			send("DropCarry")
-		end
-	end
-
-	local function collectStep()
-		if isHolding() then
-			releaseStray()
-			return
-		end
-		if isCarrying() then
-			withMovement(deliver)
-			return
-		end
-		if inventoryCount() >= GameData.Economy.InventoryMax then
-			notifyOnce("inventory", "Inventory Full", "Sell pets to keep collecting")
-			return
-		end
-		local target = bestBeltPet()
-		if not target then
-			return
-		end
-		withMovement(function()
-			local reached = moveTo(function()
-				return belt[target.Id] and beltPosition(target) or nil
-			end, 6, settings.hold)
-			if not reached then
-				return
-			end
-			send("PickupPet", target.Id)
-			if waitFor(isCarrying, 2) then
-				deliver()
-			end
-		end)
-	end
-
 	local function placedPosition(folder)
 		local from = folder:GetAttribute("From")
 		local to = folder:GetAttribute("To")
@@ -887,11 +856,43 @@ function Framework.AddScript(Window, Gui)
 	local function goToPet(pet)
 		return moveTo(function()
 			return pet.folder.Parent and placedPosition(pet.folder) or nil
-		end, 2, 0)
+		end, 2)
 	end
 
 	local function heldPet()
 		return { tier = player:GetAttribute("HoldingTier"), limited = player:GetAttribute("HoldingLimited") }
+	end
+
+	local function mergeAllowed(pet)
+		return pet.tier < GameData.PetSettings.MaxTier and os.clock() >= (mergeSkip[pet.id] or 0)
+	end
+
+	local function findPair()
+		local pets = myPlacedPets()
+		for i = 1, #pets do
+			for j = 1, #pets do
+				local first, second = pets[i], pets[j]
+				if i ~= j and not first.blocked and mergeAllowed(first) and mergeAllowed(second) and sameKind(first, second) then
+					return first, second
+				end
+			end
+		end
+		return nil
+	end
+
+	local function mergePending()
+		if not (enabled.Merge or enabled.Master) or player:GetAttribute("Perk_AutoMerge") == true then
+			return false
+		end
+		return isHolding() or findPair() ~= nil
+	end
+
+	local function finishMerge(target)
+		task.wait(0.3)
+		send("MergePet", target.id)
+		return waitFor(function()
+			return not isHolding()
+		end, 2)
 	end
 
 	local function mergeStep()
@@ -899,21 +900,16 @@ function Framework.AddScript(Window, Gui)
 			notifyOnce("automerge", "Auto Merge", "Your game pass already merges pets")
 			return
 		end
-		if isCarrying() then
+		if moving or isCarrying() then
 			return
 		end
-		local pets = myPlacedPets()
 		if isHolding() then
 			local held = heldPet()
-			for _, pet in ipairs(pets) do
-				if sameKind(held, pet) and pet.tier < GameData.PetSettings.MaxTier then
+			for _, pet in ipairs(myPlacedPets()) do
+				if mergeAllowed(pet) and sameKind(held, pet) then
 					withMovement(function()
-						if goToPet(pet) then
-							task.wait(0.3)
-							send("MergePet", pet.id)
-							waitFor(function()
-								return not isHolding()
-							end, 2)
+						if not goToPet(pet) or not finishMerge(pet) then
+							mergeSkip[pet.id] = os.clock() + 15
 						end
 					end)
 					return
@@ -922,28 +918,126 @@ function Framework.AddScript(Window, Gui)
 			send("DropCarry")
 			return
 		end
-		for i = 1, #pets do
-			for j = i + 1, #pets do
-				local first, second = pets[i], pets[j]
-				if sameKind(first, second) and first.tier < GameData.PetSettings.MaxTier and not first.blocked then
-					withMovement(function()
-						if not goToPet(first) then
-							return
-						end
-						task.wait(0.3)
-						send("LiftPlotPet", first.id)
-						if waitFor(isHolding, 2) and sameKind(heldPet(), second) and goToPet(second) then
-							task.wait(0.3)
-							send("MergePet", second.id)
-							waitFor(function()
-								return not isHolding()
-							end, 2)
-						end
-					end)
-					return
+		local first, second = findPair()
+		if not first then
+			return
+		end
+		withMovement(function()
+			local merged = false
+			if goToPet(first) then
+				task.wait(0.3)
+				send("LiftPlotPet", first.id)
+				if waitFor(isHolding, 2) and sameKind(heldPet(), second) and goToPet(second) then
+					merged = finishMerge(second)
 				end
 			end
+			if not merged and not isHolding() then
+				mergeSkip[first.id] = os.clock() + 15
+			end
+		end)
+	end
+
+	local function releaseStray()
+		if not moving and not enabled.Merge and not enabled.Master then
+			send("DropCarry")
 		end
+	end
+
+	local function findPrompt(beltId)
+		local model = resolve(Workspace, GameData.Workspace.ClientBelt, GameData.Workspace.BeltModelPrefix .. tostring(beltId))
+		return model and model:FindFirstChildWhichIsA("ProximityPrompt", true)
+	end
+
+	local function pickupPrompt(beltId)
+		local prompt = nil
+		local originalHold = nil
+		local startedAt = nil
+
+		local function release()
+			if prompt and originalHold then
+				pcall(function()
+					prompt:InputHoldEnd()
+					prompt.HoldDuration = originalHold
+				end)
+			end
+			prompt = nil
+			originalHold = nil
+			startedAt = nil
+		end
+
+		local function press(inRange)
+			if not inRange then
+				release()
+				return
+			end
+			if not startedAt then
+				startedAt = os.clock()
+				prompt = findPrompt(beltId)
+				if prompt then
+					pcall(function()
+						originalHold = prompt.HoldDuration
+						prompt.HoldDuration = settings.hold
+						prompt:InputHoldBegin()
+					end)
+				end
+			elseif os.clock() - startedAt >= settings.hold + 0.5 then
+				send("PickupPet", beltId)
+				release()
+			end
+		end
+
+		return press, release
+	end
+
+	local function returnToBase()
+		if isCarrying() then
+			deliver()
+		else
+			goToPlot(GameData.Workspace.DropZone, 3)
+		end
+	end
+
+	local function collectStep()
+		if moving then
+			return
+		end
+		if isCarrying() then
+			withMovement(deliver, true)
+			return
+		end
+		if mergePending() then
+			return
+		end
+		if isHolding() then
+			releaseStray()
+			return
+		end
+		if inventoryCount() >= GameData.Economy.InventoryMax then
+			notifyOnce("inventory", "Inventory Full", "Sell pets to keep collecting")
+			return
+		end
+		local target = bestBeltPet()
+		if not target then
+			return
+		end
+		withMovement(function()
+			local epoch = moveEpoch
+			local press, release = pickupPrompt(target.Id)
+			moveTo(function()
+				if not belt[target.Id] or isCarrying() or isHolding() or mergePending() then
+					return nil
+				end
+				return beltPosition(target)
+			end, GameData.Belt.PickupRange - 3, press, GameData.Belt.Length / GameData.Belt.Speed)
+			release()
+			if epoch ~= moveEpoch or unloaded then
+				return
+			end
+			waitFor(isCarrying, 0.7)
+			if isCarrying() or not mergePending() then
+				returnToBase()
+			end
+		end, true)
 	end
 
 	local function trainStep()
@@ -1168,7 +1262,7 @@ function Framework.AddScript(Window, Gui)
 		if not manual("TrainBoost") then
 			boostStep()
 		end
-		if not manual("Collect") and not isHolding() and (isCarrying() or bestBeltPet()) then
+		if not manual("Collect") and (isCarrying() or (not isHolding() and not mergePending() and bestBeltPet())) then
 			collectStep()
 		elseif not manual("Merge") and player:GetAttribute("Perk_AutoMerge") ~= true then
 			mergeStep()
@@ -1239,14 +1333,14 @@ function Framework.AddScript(Window, Gui)
 	end
 
 	createSetting("Section", { Name = "Pet Punch Movement", Description = "How automation moves", Expanded = true })
-	local modeDropdown = createSetting("Dropdown", { Name = "Movement Mode", Description = "Used by collect, merge, train and move buttons", Options = { "Click To Move", "Tween", "Teleport" }, CurrentOption = "Teleport", Flag = "PPS_Mode", Callback = function(option)
+	local modeDropdown = createSetting("Dropdown", { Name = "Movement Mode", Description = "Used by collect, merge, train and move buttons", Options = { "Click To Move", "Tween", "Teleport" }, CurrentOption = "Click To Move", Flag = "PPS_MoveMode", Callback = function(option)
 		settings.mode = option
 	end })
-	settings.mode = modeDropdown.State() or "Teleport"
+	settings.mode = modeDropdown.State() or "Click To Move"
 	createSetting("Slider", { Name = "Movement Speed", Description = "Speed for Click To Move and Tween", Range = { 16, 100 }, Increment = 1, CurrentValue = 32, Flag = "PPS_Speed", Callback = function(value)
 		settings.speed = value
 	end })
-	createSetting("Slider", { Name = "Pickup Hold", Description = "Time to stay beside a pet before picking it up", Range = { 0, 5 }, Increment = 0.5, CurrentValue = 3, Suffix = "s", Flag = "PPS_Hold", Callback = function(value)
+	createSetting("Slider", { Name = "Pickup Hold", Description = "How long the Pick up prompt is held", Range = { 0, 5 }, Increment = 0.5, CurrentValue = 3, Suffix = "s", Flag = "PPS_Hold", Callback = function(value)
 		settings.hold = value
 	end })
 	pcall(function()
@@ -1278,7 +1372,7 @@ function Framework.AddScript(Window, Gui)
 	farmTab:CreateSection({ Name = "Master", Description = "Full progression" })
 	addToggle(farmTab, "Master", "Auto Progress", "Claim, buy, collect, merge and train in order. Moves your character", setMaster)
 	farmTab:CreateSection({ Name = "Pets", Description = "Collect and manage" })
-	addAutomation(farmTab, "Collect", "Auto Collect Pets", "Holds beside your best liftable belt pet, then delivers it home")
+	addAutomation(farmTab, "Collect", "Auto Collect Pets", "Follows your best belt pet, holds Pick up, then returns to base. Auto Merge goes first")
 	addAutomation(farmTab, "Merge", "Auto Merge Pets", "Moves between twin pets in your pen")
 	addAutomation(farmTab, "EquipBest", "Auto Equip Best", "Places your best inventory pets")
 	addAutomation(farmTab, "Sell", "Auto Sell", "Sells non limited inventory pets up to the sell tier")
