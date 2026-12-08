@@ -495,7 +495,7 @@ function Framework.AddScript(Window, Gui)
 		},
 	}
 
- 	GameData.Creatures = {}
+	GameData.Creatures = {}
 	for _, row in ipairs(GameData.CreatureIndex) do
 		GameData.Creatures[row[1]] = {shown = row[2], stage = row[3], tier = row[4], rig = row[5], on = row[6]}
 	end
@@ -603,6 +603,7 @@ function Framework.AddScript(Window, Gui)
 	local statsDirty = true
 	local lastPurchase = 0
 	local lastInvalidClick = 0
+	local lastSync = 0
 	local currentLeaderstats = nil
 	local idleConn = nil
 	local inventoryModule = nil
@@ -1101,7 +1102,7 @@ function Framework.AddScript(Window, Gui)
 		setMarker(nil)
 	end))
 
- 	local function addHerd(entry)
+	local function addHerd(entry)
 		if type(entry) ~= "table" or type(entry.Id) ~= "number" or type(entry.T0) ~= "number" or type(entry.Name) ~= "string" then
 			return
 		end
@@ -1113,6 +1114,25 @@ function Framework.AddScript(Window, Gui)
 		recentlyShot[herdId] = nil
 	end
 
+	local function pruneHerds()
+		local now = Workspace:GetServerTimeNow()
+		for herdId, entry in pairs(herds) do
+			if not GameData.Formulas.herdPosition(entry, now) then
+				herds[herdId] = nil
+				recentlyShot[herdId] = nil
+			end
+		end
+	end
+
+	local function onRefused(herdId, reason)
+		local reasons = GameData.Herd.RefusalReasons
+		if reason == reasons.Gone or reason == reasons.Yours then
+			removeHerd(herdId)
+		elseif herds[herdId] then
+			recentlyShot[herdId] = os.clock()
+		end
+	end
+
 	if remotes.HerdSpawn then
 		track(remotes.HerdSpawn.OnClientEvent:Connect(addHerd))
 	end
@@ -1120,7 +1140,7 @@ function Framework.AddScript(Window, Gui)
 		track(remotes.HerdKill.OnClientEvent:Connect(removeHerd))
 	end
 	if remotes.HerdRefused then
-		track(remotes.HerdRefused.OnClientEvent:Connect(removeHerd))
+		track(remotes.HerdRefused.OnClientEvent:Connect(onRefused))
 	end
 
 	local function seedHerds()
@@ -1129,7 +1149,15 @@ function Framework.AddScript(Window, Gui)
 		if not listRemote or type(reach) ~= "number" then
 			return
 		end
-		for stage = 1, math.min(reach, GameData.Herd.MaxStagesDrawn) do
+		local limit = math.min(reach, GameData.Herd.MaxStagesDrawn)
+		local watched = {}
+		for stage = 1, limit do
+			table.insert(watched, stage)
+		end
+		if remotes.HerdWatch then
+			send("HerdWatch", watched)
+		end
+		for stage = 1, limit do
 			local ok, result = fire(listRemote, stage)
 			if ok and type(result) == "table" then
 				for _, entry in ipairs(result) do
@@ -1142,6 +1170,10 @@ function Framework.AddScript(Window, Gui)
 	local function shootOnce(ignoreRarity)
 		if not getCharacter() or not scopeReach then
 			return
+		end
+		if os.clock() - lastSync > 12 then
+			lastSync = os.clock()
+			task.spawn(seedHerds)
 		end
 		local now = Workspace:GetServerTimeNow()
 		local minRank = ignoreRarity and 1 or (GameData.TierRank[state.minRarityShoot] or 1)
@@ -1260,11 +1292,17 @@ function Framework.AddScript(Window, Gui)
 		if not inventoryState or type(inventoryState.MaxEquipped) ~= "number" or inventoryState.MaxEquipped <= 0 then
 			return
 		end
+		local equipped = 0
+		local hasUnequipped = false
 		for _, pet in ipairs(inventoryState.Pets) do
-			if pet.Equipped ~= true then
-				send("EggAction", "EquipBest")
-				return
+			if pet.Equipped == true then
+				equipped = equipped + 1
+			else
+				hasUnequipped = true
 			end
+		end
+		if hasUnequipped and equipped < inventoryState.MaxEquipped then
+			send("EggAction", "EquipBest")
 		end
 	end
 
@@ -1411,7 +1449,7 @@ function Framework.AddScript(Window, Gui)
 		for _ in pairs(herds) do
 			tracked = tracked + 1
 		end
-		local active = toggles.AutoShoot and toggles.AutoShoot.State() or toggles.KillAll and toggles.KillAll.State()
+		local active = (toggles.AutoShoot and toggles.AutoShoot.State()) or (toggles.KillAll and toggles.KillAll.State())
 		local points = LocalPlayer:GetAttribute(GameData.Scope.PointsAttribute)
 		local requirement = "No data"
 		if type(points) == "number" then
@@ -1422,7 +1460,7 @@ function Framework.AddScript(Window, Gui)
 				requirement = "Maximum range reached"
 			end
 		end
-		return string.format("Stage: %s\nAnimals alive: %d of %d\nTarget: %s\nState: %s\nNext requirement: %s", stageName, tracked, tracked, state.targetPriority, active and "Attacking" or "Idle", requirement)
+		return string.format("Stage: %s\nAnimals tracked: %d\nTarget: %s\nState: %s\nNext requirement: %s", stageName, tracked, state.targetPriority, active and "Attacking" or "Idle", requirement)
 	end
 
 	local tabs = {}
@@ -1480,6 +1518,7 @@ function Framework.AddScript(Window, Gui)
 				shootOnce(false)
 			end)
 			if on then
+				lastSync = os.clock()
 				task.spawn(seedHerds)
 			end
 		end,
@@ -1527,6 +1566,7 @@ function Framework.AddScript(Window, Gui)
 		Description = "Requests the animal list for reached stages",
 		Interact = "Refresh",
 		Callback = function()
+			lastSync = os.clock()
 			task.spawn(seedHerds)
 		end,
 	})
@@ -1547,6 +1587,7 @@ function Framework.AddScript(Window, Gui)
 				shootOnce(true)
 			end)
 			if on then
+				lastSync = os.clock()
 				task.spawn(seedHerds)
 			end
 		end,
@@ -1611,7 +1652,7 @@ function Framework.AddScript(Window, Gui)
 	tabs.Shop:CreateSection({Name = "Animals", Description = "Equip and sell animals"})
 	addToggle(tabs.Shop, "AutoEquipPets", {
 		Name = "Auto Equip Best Animals",
-		Description = "Fires Equip Best when unequipped animals exist, REMOTE-ONLY",
+		Description = "Fires Equip Best when free slots and unequipped animals exist, REMOTE-ONLY",
 		CurrentValue = false,
 		Callback = function(on)
 			setLoop("AutoEquipPets", on, function()
@@ -2053,18 +2094,23 @@ function Framework.AddScript(Window, Gui)
 		setLoop("ProgressRefresh", true, function()
 			return 1
 		end, function()
+			pruneHerds()
 			goalController:SetContent(nextGoalText())
 			stageController:SetContent(stageStatusText())
 		end)
 	end
+
+	local keepOnStop = {LuckySnipe = true, ShowMarker = true, AntiAfk = true, UsePathfinding = true}
 
 	tabs.Utils:CreateButton({
 		Name = "Stop All Automation",
 		Description = "Turns every automation off and clears queued movement",
 		Interact = "Stop",
 		Callback = function()
-			for _, object in pairs(toggles) do
-				pcall(object.Set, false)
+			for key, object in pairs(toggles) do
+				if not keepOnStop[key] then
+					pcall(object.Set, false)
+				end
 			end
 			for name in pairs(generation) do
 				generation[name] = generation[name] + 1
@@ -2106,6 +2152,9 @@ function Framework.AddScript(Window, Gui)
 			summary = summary .. " (" .. table.concat(missingNames, ", ", 1, math.min(3, #missingNames)) .. ")"
 		end
 		Gui:Notify({Title = "Startup Check", Content = summary, Duration = 4})
+		if not scopeReach then
+			Gui:Notify({Title = "Scope Reach", Content = "ScopeReach module not found, shooting is disabled", Duration = 4})
+		end
 	end
 
 	local function unload()
@@ -2134,6 +2183,7 @@ function Framework.AddScript(Window, Gui)
 			marker = nil
 		end
 		table.clear(herds)
+		table.clear(recentlyShot)
 	end
 
 	return {Tabs = tabs, Unload = unload}
