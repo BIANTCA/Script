@@ -2051,6 +2051,51 @@ function Framework.AddScript(Window, Gui)
 		end
 	end
 
+	local AutoTouch = { entries = {}, known = {}, warned = false }
+
+	local function touchFunction()
+		local ok, fn = pcall(function()
+			return firetouchinterest
+		end)
+		if ok and typeof(fn) == "function" then
+			return fn
+		end
+		return nil
+	end
+
+	local function autoTouchStep()
+		local fire = touchFunction()
+		if not fire then
+			if not AutoTouch.warned then
+				AutoTouch.warned = true
+				notify("Auto", "Executor does not support firetouchinterest", 4)
+			end
+			return
+		end
+		local _, _, root = getCharacter()
+		if not root then
+			return
+		end
+		for _, entry in ipairs(AutoTouch.entries) do
+			if FarmState.Flags[entry.key] and entry.part.Parent then
+				pcall(function()
+					fire(root, entry.part, 0)
+					task.wait()
+					fire(root, entry.part, 1)
+				end)
+			end
+		end
+	end
+
+	local function autoTouchActive()
+		for _, entry in ipairs(AutoTouch.entries) do
+			if FarmState.Flags[entry.key] then
+				return true
+			end
+		end
+		return false
+	end
+
 	local function startLoops()
 		setLoop("ActionSequencer", nil, function()
 			return 0.05
@@ -2070,6 +2115,9 @@ function Framework.AddScript(Window, Gui)
 		setLoop("TouchTrigger", anyTouchEnabled, function()
 			return FarmState.Numbers.TouchDelay + jitter()
 		end, touchStep)
+		setLoop("AutoTouch", autoTouchActive, function()
+			return math.max(FarmState.Numbers.RemoteLoopDelay, 0.1) + jitter()
+		end, autoTouchStep)
 		for _, action in ipairs(Actions) do
 			if action.direct then
 				setLoop("Direct_" .. action.name, function()
@@ -2564,6 +2612,62 @@ function Framework.AddScript(Window, Gui)
 		end)
 	end
 
+	local function touchFullPath(instance)
+		local names = {}
+		local node = instance
+		while node and node ~= game do
+			table.insert(names, 1, node.Name)
+			node = node.Parent
+		end
+		return table.concat(names, "/")
+	end
+
+	local function buildAutoTab()
+		local tab = addTab("Auto", "Touch interests inside your assigned plot")
+		local function addTouch(transmitter)
+			if AutoTouch.known[transmitter] or not transmitter.Parent or not transmitter.Parent:IsA("BasePart") then
+				return
+			end
+			AutoTouch.known[transmitter] = true
+			local path = touchFullPath(transmitter)
+			local key = "Touch_" .. path
+			table.insert(AutoTouch.entries, { key = key, part = transmitter.Parent })
+			addToggle(tab, key, transmitter.Parent.Name, path, false, true)
+		end
+		task.spawn(function()
+			local plotName = nil
+			local waited = 0
+			while not unloaded and waited < 30 do
+				plotName = LocalPlayer:GetAttribute("assignedPlot")
+				if type(plotName) == "string" and plotName ~= "" then
+					break
+				end
+				task.wait(0.5)
+				waited = waited + 0.5
+			end
+			if unloaded or type(plotName) ~= "string" then
+				notify("Auto", "assignedPlot attribute not found", 4)
+				return
+			end
+			local plots = Workspace:WaitForChild(GameData.Names.PlotsFolder, 10)
+			local plot = plots and plots:WaitForChild(plotName, 10)
+			if not plot or unloaded then
+				notify("Auto", "Plot " .. plotName .. " not found", 4)
+				return
+			end
+			for _, descendant in ipairs(plot:GetDescendants()) do
+				if descendant:IsA("TouchTransmitter") then
+					pcall(addTouch, descendant)
+				end
+			end
+			track(plot.DescendantAdded:Connect(function(descendant)
+				if descendant:IsA("TouchTransmitter") then
+					pcall(addTouch, descendant)
+				end
+			end))
+		end)
+	end
+
 	local function buildTabs()
 		runSetup("StatisticsTab", buildStatisticsTab)
 		runSetup("FarmTab", buildFarmTab)
@@ -2573,6 +2677,7 @@ function Framework.AddScript(Window, Gui)
 		runSetup("EmployeesTab", buildEmployeesTab)
 		runSetup("TeleportTab", buildTeleportTab)
 		runSetup("UtilsTab", buildUtilsTab)
+		runSetup("AutoTab", buildAutoTab)
 		runSetup("ExperimentalTab", buildExperimentalTab)
 	end
 
