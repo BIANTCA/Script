@@ -640,9 +640,6 @@ function Framework.AddScript(Window, Gui)
 		minRaritySell = RarityOrder[1],
 		sellThreshold = 20,
 		targetPriority = "Best Value",
-		aimCamera = true,
-		autoFire = true,
-		autoPad = true,
 		shotDelay = 0.4,
 		equipDelay = 6,
 		sellDelay = 3,
@@ -1311,7 +1308,7 @@ function Framework.AddScript(Window, Gui)
 	end
 
 	local function ensureShootPad()
-		if buyingActive or sellingActive or not state.autoPad or isHunting() or os.clock() - lastPadAttempt < 10 then
+		if buyingActive or sellingActive or isHunting() or os.clock() - lastPadAttempt < 10 then
 			return
 		end
 		if not getCharacter() then
@@ -1348,7 +1345,7 @@ function Framework.AddScript(Window, Gui)
 	end
 
 	local function returnToOrigin()
-		local shooting = (toggles.AutoShoot and toggles.AutoShoot.State()) or (toggles.KillAll and toggles.KillAll.State())
+		local shooting = toggles.AutoShoot and toggles.AutoShoot.State()
 		if shooting or not shootOrigin then
 			return
 		end
@@ -1362,7 +1359,7 @@ function Framework.AddScript(Window, Gui)
 		end)
 	end
 
-	local function shootOnce(ignoreRarity)
+	local function shootOnce()
 		if buyingActive or sellingActive then
 			aimTarget = nil
 			return
@@ -1379,7 +1376,7 @@ function Framework.AddScript(Window, Gui)
 			return
 		end
 		local now = Workspace:GetServerTimeNow()
-		local minRank = ignoreRarity and 1 or (GameData.TierRank[state.minRarityShoot] or 1)
+		local minRank = GameData.TierRank[state.minRarityShoot] or 1
 		local best = nil
 		for herdId, entry in pairs(herds) do
 			local position = GameData.Formulas.herdPosition(entry, now)
@@ -1405,21 +1402,16 @@ function Framework.AddScript(Window, Gui)
 			return
 		end
 		local target = best.entry
-		if state.aimCamera or isHunting() then
-			aimAt(best.position)
-			local started = os.clock()
-			while os.clock() - started < 0.3 and not aimAligned(best.position) do
-				task.wait(0.03)
-				local tracked = herds[target.Id] and GameData.Formulas.herdPosition(target, Workspace:GetServerTimeNow())
-				if not tracked then
-					return
-				end
-				best.position = tracked
-				aimAt(tracked)
+		aimAt(best.position)
+		local started = os.clock()
+		while os.clock() - started < 0.3 and not aimAligned(best.position) do
+			task.wait(0.03)
+			local tracked = herds[target.Id] and GameData.Formulas.herdPosition(target, Workspace:GetServerTimeNow())
+			if not tracked then
+				return
 			end
-		end
-		if not state.autoFire then
-			return
+			best.position = tracked
+			aimAt(tracked)
 		end
 		local finalPosition = herds[target.Id] and GameData.Formulas.herdPosition(target, Workspace:GetServerTimeNow())
 		if not finalPosition then
@@ -1434,16 +1426,6 @@ function Framework.AddScript(Window, Gui)
 		if send("ShotFx", finalPosition) and send("HerdShoot", target.Id, luckyOn) then
 			recentlyShot[target.Id] = os.clock()
 		end
-	end
-
-	local function nextGun()
-		local owned = GameData.Formulas.ownedGuns(LocalPlayer:GetAttribute(GameData.Attributes.OwnedGuns))
-		for _, gun in ipairs(GameData.GunOrder) do
-			if not owned[gun.Id] then
-				return gun
-			end
-		end
-		return nil
 	end
 
 	local function gunPrice(gun)
@@ -1789,69 +1771,10 @@ function Framework.AddScript(Window, Gui)
 		return table.concat(lines, "\n")
 	end
 
-	local function nextGoalText()
-		local lines = {}
-		local current = money()
-		local gun = nextGun()
-		if gun then
-			local price = gunPrice(gun)
-			table.insert(lines, string.format("Gun %s: %s / %s, remaining %s", gun.Name, formatNumber(current), formatNumber(price), formatNumber(math.max(price - current, 0))))
-		end
-		local afkNext = GameData.AfkStation.Levels[afkLevel() + 1]
-		if afkNext then
-			table.insert(lines, string.format("AFK %s: %s / %s, remaining %s", afkNext.Name, formatNumber(current), formatNumber(afkNext.Price), formatNumber(math.max(afkNext.Price - current, 0))))
-		end
-		local points = LocalPlayer:GetAttribute(GameData.Scope.PointsAttribute)
-		if type(points) == "number" then
-			local nextStage = GameData.Stages[GameData.Formulas.reachedStage(points) + 1]
-			if nextStage then
-				table.insert(lines, string.format("Range stage %d: %s / %s points, remaining %s", nextStage.Order, formatNumber(points), formatNumber(nextStage.ScopePoints), formatNumber(math.max(nextStage.ScopePoints - points, 0))))
-			end
-		end
-		local farmLevel = LocalPlayer:GetAttribute(GameData.Attributes.FarmLevel)
-		local farmPrice = type(farmLevel) == "number" and GameData.Farm.Prices[farmLevel + 1]
-		if farmPrice then
-			table.insert(lines, string.format("Farm level %d: %s / %s, remaining %s", farmLevel + 1, formatNumber(current), formatNumber(farmPrice), formatNumber(math.max(farmPrice - current, 0))))
-		end
-		if #lines == 0 then
-			return "No data"
-		end
-		return table.concat(lines, "\n")
-	end
-
-	local function stageStatusText()
-		local reach = LocalPlayer:GetAttribute(GameData.Attributes.ReachStage)
-		local stageName = "Unknown"
-		if type(reach) == "number" then
-			local stages = Workspace:FindFirstChild(GameData.Paths.WorkspaceStages)
-			local stageModel = stages and stages:FindFirstChild("Stage" .. reach)
-			local nameValue = stageModel and stageModel:GetAttribute(GameData.Attributes.StageName)
-			stageName = type(nameValue) == "string" and nameValue or ("Stage " .. reach)
-		end
-		local tracked = 0
-		for _ in pairs(herds) do
-			tracked = tracked + 1
-		end
-		local active = toggles.AutoShoot and toggles.AutoShoot.State() or toggles.KillAll and toggles.KillAll.State()
-		local points = LocalPlayer:GetAttribute(GameData.Scope.PointsAttribute)
-		local requirement = "No data"
-		if type(points) == "number" then
-			local nextStage = GameData.Stages[GameData.Formulas.reachedStage(points) + 1]
-			if nextStage then
-				requirement = string.format("%s points for stage %d", formatNumber(nextStage.ScopePoints), nextStage.Order)
-			else
-				requirement = "Maximum range reached"
-			end
-		end
-		return string.format("Stage: %s\nAnimals alive: %d of %d\nTarget: %s\nState: %s\nNext requirement: %s", stageName, tracked, tracked, state.targetPriority, active and "Attacking" or "Idle", requirement)
-	end
-
 	local tabs = {}
 	tabs.Statistics = Window:CreateTab("Statistics", 4483362458)
 	tabs.AutoFarm = Window:CreateTab("Auto Farm", 4483362458)
-	tabs.Stages = Window:CreateTab("Stages", 4483362458)
 	tabs.Shop = Window:CreateTab("Shop and Eggs", 4483362458)
-	tabs.Progress = Window:CreateTab("Rebirth and Progress", 4483362458)
 	tabs.Teleport = Window:CreateTab("Teleport", 4483362458)
 	tabs.Utils = Window:CreateTab("Utils", 4483362458)
 	tabs.Experimental = Window:CreateTab("Experimental", 4483362458)
@@ -1898,7 +1821,7 @@ function Framework.AddScript(Window, Gui)
 			setLoop("AutoShoot", on, function()
 				return rateInterval("HerdShoot", state.shotDelay)
 			end, function()
-				shootOnce(false)
+				shootOnce()
 			end)
 			if on then
 				task.spawn(seedHerds)
@@ -1933,48 +1856,6 @@ function Framework.AddScript(Window, Gui)
 		end,
 	})
 	state.targetPriority = priorityDropdown.State() or "Best Value"
-	tabs.AutoFarm:CreateToggle({
-		Name = "Auto Enter Shooting Pad",
-		Description = "Moves onto the shooting pad with the selected movement method when not scoped",
-		Flag = "SH_AutoPad",
-		CurrentValue = true,
-		Callback = function(on)
-			state.autoPad = on
-			if not on then
-				removeJobs("ShootPad")
-			end
-		end,
-	})
-	tabs.AutoFarm:CreateButton({
-		Name = "Go To Shooting Pad",
-		Description = "Moves onto the nearest shooting pad once so the game scopes you in",
-		Interact = "Go",
-		Callback = function()
-			lastPadAttempt = 0
-			local previous = state.autoPad
-			state.autoPad = true
-			ensureShootPad()
-			state.autoPad = previous
-		end,
-	})
-	tabs.AutoFarm:CreateToggle({
-		Name = "Aim Camera",
-		Description = "Turns the camera onto the chosen target before firing, also while scoped",
-		Flag = "SH_AimCamera",
-		CurrentValue = true,
-		Callback = function(on)
-			state.aimCamera = on
-		end,
-	})
-	tabs.AutoFarm:CreateToggle({
-		Name = "Auto Fire After Aim",
-		Description = "Fires automatically once the camera is aligned with the target",
-		Flag = "SH_AutoFire",
-		CurrentValue = true,
-		Callback = function(on)
-			state.autoFire = on
-		end,
-	})
 	tabs.AutoFarm:CreateSlider({
 		Name = "Shot Delay",
 		Description = "Seconds between shots, never below the game cooldown",
@@ -1987,58 +1868,6 @@ function Framework.AddScript(Window, Gui)
 			state.shotDelay = value
 		end,
 	})
-	tabs.AutoFarm:CreateButton({
-		Name = "Refresh Animals",
-		Description = "Requests the animal list for reached stages",
-		Interact = "Refresh",
-		Callback = function()
-			task.spawn(seedHerds)
-		end,
-	})
-
-	local _, _, _, stageController = tabs.Stages:CreateParagraph({
-		Title = "Stage Status",
-		Content = "No data",
-	})
-	tabs.Stages:CreateSection({Name = "Combat", Description = "Animals have no health, a shot catches them"})
-	addToggle(tabs.Stages, "KillAll", {
-		Name = "Kill All Mobs",
-		Description = "Shoots every animal in range regardless of rarity, REMOTE-ONLY",
-		CurrentValue = false,
-		Callback = function(on)
-			setLoop("KillAll", on, function()
-				return rateInterval("HerdShoot", state.shotDelay)
-			end, function()
-				shootOnce(true)
-			end)
-			if on then
-				task.spawn(seedHerds)
-			else
-				returnToOrigin()
-			end
-		end,
-	})
-	addToggle(tabs.Stages, "AutoStage", {
-		Name = "Auto Stage",
-		Description = "Unverified: stage entry is not defined in the files",
-		CurrentValue = false,
-		Callback = function(on)
-			if on then
-				notifyOnce("unverified_stage", "Auto Stage", "Unverified: needs more data")
-			end
-		end,
-	})
-	addToggle(tabs.Stages, "AutoAdvance", {
-		Name = "Auto Advance",
-		Description = "Unverified: advancing depends on Scope points, no remote found",
-		CurrentValue = false,
-		Callback = function(on)
-			if on then
-				notifyOnce("unverified_advance", "Auto Advance", "Unverified: needs more data")
-			end
-		end,
-	})
-
 	tabs.Shop:CreateSection({Name = "Guns", Description = "Buy and equip guns"})
 	addToggle(tabs.Shop, "AutoBuyGun", {
 		Name = "Auto Buy Gun",
@@ -2164,33 +1993,6 @@ function Framework.AddScript(Window, Gui)
 					send("EggAction", "SellAll")
 				end,
 			})
-		end,
-	})
-
-	local _, _, _, goalController = tabs.Progress:CreateParagraph({
-		Title = "Next Goal",
-		Content = "No data",
-	})
-	tabs.Progress:CreateSection({Name = "Auto Progress", Description = "Follows the earn, spend, equip chain"})
-	addToggle(tabs.Progress, "AutoProgress", {
-		Name = "Auto Progress",
-		Description = "Enables shooting, animal equip, gun buy, gun equip and AFK upgrade together",
-		CurrentValue = false,
-		Callback = function(on)
-			for _, key in ipairs(GameData.PriorityChain) do
-				local object = toggles[key]
-				if object then
-					object.Set(on)
-				end
-			end
-		end,
-	})
-	addToggle(tabs.Progress, "LuckySnipe", {
-		Name = "Lucky Snipe",
-		Description = "Uses owned Lucky Snipes on shots, sends the game switch",
-		CurrentValue = LocalPlayer:GetAttribute(GameData.LuckySnipe.OffAttribute) ~= true,
-		Callback = function(on)
-			send("LuckySnipeSwitch", on)
 		end,
 	})
 
@@ -2533,12 +2335,6 @@ function Framework.AddScript(Window, Gui)
 				statsDirty = false
 				rebuildStatistics()
 			end
-		end)
-		setLoop("ProgressRefresh", true, function()
-			return 1
-		end, function()
-			goalController:SetContent(nextGoalText())
-			stageController:SetContent(stageStatusText())
 		end)
 	end
 
