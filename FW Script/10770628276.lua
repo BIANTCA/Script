@@ -2232,7 +2232,7 @@ function Framework.AddScript(Window, Gui)
 			return
 		end
 		for _, entry in ipairs(TouchState.entries) do
-			local object = addToggle(TouchState.tab, "Touch_" .. entry.title, entry.title, "Touches the part " .. entry.part.Name .. " in your plot repeatedly", false, true)
+			local object = addToggle(TouchState.tab, "Touch_" .. entry.title, entry.title, "Path: " .. entry.part:GetFullName(), false, true)
 			table.insert(TouchState.objects, object)
 		end
 	end
