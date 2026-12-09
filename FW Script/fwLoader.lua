@@ -149,7 +149,7 @@ for _, g in ipairs(GAMES) do
 
     Gui:CreateSettingsSection({
         Name = g.Name .. (isCurrent and "  [CURRENT]" or ""),
-        Description = "GameId " .. tostring(g.GameId) .. "  |  Needs GUI version " .. tostring(g.Version),
+        Description = "GameId " .. tostring(g.GameId) .. "  | Script Version " .. tostring(g.Version),
         Expanded = false,
     })
 
