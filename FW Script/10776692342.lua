@@ -4,9 +4,7 @@ function Framework.AddScript(Window, Gui)
 	local Players = game:GetService("Players")
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 	local TweenService = game:GetService("TweenService")
-	local UserInputService = game:GetService("UserInputService")
 	local CollectionService = game:GetService("CollectionService")
-	local PathfindingService = game:GetService("PathfindingService")
 	local Workspace = game:GetService("Workspace")
 	local RunService = game:GetService("RunService")
 	local LocalPlayer = Players.LocalPlayer
@@ -592,9 +590,6 @@ function Framework.AddScript(Window, Gui)
 		AfkUpgrade = {path = {"Remotes", "AfkUpgrade"}, kind = "RemoteEvent", params = {}, minInterval = 0.5, status = "partially verified"},
 		AfkBoost = {path = {"Remotes", "AfkBoost"}, kind = "RemoteEvent", params = {}, minInterval = 2.5, status = "partially verified"},
 		AfkLeave = {path = {"Remotes", "AfkLeave"}, kind = "RemoteEvent", params = {}, minInterval = 0.5, status = "verified"},
-		LuckySnipeSwitch = {path = {"Remotes", "LuckySnipeSwitch"}, kind = "RemoteEvent", params = {{name = "enabled", type = "boolean"}}, minInterval = 0.5, status = "verified"},
-		RedeemCode = {path = {"Remotes", "RedeemCode"}, kind = "RemoteFunction", params = {{name = "code", type = "string"}}, minInterval = 1, status = "partially verified"},
-		PlacePetAuto = {path = {"Remotes", "EggAction"}, kind = "RemoteEvent", params = {{name = "position", type = "Vector3"}}, minInterval = 0.6, status = "unverified"},
 	}
 
 	local connections = {}
@@ -606,11 +601,9 @@ function Framework.AddScript(Window, Gui)
 	local lastFire = {}
 	local herds = {}
 	local recentlyShot = {}
-	local targets = {}
 	local unloaded = false
 	local statsDirty = true
 	local lastPurchase = 0
-	local lastInvalidClick = 0
 	local currentLeaderstats = nil
 	local idleConn = nil
 	local inventoryModule = nil
@@ -624,7 +617,6 @@ function Framework.AddScript(Window, Gui)
 	local sellingActive = false
 	local shootOrigin = nil
 	local lastEquipBest = 0
-	local marker = nil
 	local activeTween = nil
 
 	local state = {
@@ -632,14 +624,9 @@ function Framework.AddScript(Window, Gui)
 		tweenSpeed = 60,
 		arrivalDistance = 4,
 		moveTimeout = 8,
-		usePathfinding = false,
-		showMarker = true,
-		clickDestination = false,
-		selectedTarget = nil,
 		minRarityShoot = RarityOrder[1],
 		minRaritySell = RarityOrder[1],
-		sellThreshold = 20,
-		targetPriority = "Best Value",
+		sellThreshold = 5,
 		shotDelay = 0.4,
 		equipDelay = 6,
 		sellDelay = 3,
@@ -868,30 +855,6 @@ function Framework.AddScript(Window, Gui)
 		end
 	end
 
-	local function setMarker(position)
-		if not position or not state.showMarker then
-			if marker then
-				marker.Transparency = 1
-			end
-			return
-		end
-		if not marker then
-			marker = Instance.new("Part")
-			marker.Name = "DestinationMarker"
-			marker.Anchored = true
-			marker.CanCollide = false
-			marker.CanQuery = false
-			marker.CanTouch = false
-			marker.Material = Enum.Material.Neon
-			marker.Shape = Enum.PartType.Ball
-			marker.Size = Vector3.new(1.5, 1.5, 1.5)
-			marker.Color = Color3.fromRGB(0, 200, 220)
-			marker.Parent = Workspace
-		end
-		marker.Position = position
-		marker.Transparency = 0.2
-	end
-
 	local function distanceTo(position)
 		local _, _, rootPart = getCharacter()
 		if not rootPart then
@@ -946,18 +909,6 @@ function Framework.AddScript(Window, Gui)
 			return tweenTo()
 		end
 		local points = {position}
-		if state.usePathfinding then
-			local path = PathfindingService:CreatePath()
-			local okPath = pcall(function()
-				path:ComputeAsync(rootPart.Position, position)
-			end)
-			if okPath and path.Status == Enum.PathStatus.Success then
-				points = {}
-				for _, waypoint in ipairs(path:GetWaypoints()) do
-					table.insert(points, waypoint.Position)
-				end
-			end
-		end
 		local finished = false
 		local finishedConnection = humanoid.MoveToFinished:Connect(function()
 			finished = true
@@ -1002,7 +953,7 @@ function Framework.AddScript(Window, Gui)
 		return ok and result == true
 	end
 
-	local Priority = {ShootPad = 10, ReturnOrigin = 15, BuyGun = 20, SellPets = 25, MoveToSelected = 30, ManualClick = 100}
+	local Priority = {ShootPad = 10, ReturnOrigin = 15, BuyGun = 20, SellPets = 25}
 	local scheduler = {queue = {}, current = nil, origin = nil, lastOwner = nil, skipRestore = false}
 
 	local function removeJobs(owner)
@@ -1017,17 +968,13 @@ function Framework.AddScript(Window, Gui)
 	end
 
 	local function submitJob(owner, priority, key, run)
-		if owner == "ManualClick" then
-			removeJobs("ManualClick")
-		else
-			for _, queued in ipairs(scheduler.queue) do
-				if queued.owner == owner and queued.key == key then
-					return false
-				end
-			end
-			if scheduler.current and scheduler.current.owner == owner and scheduler.current.key == key and not scheduler.current.cancelled then
+		for _, queued in ipairs(scheduler.queue) do
+			if queued.owner == owner and queued.key == key then
 				return false
 			end
+		end
+		if scheduler.current and scheduler.current.owner == owner and scheduler.current.key == key and not scheduler.current.cancelled then
+			return false
 		end
 		table.insert(scheduler.queue, {owner = owner, priority = priority, key = key, run = run, cancelled = false, preempted = false, requeued = false})
 		local current = scheduler.current
@@ -1087,7 +1034,7 @@ function Framework.AddScript(Window, Gui)
 		}
 		pcall(job.run, context)
 		scheduler.current = nil
-		if job.owner == "ManualClick" or job.owner == "ShootPad" or job.owner == "ReturnOrigin" then
+		if job.owner == "ShootPad" or job.owner == "ReturnOrigin" then
 			scheduler.skipRestore = true
 		end
 		if job.preempted and not job.requeued then
@@ -1134,7 +1081,6 @@ function Framework.AddScript(Window, Gui)
 		if scheduler.current then
 			scheduler.current.cancelled = true
 		end
-		setMarker(nil)
 	end))
 
 	local function addHerd(entry)
@@ -1225,23 +1171,11 @@ function Framework.AddScript(Window, Gui)
 		if not b then
 			return true
 		end
-		if state.targetPriority == "Nearest" then
-			return a.distance < b.distance
-		end
-		if state.targetPriority == "Rarest First" then
-			if a.rank ~= b.rank then
-				return a.rank > b.rank
-			end
-			if a.value ~= b.value then
-				return a.value > b.value
-			end
-			return a.distance < b.distance
+		if a.rank ~= b.rank then
+			return a.rank > b.rank
 		end
 		if a.value ~= b.value then
 			return a.value > b.value
-		end
-		if a.rank ~= b.rank then
-			return a.rank > b.rank
 		end
 		return a.distance < b.distance
 	end
@@ -1583,8 +1517,8 @@ function Framework.AddScript(Window, Gui)
 		return list, inventoryState
 	end
 
-	local function belowKeepRarity(pet, minRank)
-		if minRank <= 1 then
+	local function sellCandidate(pet, mode, minRank)
+		if mode == "all" then
 			return true
 		end
 		local info = GameData.Creatures[pet.Animal]
@@ -1605,7 +1539,7 @@ function Framework.AddScript(Window, Gui)
 		return bestPad
 	end
 
-	local function sellPetsTick()
+	local function sellTick(mode)
 		if buyingActive or sellingActive then
 			return
 		end
@@ -1623,7 +1557,7 @@ function Framework.AddScript(Window, Gui)
 		local minRank = GameData.TierRank[state.minRaritySell] or 1
 		local count = 0
 		for _, pet in ipairs(list) do
-			if belowKeepRarity(pet, minRank) then
+			if sellCandidate(pet, mode, minRank) then
 				count = count + 1
 			end
 		end
@@ -1635,7 +1569,8 @@ function Framework.AddScript(Window, Gui)
 			notifyOnce("nosellpad", "Sell Pad", "No sell pad was found")
 			return
 		end
-		local queued = submitJob("SellPets", Priority.SellPets, "backpack", function(context)
+		local owner = mode == "all" and "SellAll" or "SellBelow"
+		local queued = submitJob(owner, Priority.SellPets, "backpack", function(context)
 			sellingActive = true
 			pcall(function()
 				local stand = pad.Position + Vector3.new(0, pad.Size.Y / 2 + 3, 0)
@@ -1648,8 +1583,7 @@ function Framework.AddScript(Window, Gui)
 				if context.cancelled() then
 					return
 				end
-				local keepRank = GameData.TierRank[state.minRaritySell] or 1
-				if keepRank <= 1 then
+				if mode == "all" then
 					send("EggAction", "SellAll")
 					task.wait(0.8)
 					return
@@ -1659,9 +1593,10 @@ function Framework.AddScript(Window, Gui)
 						return
 					end
 					local fresh = sellableList()
+					local keepRank = GameData.TierRank[state.minRaritySell] or 1
 					local target = nil
 					for _, pet in ipairs(fresh or {}) do
-						if belowKeepRarity(pet, keepRank) then
+						if sellCandidate(pet, mode, keepRank) then
 							target = pet
 							break
 						end
@@ -1843,19 +1778,6 @@ function Framework.AddScript(Window, Gui)
 		end,
 	})
 	state.minRarityShoot = rarityShootDropdown.State() or RarityOrder[1]
-	local priorityDropdown = tabs.AutoFarm:CreateDropdown({
-		Name = "Target Priority",
-		Description = "Best Value targets the highest income, then rarity. Rarest First targets rarity. Nearest targets the closest to center",
-		Options = {"Best Value", "Rarest First", "Nearest"},
-		CurrentOption = "Best Value",
-		Flag = "SH_TargetPriority",
-		Callback = function(option)
-			if type(option) == "string" then
-				state.targetPriority = option
-			end
-		end,
-	})
-	state.targetPriority = priorityDropdown.State() or "Best Value"
 	tabs.AutoFarm:CreateSlider({
 		Name = "Shot Delay",
 		Description = "Seconds between shots, never below the game cooldown",
@@ -1893,18 +1815,6 @@ function Framework.AddScript(Window, Gui)
 			end, equipGunTick)
 		end,
 	})
-	tabs.Shop:CreateSlider({
-		Name = "Buy Delay",
-		Description = "Seconds between purchase checks",
-		Range = {1, 30},
-		Increment = 1,
-		CurrentValue = 2,
-		Suffix = "s",
-		Flag = "SH_BuyDelay",
-		Callback = function(value)
-			state.buyDelay = value
-		end,
-	})
 	tabs.Shop:CreateSection({Name = "Animals", Description = "Equip and sell animals"})
 	addToggle(tabs.Shop, "AutoEquipPets", {
 		Name = "Auto Equip Best Animals",
@@ -1916,21 +1826,9 @@ function Framework.AddScript(Window, Gui)
 			end, equipPetsTick)
 		end,
 	})
-	tabs.Shop:CreateSlider({
-		Name = "Equip Delay",
-		Description = "Seconds between equip checks",
-		Range = {3, 60},
-		Increment = 1,
-		CurrentValue = 6,
-		Suffix = "s",
-		Flag = "SH_EquipDelay",
-		Callback = function(value)
-			state.equipDelay = value
-		end,
-	})
 	local raritySellDropdown = tabs.Shop:CreateDropdown({
 		Name = "Minimum Rarity",
-		Description = "Common sells the whole backpack with Sell All, a higher rarity sells only animals below it",
+		Description = "Animals below this rarity are sold by Auto Sell Below Minimum Rarity",
 		Options = table.clone(RarityOrder),
 		CurrentOption = RarityOrder[1],
 		Flag = "SH_MinRaritySell",
@@ -1941,42 +1839,36 @@ function Framework.AddScript(Window, Gui)
 		end,
 	})
 	state.minRaritySell = raritySellDropdown.State() or RarityOrder[1]
-	addToggle(tabs.Shop, "AutoSellPets", {
-		Name = "Auto Sell Animals",
-		Description = "Equips the best animals, goes to the sell pad and sells the backpack once enough animals are waiting",
+	addToggle(tabs.Shop, "AutoSellAll", {
+		Name = "Auto Sell All Animals",
+		Description = "Equips the best animals, goes to the sell pad and sells the whole backpack once 5 animals are waiting",
 		CurrentValue = true,
 		Callback = function(on)
-			setLoop("AutoSellPets", on, function()
+			setLoop("AutoSellAll", on, function()
 				return rateInterval("EggAction", state.sellDelay)
-			end, sellPetsTick)
+			end, function()
+				sellTick("all")
+			end)
 			if not on then
-				removeJobs("SellPets")
+				removeJobs("SellAll")
 				sellingActive = false
 			end
 		end,
 	})
-	tabs.Shop:CreateSlider({
-		Name = "Sell Delay",
-		Description = "Seconds between backpack checks",
-		Range = {1, 30},
-		Increment = 1,
-		CurrentValue = 3,
-		Suffix = "s",
-		Flag = "SH_SellDelay",
-		Callback = function(value)
-			state.sellDelay = value
-		end,
-	})
-	tabs.Shop:CreateSlider({
-		Name = "Backpack Threshold",
-		Description = "Sells when this many sellable animals are in the backpack",
-		Range = {1, 200},
-		Increment = 1,
-		CurrentValue = 20,
-		Suffix = " animals",
-		Flag = "SH_SellThreshold",
-		Callback = function(value)
-			state.sellThreshold = value
+	addToggle(tabs.Shop, "AutoSellBelow", {
+		Name = "Auto Sell Below Minimum Rarity",
+		Description = "Sells only backpack animals below Minimum Rarity once 5 of them are waiting",
+		CurrentValue = false,
+		Callback = function(on)
+			setLoop("AutoSellBelow", on, function()
+				return rateInterval("EggAction", state.sellDelay)
+			end, function()
+				sellTick("below")
+			end)
+			if not on then
+				removeJobs("SellBelow")
+				sellingActive = false
+			end
 		end,
 	})
 	tabs.Shop:CreateButton({
@@ -2010,183 +1902,6 @@ function Framework.AddScript(Window, Gui)
 		end,
 	})
 	state.movementMethod = methodDropdown.State() or "Teleport"
-	local targetDropdown = tabs.Teleport:CreateDropdown({
-		Name = "Teleport Target",
-		Description = "Verified tagged locations in the world",
-		Options = {"None"},
-		CurrentOption = "None",
-		Callback = function(option)
-			if type(option) == "string" then
-				state.selectedTarget = option
-			end
-		end,
-	})
-	local function refreshTargets()
-		table.clear(targets)
-		local names = {}
-		local function add(prefix, tag)
-			local index = 0
-			for _, instance in ipairs(CollectionService:GetTagged(tag)) do
-				if positionOf(instance) then
-					index = index + 1
-					local name = prefix .. " " .. index
-					targets[name] = instance
-					table.insert(names, name)
-				end
-			end
-		end
-		add("Gun Shop Pad", GameData.Tags.GunShopPad)
-		add("Egg Area", GameData.Tags.EggArea)
-		if #names == 0 then
-			names = {"None"}
-		end
-		targetDropdown:Refresh(names, true)
-		state.selectedTarget = targetDropdown.State()
-	end
-	refreshTargets()
-	tabs.Teleport:CreateButton({
-		Name = "Refresh Targets",
-		Description = "Rebuilds the target list from the world",
-		Interact = "Refresh",
-		Callback = refreshTargets,
-	})
-	addToggle(tabs.Teleport, "ClickDestination", {
-		Name = "Click Destination",
-		Description = "The next click or tap sets a destination, ignores UI clicks",
-		CurrentValue = false,
-		Callback = function(on)
-			state.clickDestination = on
-			if not on then
-				removeJobs("ManualClick")
-				setMarker(nil)
-			end
-		end,
-	})
-	addToggle(tabs.Teleport, "ShowMarker", {
-		Name = "Show Destination Marker",
-		Description = "Shows a marker at the click destination",
-		CurrentValue = true,
-		Callback = function(on)
-			state.showMarker = on
-			if not on then
-				setMarker(nil)
-			end
-		end,
-	})
-	addToggle(tabs.Teleport, "UsePathfinding", {
-		Name = "Use Pathfinding",
-		Description = "Walking follows computed waypoints, only for Click To Move",
-		CurrentValue = false,
-		Callback = function(on)
-			state.usePathfinding = on
-		end,
-	})
-	tabs.Teleport:CreateSlider({
-		Name = "Tween Speed",
-		Description = "Studs per second for Tween",
-		Range = {10, 300},
-		Increment = 5,
-		CurrentValue = 60,
-		Suffix = " studs/s",
-		Flag = "SH_TweenSpeed",
-		Callback = function(value)
-			state.tweenSpeed = value
-		end,
-	})
-	tabs.Teleport:CreateSlider({
-		Name = "Arrival Distance",
-		Description = "Distance that counts as arrived",
-		Range = {2, 20},
-		Increment = 1,
-		CurrentValue = 4,
-		Suffix = " studs",
-		Flag = "SH_ArrivalDistance",
-		Callback = function(value)
-			state.arrivalDistance = value
-		end,
-	})
-	tabs.Teleport:CreateSlider({
-		Name = "Move Timeout",
-		Description = "Seconds before a movement gives up",
-		Range = {2, 30},
-		Increment = 1,
-		CurrentValue = 8,
-		Suffix = "s",
-		Flag = "SH_MoveTimeout",
-		Callback = function(value)
-			state.moveTimeout = value
-		end,
-	})
-	tabs.Teleport:CreateButton({
-		Name = "Move To Selected",
-		Description = "Moves to the selected target with the selected method",
-		Interact = "Move",
-		Callback = function()
-			local instance = targets[state.selectedTarget]
-			local position = positionOf(instance)
-			if not position then
-				notifyOnce("notarget", "Teleport", "No valid target selected")
-				return
-			end
-			submitJob("MoveToSelected", Priority.MoveToSelected, state.selectedTarget, function(context)
-				local destination = position + Vector3.new(0, 3, 0)
-				setMarker(destination)
-				moveTo(destination, {isCancelled = context.cancelled})
-				setMarker(nil)
-			end)
-		end,
-	})
-	tabs.Teleport:CreateButton({
-		Name = "Cancel Movement",
-		Description = "Cancels manual click and manual target movement",
-		Interact = "Cancel",
-		Callback = function()
-			removeJobs("ManualClick")
-			removeJobs("MoveToSelected")
-			setMarker(nil)
-		end,
-	})
-
-	track(UserInputService.InputBegan:Connect(function(input, gameProcessed)
-		if not state.clickDestination or gameProcessed then
-			return
-		end
-		local isMouse = input.UserInputType == Enum.UserInputType.MouseButton1
-		local isTouch = input.UserInputType == Enum.UserInputType.Touch
-		if not isMouse and not isTouch then
-			return
-		end
-		local camera = Workspace.CurrentCamera
-		local character, humanoid, rootPart = getCharacter()
-		if not camera or not character then
-			return
-		end
-		local ray
-		if isMouse then
-			local location = UserInputService:GetMouseLocation()
-			ray = camera:ViewportPointToRay(location.X, location.Y)
-		else
-			ray = camera:ScreenPointToRay(input.Position.X, input.Position.Y)
-		end
-		local params = RaycastParams.new()
-		params.FilterType = Enum.RaycastFilterType.Exclude
-		params.FilterDescendantsInstances = {character}
-		local result = Workspace:Raycast(ray.Origin, ray.Direction * 1000, params)
-		if not result or result.Position.Y < Workspace.FallenPartsDestroyHeight + 5 or result.Position.Magnitude > 100000 then
-			if os.clock() - lastInvalidClick > 4 then
-				lastInvalidClick = os.clock()
-				Gui:Notify({Title = "Click Destination", Content = "No valid destination", Duration = 2})
-			end
-			return
-		end
-		local destination = result.Position + Vector3.new(0, humanoid.HipHeight + rootPart.Size.Y / 2, 0)
-		submitJob("ManualClick", Priority.ManualClick, "click", function(context)
-			setMarker(destination)
-			moveTo(destination, {isCancelled = context.cancelled})
-			setMarker(nil)
-		end)
-	end))
-
 	tabs.Utils:CreateSection({Name = "Utilities", Description = "Safety and helpers"})
 	addToggle(tabs.Utils, "AntiAfk", {
 		Name = "Anti AFK",
@@ -2238,37 +1953,6 @@ function Framework.AddScript(Window, Gui)
 			end
 		end,
 	})
-	local codeValue = ""
-	tabs.Utils:CreateInput({
-		Name = "Redeem Code",
-		Description = "Type a code, then press Redeem",
-		PlaceholderText = "Enter code",
-		CurrentValue = "",
-		Callback = function(text)
-			codeValue = tostring(text)
-		end,
-	})
-	local redeeming = false
-	tabs.Utils:CreateButton({
-		Name = "Redeem",
-		Description = "Sends the typed code to the game",
-		Interact = "Redeem",
-		Callback = function()
-			if redeeming or codeValue == "" then
-				return
-			end
-			redeeming = true
-			task.spawn(function()
-				local ok, result = send("RedeemCode", codeValue)
-				if ok then
-					Gui:Notify({Title = "Redeem Code", Content = "Code sent: " .. shownValue(result), Duration = 3})
-				end
-				task.wait(1)
-				redeeming = false
-			end)
-		end,
-	})
-
 	tabs.Experimental:CreateSection({Name = "Experimental", Description = "May desync or be rejected by the server"})
 	addToggle(tabs.Experimental, "AutoAfkUpgrade", {
 		Name = "Auto AFK Upgrade",
@@ -2300,16 +1984,6 @@ function Framework.AddScript(Window, Gui)
 		Flag = "SH_AfkDelay",
 		Callback = function(value)
 			state.afkDelay = value
-		end,
-	})
-	addToggle(tabs.Experimental, "AutoPlaceAnimals", {
-		Name = "Auto Place Animals",
-		Description = "Unverified: placement validity is not defined in the files",
-		CurrentValue = false,
-		Callback = function(on)
-			if on then
-				send("PlacePetAuto", Vector3.new(0, 0, 0))
-			end
 		end,
 	})
 	tabs.Experimental:CreateButton({
@@ -2355,7 +2029,6 @@ function Framework.AddScript(Window, Gui)
 			end
 			table.clear(controller.registrations)
 			applyCharacter()
-			setMarker(nil)
 			buyingActive = false
 			sellingActive = false
 			startCoreLoops()
@@ -2412,10 +2085,6 @@ function Framework.AddScript(Window, Gui)
 		table.clear(scheduler.queue)
 		scheduler.current = nil
 		releaseMovement()
-		if marker then
-			marker:Destroy()
-			marker = nil
-		end
 		table.clear(herds)
 		aimTarget = nil
 		pcall(function()
