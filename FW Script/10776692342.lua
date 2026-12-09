@@ -130,6 +130,7 @@ function Framework.AddScript(Window, Gui)
 			MinFlight = 6,
 			Ladder = {{0, 1}, {25, 2.2}, {750, 7}, {3000, 11.8}, {15000, 16.6}, {50000, 21.4}, {200000, 26.2}, {750000, 31}, {2500000, 35.8}, {10000000, 40.6}, {40000000, 45.4}, {200000000, 50.2}, {750000000, 55}, {3000000000, 59.8}, {15000000000, 64.6}, {75000000000, 69.4}, {300000000000, 74.2}, {750000000000, 77.8, true}, {2000000000000, 79}, {4000000000000, 82.6, true}},
 			Barrier = {Width = 80, Height = 50, BackSeconds = 0.3, LabelText = "MAX RANGE"},
+			Zone = {FadeIn = 0.12, Hold = 0.05, FadeOut = 0.2, PitchDegrees = -4, Height = 8},
 		},
 		Config = {
 			Offline = {Rate = 0.0334, Hours = 24, MinSeconds = 60, DoublePrice = 39, DoubleMinutes = 20},
@@ -154,7 +155,7 @@ function Framework.AddScript(Window, Gui)
 			HeldPet = "HeldPet", HeldEgg = "HeldEgg", ScopePoints = "ScopePoints", ScopeUse = "ScopeUse", AfkTraining = "AfkTraining",
 			AfkBoostUntil = "AfkBoostUntil", AfkTargetLevel = "AfkTargetLevel", LuckySnipes = "LuckySnipes", LuckySnipeOff = "LuckySnipeOff",
 			DailyQuests = "DailyQuests", DealEnds = "DealEnds", PassCash = "PassCash", PassScope = "PassScope", TrainBoostUntil = "TrainBoostUntil",
-			DataLoaded = "DataLoaded", HerdId = "HerdId", StartZ = "StartZ", EndZ = "EndZ", StageName = "StageName",
+			DataLoaded = "DataLoaded", OnScopeLine = "OnScopeLine", ScopeFacing = "ScopeFacing", HerdId = "HerdId", StartZ = "StartZ", EndZ = "EndZ", StageName = "StageName",
 		},
 		Tags = {GunShopPad = "GunShopPad", EggArea = "EggArea", ScopeZone = "ScopeZone", ShotTarget = "ShotTarget"},
 		Paths = {
@@ -617,6 +618,7 @@ function Framework.AddScript(Window, Gui)
 	local aimTarget = nil
 	local aimExpiry = 0
 	local stageRoster = {}
+	local lastPadAttempt = 0
 	local marker = nil
 	local activeTween = nil
 
@@ -634,6 +636,7 @@ function Framework.AddScript(Window, Gui)
 		targetPriority = "Best Value",
 		aimCamera = true,
 		autoFire = true,
+		autoPad = true,
 		shotDelay = 0.4,
 		equipDelay = 6,
 		sellDelay = 2,
@@ -996,7 +999,7 @@ function Framework.AddScript(Window, Gui)
 		return ok and result == true
 	end
 
-	local Priority = {BuyGun = 20, MoveToSelected = 30, ManualClick = 100}
+	local Priority = {ShootPad = 10, BuyGun = 20, MoveToSelected = 30, ManualClick = 100}
 	local scheduler = {queue = {}, current = nil, origin = nil, lastOwner = nil, skipRestore = false}
 
 	local function removeJobs(owner)
@@ -1081,7 +1084,7 @@ function Framework.AddScript(Window, Gui)
 		}
 		pcall(job.run, context)
 		scheduler.current = nil
-		if job.owner == "ManualClick" then
+		if job.owner == "ManualClick" or job.owner == "ShootPad" then
 			scheduler.skipRestore = true
 		end
 		if job.preempted and not job.requeued then
@@ -1268,12 +1271,82 @@ function Framework.AddScript(Window, Gui)
 		end
 	end)
 
+	local function isHunting()
+		if scopeClient then
+			return scopeIsActive()
+		end
+		return LocalPlayer:GetAttribute(GameData.Attributes.OnScopeLine) == true
+	end
+
+	local function nearestScopePad()
+		local bestPad, bestDistance = nil, math.huge
+		for _, pad in ipairs(CollectionService:GetTagged(GameData.Tags.ScopeZone)) do
+			if pad:IsA("BasePart") and pad:IsDescendantOf(Workspace) then
+				local distance = distanceTo(pad.Position)
+				if distance < bestDistance then
+					bestPad, bestDistance = pad, distance
+				end
+			end
+		end
+		return bestPad
+	end
+
+	local function padStand(pad)
+		if scopeReach and type(scopeReach.lineOf) == "function" then
+			local ok, position, facing = pcall(scopeReach.lineOf, pad)
+			if ok and typeof(position) == "Vector3" and typeof(facing) == "Vector3" then
+				return position, facing
+			end
+		end
+		local look = pad.CFrame.LookVector
+		local flat = Vector3.new(look.X, 0, look.Z)
+		local facing = flat.Magnitude > 0.001 and flat.Unit or Vector3.new(0, 0, 1)
+		return (pad.CFrame * CFrame.new(0, pad.Size.Y / 2, 0)).Position, facing
+	end
+
+	local function ensureShootPad()
+		if not state.autoPad or isHunting() or os.clock() - lastPadAttempt < 10 then
+			return
+		end
+		if not getCharacter() then
+			return
+		end
+		local pad = nearestScopePad()
+		if not pad then
+			notifyOnce("noscopepad", "Shooting Pad", "No shooting pad was found")
+			return
+		end
+		lastPadAttempt = os.clock()
+		submitJob("ShootPad", Priority.ShootPad, pad:GetFullName(), function(context)
+			local stand, facing = padStand(pad)
+			if LocalPlayer:GetAttribute(GameData.Attributes.OnScopeLine) == true then
+				local backOffset = facing * -(math.max(pad.Size.X, pad.Size.Z) / 2 + 10)
+				moveTo(stand + backOffset + Vector3.new(0, 3, 0), {method = "Teleport", isCancelled = context.cancelled})
+				task.wait(0.6)
+			end
+			if context.cancelled() then
+				return
+			end
+			if not moveTo(stand + Vector3.new(0, 3, 0), {isCancelled = context.cancelled}) then
+				return
+			end
+			local started = os.clock()
+			while os.clock() - started < 12 and not context.cancelled() and not isHunting() do
+				task.wait(0.2)
+			end
+		end)
+	end
+
 	local function shootOnce(ignoreRarity)
 		if not getCharacter() then
 			return
 		end
 		if not scopeReach then
 			notifyOnce("noscopereach", "Auto Shoot", "Scope range module is unavailable")
+			return
+		end
+		if not isHunting() then
+			ensureShootPad()
 			return
 		end
 		local now = Workspace:GetServerTimeNow()
@@ -1303,7 +1376,7 @@ function Framework.AddScript(Window, Gui)
 			return
 		end
 		local target = best.entry
-		if state.aimCamera or scopeIsActive() then
+		if state.aimCamera or isHunting() then
 			aimAt(best.position)
 			local started = os.clock()
 			while os.clock() - started < 0.3 and not aimAligned(best.position) do
@@ -1622,7 +1695,7 @@ function Framework.AddScript(Window, Gui)
 	tabs.AutoFarm:CreateSection({Name = "Shooting", Description = "Shoots tracked animals"})
 	addToggle(tabs.AutoFarm, "AutoShoot", {
 		Name = "Auto Shoot",
-		Description = "Shoots animals inside your scope range, REMOTE-ONLY",
+		Description = "Goes to the shooting pad, aims at the best target and fires, needs the movement scheduler",
 		CurrentValue = false,
 		Callback = function(on)
 			setLoop("AutoShoot", on, function()
@@ -1632,6 +1705,8 @@ function Framework.AddScript(Window, Gui)
 			end)
 			if on then
 				task.spawn(seedHerds)
+			else
+				removeJobs("ShootPad")
 			end
 		end,
 	})
@@ -1661,6 +1736,30 @@ function Framework.AddScript(Window, Gui)
 		end,
 	})
 	state.targetPriority = priorityDropdown.State() or "Best Value"
+	tabs.AutoFarm:CreateToggle({
+		Name = "Auto Enter Shooting Pad",
+		Description = "Moves onto the shooting pad with the selected movement method when not scoped",
+		Flag = "SH_AutoPad",
+		CurrentValue = true,
+		Callback = function(on)
+			state.autoPad = on
+			if not on then
+				removeJobs("ShootPad")
+			end
+		end,
+	})
+	tabs.AutoFarm:CreateButton({
+		Name = "Go To Shooting Pad",
+		Description = "Moves onto the nearest shooting pad once so the game scopes you in",
+		Interact = "Go",
+		Callback = function()
+			lastPadAttempt = 0
+			local previous = state.autoPad
+			state.autoPad = true
+			ensureShootPad()
+			state.autoPad = previous
+		end,
+	})
 	tabs.AutoFarm:CreateToggle({
 		Name = "Aim Camera",
 		Description = "Turns the camera onto the chosen target before firing, also while scoped",
