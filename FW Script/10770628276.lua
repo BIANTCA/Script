@@ -3,2211 +3,2384 @@ local Framework = {}
 function Framework.AddScript(Window, Gui)
 	local Players = game:GetService("Players")
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
-	local RunService = game:GetService("RunService")
 	local TweenService = game:GetService("TweenService")
 	local UserInputService = game:GetService("UserInputService")
 	local PathfindingService = game:GetService("PathfindingService")
 	local Workspace = game:GetService("Workspace")
 	local LocalPlayer = Players.LocalPlayer
 
+	local ActionDelay = 1
+	local PostMoveDelay = 1
+	local FlagPrefix = "SBF_"
+	local GuardKey = "SushiBoatFrameworkUnload"
+	local ManualPriority = 100
+
+	local unloadFn = nil
+	local Handle = {
+		Tabs = {},
+		Tab = nil,
+		Unload = function()
+			if unloadFn then
+				unloadFn()
+			end
+		end,
+	}
+
+	local cleanups = {}
 	local connections = {}
-	local statConnections = {}
-	local generations = {}
-	local lastFire = {}
-	local missingNotified = {}
-	local notifyThrottle = {}
-	local resolvedRemotes = {}
-	local automationToggles = {}
-	local schedulerQueue = {}
-	local jobKeys = {}
-	local currentJob = nil
-	local originPosition = nil
-	local activeTween = nil
-	local markerPart = nil
-	local characterRegistrations = {}
-	local originalWalkSpeed = nil
-	local leaderstatsFolder = nil
-	local statsDirty = true
-	local lastChestPickup = 0
-	local leaderstatsController = nil
-	local attributesController = nil
-	local farmStatusController = nil
-	local nextGoalController = nil
-	local worldController = nil
+	local generation = {}
+	local unloaded = false
+	local setupErrors = {}
 
-	local state = {
-		running = true,
-		constructed = false,
-		master = false,
-		flags = {AutoLoot = false, AutoChest = false, AutoUnlock = false, AutoAbilities = false},
-		lootDelay = 0.25,
-		minimumRarity = "Basic",
-		selectedAbility = "HappyChef",
-		abilitySelection = {},
-		money = nil,
-		loot = nil,
-		cashMult = nil,
-		chestPrice = nil,
-		forceOpen = false,
-		collected = {},
-		totalCount = 0,
-		lastBoat = nil,
-		movementMethod = "Teleport",
-		clickDestination = false,
-		showMarker = true,
-		usePathfinding = false,
-		tweenSpeed = 60,
-		arrivalDistance = 4,
-		moveTimeout = 12,
-		selectedTarget = "Home Plot",
-		traderThreshold = 1.3,
-		employeeDesired = {},
-		muteMusic = false,
-		antiAfk = false,
-		walkSpeedEnabled = false,
-		walkSpeedValue = 16,
-	}
-
-	local GameData = {}
-	GameData.Helper = {
-		LootLifetime = 120,
-		oreMultActivationCount = 5,
-		MONEY_UI_UNLOCK_AT = 50,
-		GREETER_MULT = 1.5,
-		TRADER_DEFAULT = 1.3,
-		TRADER_MIN = 0.6,
-		TRADER_MAX = 1.5,
-	}
-	GameData.CashColors = {
-		cashColorYes = Color3.fromRGB(143, 255, 95),
-		cashColorNo = Color3.fromRGB(255, 107, 107),
-		cashColorLoot = Color3.fromRGB(220, 255, 199),
-	}
-	GameData.Gamepasses = {
-		GAMEPASS_DOUBLELOOT = 2032454370,
-		GAMEPASS_AUTOMONEY = 2032442379,
-		GAMEPASS_AUTOLOOT = 2032640355,
-		GAMEPASS_FISHTRADER = 2058360112,
-		GAMEPASS_SOUSCHEF = 2061376793,
-		GAMEPASS_GREETER = 2058492091,
-	}
-	GameData.Employees = {
-		Cashier = {key = "Cashier", pass = "GAMEPASS_AUTOMONEY", attr = "GP_AutoMoney", card = "AutoMoney", name = "Cashier", desc = "Collects money for you"},
-		DeckHand = {key = "DeckHand", pass = "GAMEPASS_AUTOLOOT", attr = "GP_AutoLoot", card = "AutoLoot", name = "Deck Hand", desc = "Collects fish for you"},
-		Manager = {key = "Manager", pass = "GAMEPASS_DOUBLELOOT", attr = "GP_DoubleLoot", card = "DoubleLoot", name = "Manager", desc = "Twice as many fish per catch"},
-		FishTrader = {key = "FishTrader", pass = "GAMEPASS_FISHTRADER", attr = "GP_FishTrader", card = "FishTrader", name = "Fish Trader", desc = "Deposits fish at target price"},
-		SousChef = {key = "SousChef", pass = "GAMEPASS_SOUSCHEF", attr = "GP_SousChef", card = "SousChef", name = "Sous Chef", desc = "Doubles your chef skill"},
-		Greeter = {key = "Greeter", pass = "GAMEPASS_GREETER", attr = "GP_Greeter", card = "Greeter", name = "Greeter", desc = "Customers spend 1.5x more"},
-	}
-	GameData.EmployeeOrder = {"Cashier", "DeckHand", "Manager", "FishTrader", "SousChef", "Greeter"}
-	GameData.RarityOrder = {"Basic", "Rare", "Epic", "Legendary", "Mythic", "Secret"}
-	GameData.RarityColors = {
-		Color3.fromRGB(198, 182, 163),
-		Color3.fromRGB(84, 154, 239),
-		Color3.fromRGB(191, 94, 204),
-		Color3.fromRGB(230, 162, 27),
-		Color3.fromRGB(249, 68, 68),
-		Color3.fromRGB(0, 242, 255),
-	}
-	GameData.BoatNames = {"Basic Boat", "Rare Boat", "Epic Boat", "Legendary Boat", "Mythic Boat", "Secret Boat"}
-	GameData.ChestLootTables = {
-		Chest1 = {Unit4 = 75, Unit5 = 20, Unit6 = 5},
-		Chest2 = {Unit7 = 75, Unit8 = 20, Unit9 = 5},
-		Chest3 = {Unit10 = 75, Unit11 = 20, Unit12 = 5},
-		Chest4 = {Unit13 = 65, Unit14 = 25, Unit15 = 8, Unit16 = 2},
-		Chest5 = {Unit17 = 65, Unit18 = 25, Unit19 = 8, Unit20 = 2},
-		Chest6 = {Unit21 = 65, Unit22 = 25, Unit23 = 8, Unit24 = 2},
-	}
-	GameData.NumberSuffixes = {"", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No"}
-	GameData.SuffixIndex = {[""] = 0, K = 1, M = 2, B = 3, T = 4, Qa = 5, Qi = 6, Sx = 7, Sp = 8, Oc = 9, No = 10}
-	GameData.Boat = {
-		QUEUE_MAX = 3,
-		QUEUE_TIME = 115,
-		SPEED = 24,
-		LEAVE_SPEED = 9,
-		LEAVE_TIME = 26,
-		ROLL_TIME = 2.2,
-		REVEAL_HOLD = 0.7,
-		SILHOUETTE_SWAP = 0.45,
-		SILHOUETTE_COLOR = Color3.new(1, 1, 1),
-		SILHOUETTE_MATERIAL = Enum.Material.ForceField,
-		SILHOUETTE_TRANSPARENCY = 0,
-		HIRE_LEAVE_DELAY = 3.5,
-		WATER_Y = -1.5,
-		DOCK_EDGE_Z = 62.9,
-		DOCK_TOP_Y = 0.3,
-		LADDER_X = 226,
-		STEP_OFF_X = 230,
-		BERTH_X = 228,
-		QUEUE_GAP = 8,
-		SPINE_X = 244,
-		FEET = 4.03,
-	}
-	GameData.Kitchen = {
-		BELT_SPEED = 6,
-		BELT_X = 126,
-		R = 1.8,
-		Z0 = -35,
-		Z1 = 32,
-		AISLE_X = 114,
-		SEAT_X = 115.2,
-		WALK_SPEED = 9,
-		MAX_SEATS = 12,
-		CHEF_X = 133,
-		CHEF_Z = -6,
-		CHEF_SPEED = 10,
-		CHEF_PLACE_TIME = 2.4,
-		DROP_AHEAD = 4.5,
-		EAT_TIME = 2.4,
-		CHECKOUT_X = 117.6,
-		CHECKOUT_Z = 43.7,
-		PAY_PAUSE = 1,
-		POT_CAP = 25,
-		DISH_X = 120.3,
-		DISH_Y = 4.2,
-		SPAWN_GAP_MIN = 3,
-		SPAWN_GAP_MAX = 8,
-		WANT_MIN = 1,
-		WANT_MAX = 3,
-		LOOKAHEAD = 60,
-		DISPATCH_GAP = 2.5,
-		MAX_PLATES = 6,
-	}
-	GameData.Kitchen.SEG = GameData.Kitchen.Z1 - GameData.Kitchen.Z0
-	GameData.Kitchen.TURN = math.pi * GameData.Kitchen.R
-	GameData.Kitchen.LOOP = 2 * GameData.Kitchen.SEG + 2 * GameData.Kitchen.TURN
-	GameData.Kitchen.FRONT_LANE = GameData.Kitchen.BELT_X - GameData.Kitchen.R
-	GameData.Kitchen.CHEF_S = GameData.Kitchen.CHEF_Z - GameData.Kitchen.Z0
-	GameData.DayCycle = {
-		EPOCH = 1767225600,
-		DAY_LENGTH = 960,
-		START_HOUR = 6,
-		CLOCK_STEP = 10,
-		BASE_SATURATION = 0.5,
-		DAY_NAMES = {"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"},
-		DAY_FULL_NAMES = {"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"},
-	}
-	GameData.LightingKeyframes = {
-		{hour = 0, clock = 0.5, brightness = 0.9, exposure = 0, ccBright = 0.06, stars = 3000, ambient = Color3.fromRGB(122, 126, 165), outdoor = Color3.fromRGB(128, 134, 175), shift = Color3.fromRGB(50, 60, 100), tint = Color3.fromRGB(214, 222, 255), atmos = Color3.fromRGB(70, 80, 125), decay = Color3.fromRGB(45, 50, 95)},
-		{hour = 5, clock = 5, brightness = 0.9, exposure = 0.1, sat = 0.35, ccBright = 0.05, stars = 1500, ambient = Color3.fromRGB(126, 127, 160), outdoor = Color3.fromRGB(130, 132, 166), shift = Color3.fromRGB(55, 60, 95), tint = Color3.fromRGB(218, 222, 250), atmos = Color3.fromRGB(85, 88, 125), decay = Color3.fromRGB(60, 60, 100)},
-		{hour = 6.5, clock = 6.8, brightness = 1.25, exposure = 0, sat = 0.25, ccBright = 0.03, stars = 0, ambient = Color3.fromRGB(146, 136, 140), outdoor = Color3.fromRGB(144, 134, 138), shift = Color3.fromRGB(75, 66, 58), tint = Color3.fromRGB(246, 238, 232), atmos = Color3.fromRGB(225, 200, 186), decay = Color3.fromRGB(170, 140, 145)},
-		{hour = 9, clock = 10, brightness = 1.75, exposure = 0, ccBright = 0.06, stars = 0, ambient = Color3.fromRGB(145, 134, 139), outdoor = Color3.fromRGB(138, 132, 140), shift = Color3.fromRGB(85, 79, 67), tint = Color3.fromRGB(255, 248, 240), atmos = Color3.fromRGB(249, 226, 204), decay = Color3.fromRGB(196, 150, 160)},
-		{hour = 16, clock = 14.5, brightness = 1.75, exposure = 0, ccBright = 0.06, stars = 0, ambient = Color3.fromRGB(145, 134, 139), outdoor = Color3.fromRGB(138, 132, 140), shift = Color3.fromRGB(85, 79, 67), tint = Color3.fromRGB(255, 248, 240), atmos = Color3.fromRGB(249, 226, 204), decay = Color3.fromRGB(196, 150, 160)},
-		{hour = 18.3, clock = 17.3, brightness = 1.25, exposure = 0, sat = 0.25, ccBright = 0.03, stars = 0, ambient = Color3.fromRGB(150, 134, 132), outdoor = Color3.fromRGB(150, 132, 130), shift = Color3.fromRGB(85, 66, 52), tint = Color3.fromRGB(248, 234, 222), atmos = Color3.fromRGB(235, 190, 160), decay = Color3.fromRGB(165, 115, 125)},
-		{hour = 20, clock = 19.6, brightness = 1, exposure = 0.15, sat = 0.35, ccBright = 0.05, stars = 1500, ambient = Color3.fromRGB(132, 126, 158), outdoor = Color3.fromRGB(136, 130, 165), shift = Color3.fromRGB(62, 58, 95), tint = Color3.fromRGB(215, 212, 245), atmos = Color3.fromRGB(95, 90, 135), decay = Color3.fromRGB(60, 56, 100)},
-		{hour = 21.5, clock = 23.5, brightness = 0.9, exposure = 0, ccBright = 0.06, stars = 3000, ambient = Color3.fromRGB(122, 126, 165), outdoor = Color3.fromRGB(128, 134, 175), shift = Color3.fromRGB(50, 60, 100), tint = Color3.fromRGB(214, 222, 255), atmos = Color3.fromRGB(70, 80, 125), decay = Color3.fromRGB(45, 50, 95)},
-		{hour = 24, clock = 24.5, brightness = 0.9, exposure = 0, ccBright = 0.06, stars = 3000, ambient = Color3.fromRGB(122, 126, 165), outdoor = Color3.fromRGB(128, 134, 175), shift = Color3.fromRGB(50, 60, 100), tint = Color3.fromRGB(214, 222, 255), atmos = Color3.fromRGB(70, 80, 125), decay = Color3.fromRGB(45, 50, 95)},
-	}
-	GameData.Events = {
-		NightFishing = {id = "NightFishing", name = "Night Fishing", kind = "guaranteed", start = 21, finish = 29, days = "all", desc = "10% chance of 2 fish per catch", doubleFish = 0.1, overriddenBy = "MidnightSwarm"},
-		MarketOpen = {id = "MarketOpen", name = "Market Open", kind = "guaranteed", start = 8, finish = 10, days = "weekdays", desc = "Fish value at least 1.2x", marketFloor = 1.2, overriddenBy = "HighDemand"},
-		Lunch = {id = "Lunch", name = "Lunch", kind = "guaranteed", start = 12, finish = 14, days = "weekdays", desc = "Customers spend 20% more", spend = 1.2},
-		Dinner = {id = "Dinner", name = "Dinner", kind = "guaranteed", start = 17, finish = 21, days = "all", desc = "Customers spend 20% more", spend = 1.2, overriddenBy = "DinnerRush"},
-		HighDemand = {id = "HighDemand", name = "High Demand", kind = "chance", start = 8, finish = 10, days = "weekdays", desc = "Fish value 1.6x - 1.8x", marketMin = 1.6, marketMax = 1.8},
-		DinnerRush = {id = "DinnerRush", name = "Dinner Rush", kind = "chance", start = 17, finish = 21, days = "all", desc = "Customers spend 50% more", spend = 1.5},
-		MidnightSwarm = {id = "MidnightSwarm", name = "Midnight Swarm", kind = "chance", start = 23, finish = 27, days = "all", desc = "50% chance of 2 fish per catch", doubleFish = 0.5},
-	}
-	GameData.EventOrder = {"NightFishing", "MarketOpen", "Lunch", "Dinner", "HighDemand", "DinnerRush", "MidnightSwarm"}
-	GameData.Abilities = {
-		HappyChef = {id = "HappyChef", name = "Happy Chef", desc = "2x chef skill for 1 min", duration = 60, cooldown = 3600, productId = 3728442840},
-		FishingBait = {id = "FishingBait", name = "Throw Bait", desc = "2x faster fishing for 1 min", duration = 60, cooldown = 3600, productId = 3728442872},
-		HAPPY_CHEF_MULT = 2,
-	}
-	GameData.AbilityOrder = {"HappyChef", "FishingBait"}
-	GameData.EventIcons = {
-		NightFishing = "rbxassetid://130872216454015",
-		MarketOpen = "rbxassetid://134523847350480",
-		Lunch = "rbxassetid://71191825421879",
-		Dinner = "rbxassetid://105880007925936",
-		HighDemand = "rbxassetid://111227225607473",
-		DinnerRush = "rbxassetid://78112731714203",
-		MidnightSwarm = "rbxassetid://113643601641215",
-		HappyChef = "rbxassetid://110726132991640",
-		FishingBait = "rbxassetid://122947552272107",
-	}
-	GameData.Fish = {
-		{name = "Sardine", len = 3.6, h = 1.2, shape = "slim", slice = "Slab", body = Color3.fromHex("6F8FAF"), belly = Color3.fromHex("E6EEF2"), fin = Color3.fromHex("5A7491"), flesh = Color3.fromHex("C99E98")},
-		{name = "Mackerel", len = 3.7, h = 1.25, shape = "slim", slice = "Slab", body = Color3.fromHex("3E7F7A"), belly = Color3.fromHex("E8EEE6"), fin = Color3.fromHex("2F5F5C"), flesh = Color3.fromHex("D9A3A0"), stripes = Color3.fromHex("1F3D3A")},
-		{name = "Trout", len = 3.8, h = 1.35, shape = "slim", slice = "Slab", body = Color3.fromHex("8A9A5B"), belly = Color3.fromHex("F0C2B4"), fin = Color3.fromHex("6B7845"), flesh = Color3.fromHex("F2A07B")},
-		{name = "Salmon", len = 4, h = 1.5, shape = "slim", slice = "Slab", body = Color3.fromHex("A9B4BE"), belly = Color3.fromHex("F4C7B8"), fin = Color3.fromHex("7E8A96"), flesh = Color3.fromHex("F28C5A")},
-		{name = "Yellowtail", len = 4.1, h = 1.45, shape = "slim", slice = "Slab", body = Color3.fromHex("6E88A3"), belly = Color3.fromHex("F1F0E6"), fin = Color3.fromHex("E8C341"), flesh = Color3.fromHex("F3D2C1"), stripes = Color3.fromHex("E8C341")},
-		{name = "Flounder", len = 3.9, h = 0.7, shape = "flat", slice = "Slab", body = Color3.fromHex("9C7B5E"), belly = Color3.fromHex("EFE6D8"), fin = Color3.fromHex("7D624B"), flesh = Color3.fromHex("F6E9E2")},
-		{name = "Octopus", len = 3.4, h = 2, shape = "round", slice = "Strip", body = Color3.fromHex("D9707A"), belly = Color3.fromHex("F4C6BE"), fin = Color3.fromHex("B44F5E"), flesh = Color3.fromHex("F3E3DC")},
-		{name = "Tuna", len = 4.6, h = 1.8, shape = "slim", slice = "Slab", body = Color3.fromHex("2E3F66"), belly = Color3.fromHex("D9DEE6"), fin = Color3.fromHex("E8C341"), flesh = Color3.fromHex("C8343F")},
-		{name = "Red Snapper", len = 4, h = 2, shape = "round", slice = "Steak", body = Color3.fromHex("D9544F"), belly = Color3.fromHex("F6D2C8"), fin = Color3.fromHex("B5403C"), flesh = Color3.fromHex("F4C7C3")},
-		{name = "Eel", len = 4.6, h = 0.8, shape = "long", slice = "Strip", body = Color3.fromHex("6B5A3A"), belly = Color3.fromHex("C9B98A"), fin = Color3.fromHex("524428"), flesh = Color3.fromHex("8C5A3C")},
-		{name = "Pufferfish", len = 3.4, h = 2.6, shape = "ball", slice = "Steak", body = Color3.fromHex("D8B55E"), belly = Color3.fromHex("F6EFD9"), fin = Color3.fromHex("B8954A"), flesh = Color3.fromHex("F7F3EE")},
-		{name = "Lionfish", len = 4, h = 1.9, shape = "round", slice = "Slab", body = Color3.fromHex("D2604A"), belly = Color3.fromHex("F6E6DC"), fin = Color3.fromHex("F3E2D6"), flesh = Color3.fromHex("F6E4DE"), stripes = Color3.fromHex("F7EFE8")},
-		{name = "Swordfish", len = 5.2, h = 1.6, shape = "slim", slice = "Steak", bill = true, body = Color3.fromHex("5B4F78"), belly = Color3.fromHex("DDDBE8"), fin = Color3.fromHex("463C5E"), flesh = Color3.fromHex("F1D6C8")},
-		{name = "Sea Urchin", len = 2.4, h = 2, shape = "ball", slice = "Steak", body = Color3.fromHex("5A2C6E"), belly = Color3.fromHex("7A4590"), fin = Color3.fromHex("E7A6D8"), flesh = Color3.fromHex("E8A040")},
-		{name = "Oarfish", len = 5.6, h = 0.9, shape = "long", slice = "Strip", body = Color3.fromHex("C8CED6"), belly = Color3.fromHex("EEF1F4"), fin = Color3.fromHex("D2483E"), flesh = Color3.fromHex("E8D8E8")},
-		{name = "Coelacanth", len = 5, h = 1.9, shape = "round", slice = "Steak", spots = true, body = Color3.fromHex("4F6A8A"), belly = Color3.fromHex("8EA3B8"), fin = Color3.fromHex("3D5470"), flesh = Color3.fromHex("D9C6B8")},
-		{name = "Crystal Carp", len = 4.4, h = 1.9, shape = "round", slice = "Slab", body = Color3.fromHex("9FE3EA"), belly = Color3.fromHex("E4FAFC"), fin = Color3.fromHex("74CBD6"), flesh = Color3.fromHex("BFF3F5"), glow = Color3.fromHex("B9F6FF")},
-		{name = "Ghost Fish", len = 4.4, h = 1.5, shape = "slim", slice = "Slab", body = Color3.fromHex("CFC7EE"), belly = Color3.fromHex("F1EEFB"), fin = Color3.fromHex("B6AAE6"), flesh = Color3.fromHex("E6E0FA"), glow = Color3.fromHex("D9D1FF")},
-		{name = "Moonfish", len = 4.2, h = 3, shape = "disc", slice = "Steak", body = Color3.fromHex("C9CDD8"), belly = Color3.fromHex("EEF0F5"), fin = Color3.fromHex("A9AEBD"), flesh = Color3.fromHex("E9E9F2"), glow = Color3.fromHex("FFF4C2")},
-		{name = "Dragon Koi", len = 5.4, h = 1.6, shape = "long", slice = "Strip", horns = true, body = Color3.fromHex("D9452F"), belly = Color3.fromHex("F2C14E"), fin = Color3.fromHex("F2C14E"), flesh = Color3.fromHex("F06A4A"), glow = Color3.fromHex("FFC85A")},
-		{name = "Cosmic Ray", len = 4.8, h = 0.9, shape = "ray", slice = "Slab", body = Color3.fromHex("2C3A73"), belly = Color3.fromHex("B8C3EE"), fin = Color3.fromHex("22305F"), flesh = Color3.fromHex("3A4E9A"), glow = Color3.fromHex("FFF2A8")},
-		{name = "Rainbow Fish", len = 4.4, h = 2.2, shape = "round", slice = "Steak", rainbow = true, body = Color3.fromHex("6FC4C9"), belly = Color3.fromHex("F5A6C8"), fin = Color3.fromHex("B49AE6"), flesh = Color3.fromHex("F5A6C8")},
-		{name = "Angelfish", len = 4.6, h = 3.2, shape = "disc", slice = "Slab", body = Color3.fromHex("F4EFE2"), belly = Color3.fromHex("E9CF7A"), fin = Color3.fromHex("57B8B5"), flesh = Color3.fromHex("F7E9B0"), glow = Color3.fromHex("FFE7A0")},
-		{name = "Golden Koi", len = 5.8, h = 1.8, shape = "slim", slice = "Slab", body = Color3.fromHex("E8B83A"), belly = Color3.fromHex("FBF3DF"), fin = Color3.fromHex("F3D27A"), flesh = Color3.fromHex("F2C14E"), glow = Color3.fromHex("FFD970")},
-	}
-	GameData.Eggs = {
-		{name = "Basic Egg", shell = Color3.fromHex("F2E8D5"), spots = Color3.fromHex("C9B89A"), band = Color3.fromHex("9C8A6E")},
-		{name = "Shiny Egg", shell = Color3.fromHex("BFE8DF"), spots = Color3.fromHex("6FC4B5"), band = Color3.fromHex("3FA7A3")},
-		{name = "Rare Egg", shell = Color3.fromHex("B9D3F2"), spots = Color3.fromHex("6D96D6"), band = Color3.fromHex("2C6E8F")},
-		{name = "Epic Egg", shell = Color3.fromHex("D7C3F0"), spots = Color3.fromHex("9B73D6"), band = Color3.fromHex("6E4CB0")},
-		{name = "Legendary Egg", shell = Color3.fromHex("F6DE9A"), spots = Color3.fromHex("E2B44C"), band = Color3.fromHex("C8473B"), glow = Color3.fromHex("FFE08A")},
-		{name = "Mythic Egg", shell = Color3.fromHex("F7C6D9"), spots = Color3.fromHex("E68FA5"), band = Color3.fromHex("8E5BD6"), glow = Color3.fromHex("FFC2E6")},
-	}
-	GameData.StyleColors = {
-		walnut = Color3.fromHex("3A2A20"), walnutTop = Color3.fromHex("4B3829"), walnutBottom = Color3.fromHex("2C2018"), walnutDeep = Color3.fromHex("2B1F18"),
-		brass = Color3.fromHex("C2A062"), brassLight = Color3.fromHex("E6CB8A"), brassDark = Color3.fromHex("8C6E3C"),
-		washi = Color3.fromHex("F3E8D3"), washiDim = Color3.fromHex("E3D5BA"), ink = Color3.fromHex("2B2420"),
-		vermilion = Color3.fromHex("C4553D"), vermilionDark = Color3.fromHex("8E3526"), gold = Color3.fromHex("E3C27E"),
-		matcha = Color3.fromHex("7E9157"), salmon = Color3.fromHex("F2A385"), hinoki = Color3.fromHex("E6D2AE"),
-		cream = Color3.fromHex("F3E8D3"), paper = Color3.fromHex("F8EFDE"), wood = Color3.fromHex("3A2A20"),
-		coral = Color3.fromHex("C4553D"), leaf = Color3.fromHex("7E9157"), teal = Color3.fromHex("5C9C96"),
-	}
-	GameData.Textures = {
-		bubble = "rbxassetid://80991771517640", sparkle = "rbxassetid://92926452908092", softdot = "rbxassetid://106749044939102",
-		waves = "rbxassetid://111910866455341", fishIcon = "rbxassetid://79849902253197", sliceIcon = "rbxassetid://130857530706159",
-		grain = "rbxassetid://86977393251366", washi = "rbxassetid://120212318208218", slats = "rbxassetid://125306491509455",
-		planks = "rbxassetid://103894275901461", shoji = "rbxassetid://83791419780573", tatami = "rbxassetid://98941146814037",
-	}
-	GameData.Fonts = {Font = "rbxassetid://113086061264643", TitleFont = "rbxassetid://113086061264643"}
-	GameData.Paths = {
-		RemoteEvents = {"ReplicatedStorage", "RemoteEvents"},
-		HelperModule = {"ReplicatedStorage", "HelperModule"},
-		BigNumberModule = {"ReplicatedStorage", "BigNumberModule"},
-		BoatConfig = {"ReplicatedStorage", "BoatConfig"},
-		BoatModels = {"ReplicatedStorage", "BoatModels"},
-		FishermanModels = {"ReplicatedStorage", "FishermanModels"},
-		LootModels = {"ReplicatedStorage", "LootModels"},
-		SushiNPCs = {"ReplicatedStorage", "SushiNPCs"},
-		SushiChef = {"ReplicatedStorage", "SushiChef"},
-		KitchenConfig = {"ReplicatedStorage", "KitchenConfig"},
-		DayCycle = {"ReplicatedStorage", "DayCycle"},
-		DayEvents = {"ReplicatedStorage", "DayEvents"},
-		FishData = {"ReplicatedStorage", "FishData"},
-		SushiStyle = {"ReplicatedStorage", "SushiStyle"},
-		Music = {"ReplicatedStorage", "Music"},
-		Audio = {"ReplicatedStorage", "Audio"},
-		ChestImages = {"ReplicatedStorage", "ChestImages"},
-		Plots = {"Workspace", "Plots"},
-		Harbour = {"Workspace", "Harbour"},
-		HarbourMarkers = {"Workspace", "Harbour", "Markers"},
-	}
-	GameData.Attributes = {
-		Player = {"holdingChest", "NetWorthLog", "musicMuted", "TraderThreshold", "CurrentCount", "KitchenBusy", "KitchenRateLog", "KitchenRemainingLog", "OnboardStep", "Ability_HappyChef_End", "Ability_HappyChef_Ready", "Ability_FishingBait_End", "Ability_FishingBait_Ready", "EMP_Cashier", "EMP_DeckHand", "EMP_Manager", "EMP_FishTrader", "EMP_SousChef", "EMP_Greeter", "GP_AutoMoney", "GP_AutoLoot", "GP_DoubleLoot", "GP_FishTrader", "GP_SousChef", "GP_Greeter"},
-		Workspace = {"ActiveEvents", "FishPrice", "FishPriceHistory", "FishPriceNext", "FishPriceMin", "FishPriceMax", "FishPriceEvent", "DebugKitchenBusy", "DayCycleOffset", "DayCycleHour"},
-		Instance = {"OwnerUserId", "LootTier", "ChestTier", "Tier", "Owner", "Docked", "Leaving", "LeaveT", "LeaveS", "S0", "T0", "STarget", "ExpiresAt", "Next", "TopY", "HalfWidth", "Length", "Shoulder", "Neck", "Hip", "Hand", "RodTip", "SpokeX", "Scale", "Group", "BaseT", "BaseCollide", "Shown", "Asset", "FadeRoof", "FadeFull", "SeaX", "RowLen", "CamCFrame", "CamFOV", "Row1", "Row2", "Row3", "Row4", "Row5", "Row6", "Row7", "Row8", "Row9"},
-	}
-	GameData.Tags = {"NightLight"}
-	GameData.CollisionGroups = {"Loot", "Chests"}
-	GameData.Scan = {
-		LootBox = Vector3.new(5, 15, 5),
-		ChestDebounce = 0.9,
-		TraderRange = 16,
-		BoatPanelRange = 40,
-	}
-	GameData.Market = {FishPriceMin = 0.5, FishPriceMax = 1.5, HighDemandTag = "HighDemand"}
-	GameData.Collection = {TotalUnits = 24, UnitPattern = "Unit%d"}
-	GameData.AudioNames = {"AddCurrency", "RemoveCurrency", "LootPickup", "ChestPickup", "ChestAnimEnd", "BoatHorn1", "PoolSplash", "CustomerArrive", "CustomerEat", "Checkout", "ChefChop", "Ambience", "EventChance", "AbilityActivate"}
-	GameData.Targets = {"Home Plot", "Collect Pad", "Upgrade Pad", "Deposit Pad", "Group Reward Pad", "Trough", "Fish Trader", "Market Board", "Ferry Dock", "Gamepass Board"}
-	GameData.Inferred = {DefaultWalkSpeed = 16, StandOffset = 3}
-
-	local bnNormalize
-	bnNormalize = function(b)
-		if b.m == 0 or b.m ~= b.m or b.m == math.huge or b.m == -math.huge then
-			return {m = 0, e = 0}
-		end
-		if b.m < 0 then
-			local r = bnNormalize({m = -b.m, e = b.e})
-			r.m = -r.m
-			return r
-		end
-		while b.m >= 10 do
-			b.m = b.m / 10
-			b.e = b.e + 1
-		end
-		while b.m > 0 and b.m < 1 do
-			b.m = b.m * 10
-			b.e = b.e - 1
-		end
-		return b
+	local function onCleanup(restoreFn)
+		table.insert(cleanups, restoreFn)
 	end
 
-	GameData.BigNumber = {
-		zero = function()
-			return {m = 0, e = 0}
-		end,
-		new = function(m, e)
-			return bnNormalize({m = m, e = e})
-		end,
-		fromNumber = function(n)
-			if not n or n == 0 then
-				return {m = 0, e = 0}
+	local function track(connection)
+		table.insert(connections, connection)
+		return connection
+	end
+
+	local envOk, env = pcall(function()
+		return getgenv()
+	end)
+	if not envOk or type(env) ~= "table" then
+		env = _G
+	end
+	if type(env[GuardKey]) == "function" then
+		pcall(env[GuardKey])
+	end
+
+	local function runSetup(label, setupFn)
+		local ok, err = pcall(setupFn)
+		if not ok then
+			table.insert(setupErrors, label .. ": " .. tostring(err))
+		end
+		return ok
+	end
+
+	local function notify(title, content, duration)
+		local host = Gui or Window
+		if host and host.Notify then
+			pcall(function()
+				host:Notify({ Title = title, Content = content, Duration = duration or 3 })
+			end)
+		end
+	end
+
+	local notifiedKeys = {}
+	local function notifyOnce(key, title, content)
+		if notifiedKeys[key] then
+			return
+		end
+		notifiedKeys[key] = true
+		notify(title, content)
+	end
+
+	local FarmState = {
+		Flags = {},
+		Selections = {},
+		Numbers = {},
+		Desired = {},
+		Status = {},
+		Action = "Idle",
+	}
+
+	local Defaults = {
+		Numbers = {
+			TweenSpeedMultiplier = 1,
+			ArrivalDistance = 2,
+			MoveTimeout = 8,
+			RemoteLoopDelay = 1,
+			FarmLoopDelay = 0.3,
+			TraderThreshold = 1.3,
+			WalkSpeedValue = 16,
+		},
+		Selections = {
+			MovementMethod = "Click To Move",
+			TeleportTarget = "Plot Trough",
+			MinRarityCollect = "Basic",
+			MinRarityUnlock = "Basic",
+		},
+		Flags = {
+			ShowMarker = true,
+		},
+	}
+
+	for key, value in pairs(Defaults.Numbers) do
+		FarmState.Numbers[key] = value
+	end
+	for key, value in pairs(Defaults.Selections) do
+		FarmState.Selections[key] = value
+	end
+	for key, value in pairs(Defaults.Flags) do
+		FarmState.Flags[key] = value
+	end
+	FarmState.Selections.Abilities = {}
+
+	local GameData = {}
+
+	local function buildGameData()
+		GameData.Helper = {
+			LootLifetime = 120,
+			oreMultActivationCount = 5,
+			MONEY_UI_UNLOCK_AT = 50,
+			GREETER_MULT = 1.5,
+		}
+		GameData.HelperColors = {
+			cashColorYes = { 143, 255, 95 },
+			cashColorNo = { 255, 107, 107 },
+			cashColorLoot = { 220, 255, 199 },
+		}
+		GameData.GamePassIds = {
+			GAMEPASS_DOUBLELOOT = 2032454370,
+			GAMEPASS_AUTOMONEY = 2032442379,
+			GAMEPASS_AUTOLOOT = 2032640355,
+			GAMEPASS_FISHTRADER = 2058360112,
+			GAMEPASS_SOUSCHEF = 2061376793,
+			GAMEPASS_GREETER = 2058492091,
+		}
+		GameData.Employees = {
+			{ key = "Cashier", pass = "GAMEPASS_AUTOMONEY", attr = "GP_AutoMoney", card = "AutoMoney", name = "Cashier", desc = "Collects money for you" },
+			{ key = "DeckHand", pass = "GAMEPASS_AUTOLOOT", attr = "GP_AutoLoot", card = "AutoLoot", name = "Deck Hand", desc = "Collects fish for you" },
+			{ key = "Manager", pass = "GAMEPASS_DOUBLELOOT", attr = "GP_DoubleLoot", card = "DoubleLoot", name = "Manager", desc = "Twice as many fish per catch" },
+			{ key = "FishTrader", pass = "GAMEPASS_FISHTRADER", attr = "GP_FishTrader", card = "FishTrader", name = "Fish Trader", desc = "Deposits fish at target price" },
+			{ key = "SousChef", pass = "GAMEPASS_SOUSCHEF", attr = "GP_SousChef", card = "SousChef", name = "Sous Chef", desc = "Doubles your chef skill" },
+			{ key = "Greeter", pass = "GAMEPASS_GREETER", attr = "GP_Greeter", card = "Greeter", name = "Greeter", desc = "Customers spend 1.5x more" },
+		}
+		GameData.Trader = { TRADER_DEFAULT = 1.3, TRADER_MIN = 0.6, TRADER_MAX = 1.5, Step = 0.1 }
+		GameData.RarityOrder = { "Basic", "Rare", "Epic", "Legendary", "Mythic", "Secret" }
+		GameData.RarityColors = {
+			Basic = { 198, 182, 163 },
+			Rare = { 84, 154, 239 },
+			Epic = { 191, 94, 204 },
+			Legendary = { 230, 162, 27 },
+			Mythic = { 249, 68, 68 },
+			Secret = { 0, 242, 255 },
+		}
+		GameData.Boats = {
+			{ name = "Basic Boat", rarity = "Basic" },
+			{ name = "Rare Boat", rarity = "Rare" },
+			{ name = "Epic Boat", rarity = "Epic" },
+			{ name = "Legendary Boat", rarity = "Legendary" },
+			{ name = "Mythic Boat", rarity = "Mythic" },
+			{ name = "Secret Boat", rarity = "Secret" },
+		}
+		GameData.Chests = {
+			Chest1 = { tier = 1, rarity = "Basic", loot = { Unit4 = 75, Unit5 = 20, Unit6 = 5 } },
+			Chest2 = { tier = 2, rarity = "Rare", loot = { Unit7 = 75, Unit8 = 20, Unit9 = 5 } },
+			Chest3 = { tier = 3, rarity = "Epic", loot = { Unit10 = 75, Unit11 = 20, Unit12 = 5 } },
+			Chest4 = { tier = 4, rarity = "Legendary", loot = { Unit13 = 65, Unit14 = 25, Unit15 = 8, Unit16 = 2 } },
+			Chest5 = { tier = 5, rarity = "Mythic", loot = { Unit17 = 65, Unit18 = 25, Unit19 = 8, Unit20 = 2 } },
+			Chest6 = { tier = 6, rarity = "Secret", loot = { Unit21 = 65, Unit22 = 25, Unit23 = 8, Unit24 = 2 } },
+		}
+		GameData.Collection = { TotalUnits = 24, UnitPattern = "^Unit(%d+)$", UnitPrefix = "Unit", ChestPrefix = "Chest" }
+		GameData.NumberSuffixes = { "", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No" }
+		GameData.BoatConfig = {
+			QUEUE_MAX = 3,
+			QUEUE_TIME = 115,
+			SPEED = 24,
+			LEAVE_SPEED = 9,
+			LEAVE_TIME = 26,
+			ROLL_TIME = 2.2,
+			REVEAL_HOLD = 0.7,
+			SILHOUETTE_SWAP = 0.45,
+			SILHOUETTE_COLOR = { 255, 255, 255 },
+			SILHOUETTE_MATERIAL = "ForceField",
+			SILHOUETTE_TRANSPARENCY = 0,
+			HIRE_LEAVE_DELAY = 3.5,
+			WATER_Y = -1.5,
+			DOCK_EDGE_Z = 62.9,
+			DOCK_TOP_Y = 0.3,
+			LADDER_X = 226,
+			STEP_OFF_X = 230,
+			BERTH_X = 228,
+			QUEUE_GAP = 8,
+			SPINE_X = 244,
+			FEET = 4.03,
+			DefaultHalfWidth = 4,
+			DefaultLength = 20,
+		}
+		GameData.KitchenConfig = {
+			BELT_SPEED = 6,
+			BELT_X = 126,
+			R = 1.8,
+			Z0 = -35,
+			Z1 = 32,
+			AISLE_X = 114,
+			SEAT_X = 115.2,
+			WALK_SPEED = 9,
+			MAX_SEATS = 12,
+			CHEF_X = 133,
+			CHEF_Z = -6,
+			CHEF_SPEED = 10,
+			CHEF_PLACE_TIME = 2.4,
+			DROP_AHEAD = 4.5,
+			EAT_TIME = 2.4,
+			CHECKOUT_X = 117.6,
+			CHECKOUT_Z = 43.7,
+			PAY_PAUSE = 1,
+			POT_CAP = 25,
+			DISH_X = 120.3,
+			DISH_Y = 4.2,
+			SPAWN_GAP_MIN = 3,
+			SPAWN_GAP_MAX = 8,
+			WANT_MIN = 1,
+			WANT_MAX = 3,
+			LOOKAHEAD = 60,
+			DISPATCH_GAP = 2.5,
+			MAX_PLATES = 6,
+		}
+		GameData.DayCycle = {
+			EPOCH = 1767225600,
+			DAY_LENGTH = 960,
+			START_HOUR = 6,
+			CLOCK_STEP = 10,
+			DAY_NAMES = { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" },
+			DAY_FULL_NAMES = { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" },
+			BASE_SATURATION = 0.5,
+			NightStartHour = 20,
+			NightEndHour = 5.5,
+		}
+		GameData.DayEvents = {
+			{ id = "NightFishing", name = "Night Fishing", kind = "guaranteed", start = 21, finish = 29, days = "all", desc = "10% chance of 2 fish per catch", doubleFish = 0.1, overriddenBy = "MidnightSwarm" },
+			{ id = "MarketOpen", name = "Market Open", kind = "guaranteed", start = 8, finish = 10, days = "weekdays", desc = "Fish value at least 1.2x", marketFloor = 1.2, overriddenBy = "HighDemand" },
+			{ id = "Lunch", name = "Lunch", kind = "guaranteed", start = 12, finish = 14, days = "weekdays", desc = "Customers spend 20% more", spend = 1.2 },
+			{ id = "Dinner", name = "Dinner", kind = "guaranteed", start = 17, finish = 21, days = "all", desc = "Customers spend 20% more", spend = 1.2, overriddenBy = "DinnerRush" },
+			{ id = "HighDemand", name = "High Demand", kind = "chance", start = 8, finish = 10, days = "weekdays", desc = "Fish value 1.6x - 1.8x", marketMin = 1.6, marketMax = 1.8 },
+			{ id = "DinnerRush", name = "Dinner Rush", kind = "chance", start = 17, finish = 21, days = "all", desc = "Customers spend 50% more", spend = 1.5 },
+			{ id = "MidnightSwarm", name = "Midnight Swarm", kind = "chance", start = 23, finish = 27, days = "all", desc = "50% chance of 2 fish per catch", doubleFish = 0.5 },
+		}
+		GameData.Abilities = {
+			{ id = "HappyChef", name = "Happy Chef", desc = "2x chef skill for 1 min", duration = 60, cooldown = 3600, productId = 3728442840 },
+			{ id = "FishingBait", name = "Throw Bait", desc = "2x faster fishing for 1 min", duration = 60, cooldown = 3600, productId = 3728442872 },
+		}
+		GameData.HappyChefMultiplier = 2
+		GameData.EventIcons = {
+			NightFishing = "rbxassetid://130872216454015",
+			MarketOpen = "rbxassetid://134523847350480",
+			Lunch = "rbxassetid://71191825421879",
+			Dinner = "rbxassetid://105880007925936",
+			HighDemand = "rbxassetid://111227225607473",
+			DinnerRush = "rbxassetid://78112731714203",
+			MidnightSwarm = "rbxassetid://113643601641215",
+			HappyChef = "rbxassetid://110726132991640",
+			FishingBait = "rbxassetid://122947552272107",
+		}
+		GameData.Pickup = {
+			LootGroup = "Loot",
+			ChestGroup = "Chests",
+			LootAttribute = "LootTier",
+			ChestAttribute = "ChestTier",
+			BoxSize = Vector3.new(5, 15, 5),
+			CheckInterval = 0.05,
+			ChestDebounce = 0.9,
+			TroughAttribute = "EMP_DeckHand",
+			ClientLootFolder = "ClientLoot",
+		}
+		GameData.Names = {
+			PlotsFolder = "Plots",
+			PlotOwnerAttribute = "OwnerUserId",
+			PlotChildren = { "TroughPart", "GamePassBoard", "Restaurant", "Employees", "Holders", "Interior", "KitchenIceTray" },
+			PlayerAttributes = { "holdingChest", "NetWorthLog", "OnboardStep", "musicMuted", "KitchenBusy", "KitchenRateLog", "KitchenRemainingLog", "TraderThreshold", "CurrentCount" },
+			AbilityAttributePattern = { Ready = "Ability_%s_Ready", End = "Ability_%s_End" },
+			EmployeeAttributePrefix = "EMP_",
+			WorkspaceAttributes = { "ActiveEvents", "FishPrice", "FishPriceHistory", "FishPriceNext", "FishPriceMin", "FishPriceMax", "FishPriceEvent", "DayCycleOffset", "DayCycleHour", "DebugKitchenBusy" },
+			BoatAttributes = { "Docked", "Leaving", "Owner", "LeaveT", "LeaveS", "S0", "T0", "STarget", "ExpiresAt", "Next", "Tier", "TopY", "HalfWidth", "Length" },
+			FishPriceDefaults = { Min = 0.5, Max = 1.5 },
+			RemoteFolder = "RemoteEvents",
+			Audio = { "LootPickup", "ChestPickup", "AddCurrency", "RemoveCurrency", "EventChance", "AbilityActivate" },
+			ModelFolders = { "BoatModels", "ChestImages", "Audio" },
+			DataFolders = { "LeaderboardData" },
+		}
+		GameData.Targets = {
+			{ name = "Plot Trough", path = { "TroughPart" } },
+			{ name = "Plot Game Pass Board", path = { "GamePassBoard" } },
+			{ name = "Plot Kitchen Ice Tray", path = { "Restaurant", "Interior", "KitchenIceTray" } },
+			{ name = "Plot Fish Trader", path = { "Employees", "FishTrader", "Head" } },
+		}
+		GameData.ProgressChain = { "CollectLoot", "CollectChest", "UnlockChest", "UseAbilities", "EmployeeSync" }
+		GameData.SushiStyle = {
+			FontAsset = "rbxassetid://113086061264643",
+			Colors = {
+				walnut = "3A2A20", walnutTop = "4B3829", walnutBottom = "2C2018", walnutDeep = "2B1F18",
+				brass = "C2A062", brassLight = "E6CB8A", brassDark = "8C6E3C", washi = "F3E8D3", washiDim = "E3D5BA",
+				ink = "2B2420", vermilion = "C4553D", vermilionDark = "8E3526", gold = "E3C27E", matcha = "7E9157",
+				salmon = "F2A385", hinoki = "E6D2AE", cream = "F3E8D3", paper = "F8EFDE", wood = "3A2A20",
+				coral = "C4553D", leaf = "7E9157", teal = "5C9C96",
+			},
+			Textures = {
+				bubble = "rbxassetid://80991771517640", sparkle = "rbxassetid://92926452908092",
+				softdot = "rbxassetid://106749044939102", waves = "rbxassetid://111910866455341",
+				fishIcon = "rbxassetid://79849902253197", sliceIcon = "rbxassetid://130857530706159",
+				grain = "rbxassetid://86977393251366", washi = "rbxassetid://120212318208218",
+				slats = "rbxassetid://125306491509455", planks = "rbxassetid://103894275901461",
+				shoji = "rbxassetid://83791419780573", tatami = "rbxassetid://98941146814037",
+			},
+		}
+		GameData.MarketBoard = { MarketBoardName = "MarketBoard", PriceHistoryAttribute = "FishPriceHistory", HighDemandColor = "FFC93C", UpColor = "9FD27A", DownColor = "E8806E" }
+		GameData.FishData = {
+			Fish = {
+				{ name = "Sardine", len = 3.6, h = 1.2, shape = "slim", slice = "Slab", body = "6F8FAF", belly = "E6EEF2", fin = "5A7491", flesh = "C99E98" },
+				{ name = "Mackerel", len = 3.7, h = 1.25, shape = "slim", slice = "Slab", body = "3E7F7A", belly = "E8EEE6", fin = "2F5F5C", flesh = "D9A3A0", stripes = "1F3D3A" },
+				{ name = "Trout", len = 3.8, h = 1.35, shape = "slim", slice = "Slab", body = "8A9A5B", belly = "F0C2B4", fin = "6B7845", flesh = "F2A07B" },
+				{ name = "Salmon", len = 4, h = 1.5, shape = "slim", slice = "Slab", body = "A9B4BE", belly = "F4C7B8", fin = "7E8A96", flesh = "F28C5A" },
+				{ name = "Yellowtail", len = 4.1, h = 1.45, shape = "slim", slice = "Slab", body = "6E88A3", belly = "F1F0E6", fin = "E8C341", flesh = "F3D2C1", stripes = "E8C341" },
+				{ name = "Flounder", len = 3.9, h = 0.7, shape = "flat", slice = "Slab", body = "9C7B5E", belly = "EFE6D8", fin = "7D624B", flesh = "F6E9E2" },
+				{ name = "Octopus", len = 3.4, h = 2, shape = "round", slice = "Strip", body = "D9707A", belly = "F4C6BE", fin = "B44F5E", flesh = "F3E3DC" },
+				{ name = "Tuna", len = 4.6, h = 1.8, shape = "slim", slice = "Slab", body = "2E3F66", belly = "D9DEE6", fin = "E8C341", flesh = "C8343F" },
+				{ name = "Red Snapper", len = 4, h = 2, shape = "round", slice = "Steak", body = "D9544F", belly = "F6D2C8", fin = "B5403C", flesh = "F4C7C3" },
+				{ name = "Eel", len = 4.6, h = 0.8, shape = "long", slice = "Strip", body = "6B5A3A", belly = "C9B98A", fin = "524428", flesh = "8C5A3C" },
+				{ name = "Pufferfish", len = 3.4, h = 2.6, shape = "ball", slice = "Steak", body = "D8B55E", belly = "F6EFD9", fin = "B8954A", flesh = "F7F3EE" },
+				{ name = "Lionfish", len = 4, h = 1.9, shape = "round", slice = "Slab", body = "D2604A", belly = "F6E6DC", fin = "F3E2D6", flesh = "F6E4DE", stripes = "F7EFE8" },
+				{ name = "Swordfish", len = 5.2, h = 1.6, shape = "slim", slice = "Steak", bill = true, body = "5B4F78", belly = "DDDBE8", fin = "463C5E", flesh = "F1D6C8" },
+				{ name = "Sea Urchin", len = 2.4, h = 2, shape = "ball", slice = "Steak", body = "5A2C6E", belly = "7A4590", fin = "E7A6D8", flesh = "E8A040" },
+				{ name = "Oarfish", len = 5.6, h = 0.9, shape = "long", slice = "Strip", body = "C8CED6", belly = "EEF1F4", fin = "D2483E", flesh = "E8D8E8" },
+				{ name = "Coelacanth", len = 5, h = 1.9, shape = "round", slice = "Steak", spots = true, body = "4F6A8A", belly = "8EA3B8", fin = "3D5470", flesh = "D9C6B8" },
+				{ name = "Crystal Carp", len = 4.4, h = 1.9, shape = "round", slice = "Slab", body = "9FE3EA", belly = "E4FAFC", fin = "74CBD6", flesh = "BFF3F5", glow = "B9F6FF" },
+				{ name = "Ghost Fish", len = 4.4, h = 1.5, shape = "slim", slice = "Slab", body = "CFC7EE", belly = "F1EEFB", fin = "B6AAE6", flesh = "E6E0FA", glow = "D9D1FF" },
+				{ name = "Moonfish", len = 4.2, h = 3, shape = "disc", slice = "Steak", body = "C9CDD8", belly = "EEF0F5", fin = "A9AEBD", flesh = "E9E9F2", glow = "FFF4C2" },
+				{ name = "Dragon Koi", len = 5.4, h = 1.6, shape = "long", slice = "Strip", horns = true, body = "D9452F", belly = "F2C14E", fin = "F2C14E", flesh = "F06A4A", glow = "FFC85A" },
+				{ name = "Cosmic Ray", len = 4.8, h = 0.9, shape = "ray", slice = "Slab", body = "2C3A73", belly = "B8C3EE", fin = "22305F", flesh = "3A4E9A", glow = "FFF2A8" },
+				{ name = "Rainbow Fish", len = 4.4, h = 2.2, shape = "round", slice = "Steak", rainbow = true, body = "6FC4C9", belly = "F5A6C8", fin = "B49AE6", flesh = "F5A6C8" },
+				{ name = "Angelfish", len = 4.6, h = 3.2, shape = "disc", slice = "Slab", body = "F4EFE2", belly = "E9CF7A", fin = "57B8B5", flesh = "F7E9B0", glow = "FFE7A0" },
+				{ name = "Golden Koi", len = 5.8, h = 1.8, shape = "slim", slice = "Slab", body = "E8B83A", belly = "FBF3DF", fin = "F3D27A", flesh = "F2C14E", glow = "FFD970" },
+			},
+			Eggs = {
+				{ name = "Basic Egg", shell = "F2E8D5", spots = "C9B89A", band = "9C8A6E" },
+				{ name = "Shiny Egg", shell = "BFE8DF", spots = "6FC4B5", band = "3FA7A3" },
+				{ name = "Rare Egg", shell = "B9D3F2", spots = "6D96D6", band = "2C6E8F" },
+				{ name = "Epic Egg", shell = "D7C3F0", spots = "9B73D6", band = "6E4CB0" },
+				{ name = "Legendary Egg", shell = "F6DE9A", spots = "E2B44C", band = "C8473B", glow = "FFE08A" },
+				{ name = "Mythic Egg", shell = "F7C6D9", spots = "E68FA5", band = "8E5BD6", glow = "FFC2E6" },
+			},
+		}
+		GameData.Lighting = {
+			{ hour = 0, clock = 0.5, brightness = 0.9, exposure = 0, ccBright = 0.06, stars = 3000, ambient = { 122, 126, 165 }, outdoor = { 128, 134, 175 }, shift = { 50, 60, 100 }, tint = { 214, 222, 255 }, atmos = { 70, 80, 125 }, decay = { 45, 50, 95 } },
+			{ hour = 5, clock = 5, brightness = 0.9, exposure = 0.1, sat = 0.35, ccBright = 0.05, stars = 1500, ambient = { 126, 127, 160 }, outdoor = { 130, 132, 166 }, shift = { 55, 60, 95 }, tint = { 218, 222, 250 }, atmos = { 85, 88, 125 }, decay = { 60, 60, 100 } },
+			{ hour = 6.5, clock = 6.8, brightness = 1.25, exposure = 0, sat = 0.25, ccBright = 0.03, stars = 0, ambient = { 146, 136, 140 }, outdoor = { 144, 134, 138 }, shift = { 75, 66, 58 }, tint = { 246, 238, 232 }, atmos = { 225, 200, 186 }, decay = { 170, 140, 145 } },
+			{ hour = 9, clock = 10, brightness = 1.75, exposure = 0, ccBright = 0.06, stars = 0, ambient = { 145, 134, 139 }, outdoor = { 138, 132, 140 }, shift = { 85, 79, 67 }, tint = { 255, 248, 240 }, atmos = { 249, 226, 204 }, decay = { 196, 150, 160 } },
+			{ hour = 16, clock = 14.5, brightness = 1.75, exposure = 0, ccBright = 0.06, stars = 0, ambient = { 145, 134, 139 }, outdoor = { 138, 132, 140 }, shift = { 85, 79, 67 }, tint = { 255, 248, 240 }, atmos = { 249, 226, 204 }, decay = { 196, 150, 160 } },
+			{ hour = 18.3, clock = 17.3, brightness = 1.25, exposure = 0, sat = 0.25, ccBright = 0.03, stars = 0, ambient = { 150, 134, 132 }, outdoor = { 150, 132, 130 }, shift = { 85, 66, 52 }, tint = { 248, 234, 222 }, atmos = { 235, 190, 160 }, decay = { 165, 115, 125 } },
+			{ hour = 20, clock = 19.6, brightness = 1, exposure = 0.15, sat = 0.35, ccBright = 0.05, stars = 1500, ambient = { 132, 126, 158 }, outdoor = { 136, 130, 165 }, shift = { 62, 58, 95 }, tint = { 215, 212, 245 }, atmos = { 95, 90, 135 }, decay = { 60, 56, 100 } },
+			{ hour = 21.5, clock = 23.5, brightness = 0.9, exposure = 0, ccBright = 0.06, stars = 3000, ambient = { 122, 126, 165 }, outdoor = { 128, 134, 175 }, shift = { 50, 60, 100 }, tint = { 214, 222, 255 }, atmos = { 70, 80, 125 }, decay = { 45, 50, 95 } },
+			{ hour = 24, clock = 24.5, brightness = 0.9, exposure = 0, ccBright = 0.06, stars = 3000, ambient = { 122, 126, 165 }, outdoor = { 128, 134, 175 }, shift = { 50, 60, 100 }, tint = { 214, 222, 255 }, atmos = { 70, 80, 125 }, decay = { 45, 50, 95 } },
+		}
+		GameData.Inferred = {
+			ChestPickupWhileHolding = "Assumed a second chest cannot be picked up while holdingChest is set",
+			UnitsOneToThreeSource = "No loot table in the files lists Unit1 to Unit3",
+			EggRarityByName = { ["Basic Egg"] = "Basic", ["Rare Egg"] = "Rare", ["Epic Egg"] = "Epic", ["Legendary Egg"] = "Legendary", ["Mythic Egg"] = "Mythic" },
+			BoatCoordinateFrame = "BoatConfig coordinates may be plot relative or world relative",
+			UnlockChestCurrency = "Assumed UnlockChest spends the money shown by UpdateCurrencyEvent",
+		}
+
+		local formulas = {}
+		GameData.Formulas = formulas
+
+		function formulas.rarityIndex(tier)
+			if type(tier) ~= "number" then
+				return nil
 			end
-			local exponent = math.floor(math.log10(math.abs(n)))
-			return bnNormalize({m = n / 10 ^ exponent, e = exponent})
-		end,
-		toNumber = function(b)
-			if not b or b.m == 0 then
-				return 0
+			return GameData.RarityOrder[tier]
+				and tier
+				or nil
+		end
+
+		function formulas.chestTier(chestKey)
+			if type(chestKey) ~= "string" then
+				return nil
 			end
-			if b.e > 14 then
-				return math.huge
+			return tonumber(chestKey:match("%d+"))
+		end
+
+		function formulas.bigLog(big)
+			if type(big) ~= "table" or type(big.m) ~= "number" or type(big.e) ~= "number" or big.m <= 0 then
+				return nil
 			end
-			if b.e < -14 then
-				return 0
-			end
-			return b.m * 10 ^ b.e
-		end,
-		add = function(a, b)
-			local x = {m = a.m, e = a.e}
-			local y = {m = b.m, e = b.e}
-			if x.m == 0 then
-				return y
-			end
-			if y.m == 0 then
-				return x
-			end
-			local diff = x.e - y.e
-			if diff > 20 then
-				return x
-			end
-			if diff < -20 then
-				return y
-			end
-			if diff > 0 then
-				y.m = y.m / 10 ^ diff
-				y.e = x.e
-			elseif diff < 0 then
-				x.m = x.m / 10 ^ (-diff)
-				x.e = y.e
-			end
-			return bnNormalize({m = x.m + y.m, e = x.e})
-		end,
-		subtract = function(a, b)
-			return GameData.BigNumber.add(a, {m = -b.m, e = b.e})
-		end,
-		multiply = function(a, b)
-			if a.m == 0 or b.m == 0 then
-				return {m = 0, e = 0}
-			end
-			return bnNormalize({m = a.m * b.m, e = a.e + b.e})
-		end,
-		power = function(a, n)
-			if a.m == 0 then
-				return {m = 0, e = 0}
-			end
-			return bnNormalize({m = a.m ^ n, e = a.e * n})
-		end,
-		multiplyByScalar = function(a, s)
-			return bnNormalize({m = a.m * s, e = a.e})
-		end,
-		round = function(a)
-			if a.m == 0 then
-				return {m = a.m, e = a.e}
-			end
-			local b = bnNormalize({m = a.m, e = a.e})
-			if b.e >= 15 then
-				return b
-			end
-			if b.e <= -16 then
-				return {m = 0, e = 0}
-			end
-			return bnNormalize({m = math.round(b.m * 10 ^ b.e), e = 0})
-		end,
-		equals = function(a, b)
-			return a.m == b.m and a.e == b.e
-		end,
-		greaterThan = function(a, b)
-			if a.m >= 0 and b.m < 0 then
-				return true
-			end
-			if a.m < 0 and b.m >= 0 then
+			return math.log10(big.m) + big.e
+		end
+
+		function formulas.canAfford(big, price)
+			if type(price) ~= "number" then
 				return false
 			end
-			if a.m >= 0 then
-				if a.e == b.e then
-					return a.m > b.m
-				end
-				return a.e > b.e
-			end
-			if a.e == b.e then
-				return a.m < b.m
-			end
-			return a.e < b.e
-		end,
-		lessThan = function(a, b)
-			return GameData.BigNumber.greaterThan(b, a)
-		end,
-		canAfford = function(money, cost)
-			return not GameData.BigNumber.lessThan(money, cost)
-		end,
-		isZero = function(a)
-			return a.m == 0
-		end,
-		copy = function(a)
-			return {m = a.m, e = a.e}
-		end,
-		toScientificString = function(a)
-			return string.format("%.4fe%d", a.m, a.e)
-		end,
-	}
-
-	GameData.Formulas = {
-		formatNumberBigNumber = function(bn, decimals)
-			local d = decimals or 1
-			if not bn or bn.m == 0 then
-				return "0"
-			end
-			if bn.e < 3 then
-				local v = bn.m * 10 ^ bn.e
-				local f = 10 ^ d
-				v = math.floor(v * f + 0.5) / f
-				if v % 1 == 0 then
-					v = math.floor(v)
-				end
-				return tostring(v)
-			end
-			local suffix = GameData.NumberSuffixes[math.floor(bn.e / 3) + 1]
-			if not suffix then
-				return string.format("%.2fe%d", bn.m, bn.e)
-			end
-			local v = bn.m * 10 ^ (bn.e % 3)
-			local f = 10 ^ d
-			v = math.floor(v * f + 0.5) / f
-			if v % 1 == 0 then
-				v = math.floor(v)
-			end
-			return tostring(v) .. suffix
-		end,
-		formatPriceNumberBigNumber = function(bn, decimals)
-			return "$" .. GameData.Formulas.formatNumberBigNumber(bn, decimals)
-		end,
-		formatPriceNumber = function(n)
-			if not n or n <= 0 then
-				return "$0"
-			end
-			local group = math.clamp(math.floor(math.floor(math.log10(n)) / 3), 0, #GameData.NumberSuffixes - 1)
-			local v = math.floor(n / 10 ^ (group * 3) * 10 + 0.5) / 10
-			if v % 1 == 0 then
-				v = math.floor(v)
-			end
-			return "$" .. tostring(v) .. GameData.NumberSuffixes[group + 1]
-		end,
-		formatNumberCommas = function(n)
-			if not tonumber(n) then
-				return tostring(n)
-			end
-			local rounded = math.round(n)
-			local sign = ""
-			if rounded < 0 then
-				rounded = math.abs(rounded)
-				sign = "-"
-			end
-			return sign .. tostring(rounded):reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
-		end,
-		isBiggerThanFormatted = function(a, b)
-			local na, sa = 0, 0
-			if a then
-				local num, suffix = a:gsub("%$", ""):match("([%d%.]+)(%a*)")
-				na = tonumber(num) or 0
-				sa = GameData.SuffixIndex[suffix or ""] or 0
-			end
-			local nb, sb = 0, 0
-			if b then
-				local num, suffix = b:gsub("%$", ""):match("([%d%.]+)(%a*)")
-				nb = tonumber(num) or 0
-				sb = GameData.SuffixIndex[suffix or ""] or 0
-			end
-			if sa == sb then
-				return nb < na
-			end
-			return sb < sa
-		end,
-		getRarityColor = function(tier)
-			return GameData.RarityColors[tier] or GameData.RarityColors[1]
-		end,
-		beltPoint = function(s)
-			local K = GameData.Kitchen
-			local u = s % K.LOOP
-			if u < K.SEG then
-				return K.BELT_X + K.R, K.Z0 + u
-			end
-			local v = u - K.SEG
-			if v < K.TURN then
-				local a = v / K.R
-				return K.BELT_X + K.R * math.cos(a), K.Z1 + K.R * math.sin(a)
-			end
-			local w = v - K.TURN
-			if w < K.SEG then
-				return K.FRONT_LANE, K.Z1 - w
-			end
-			local a = math.pi + (w - K.SEG) / K.R
-			return K.BELT_X + K.R * math.cos(a), K.Z0 + K.R * math.sin(a)
-		end,
-		frontS = function(z)
-			local K = GameData.Kitchen
-			return K.SEG + K.TURN + (K.Z1 - math.clamp(z, K.Z0, K.Z1))
-		end,
-		travelTo = function(z)
-			local K = GameData.Kitchen
-			return (GameData.Formulas.frontS(z) - K.CHEF_S) / K.BELT_SPEED
-		end,
-		walkInTime = function(zDoor, zSeat)
-			local K = GameData.Kitchen
-			local points = {
-				Vector2.new(95, zDoor),
-				Vector2.new(103, zDoor),
-				Vector2.new(112, zDoor),
-				Vector2.new(K.AISLE_X, zDoor),
-				Vector2.new(K.AISLE_X, zSeat),
-				Vector2.new(K.SEAT_X, zSeat),
-			}
-			local total = 0
-			for i = 2, #points do
-				total = total + (points[i] - points[i - 1]).Magnitude
-			end
-			return total / K.WALK_SPEED
-		end,
-		toCheckoutTime = function(z)
-			local K = GameData.Kitchen
-			return (math.abs(K.CHECKOUT_Z - z) + math.abs(K.CHECKOUT_X - K.AISLE_X) + 0.5) / K.WALK_SPEED
-		end,
-		dayState = function(now)
-			local D = GameData.DayCycle
-			local t = now or Workspace:GetServerTimeNow()
-			if RunService:IsStudio() then
-				t = t + (Workspace:GetAttribute("DayCycleOffset") or 0)
-			end
-			local total = (t - D.EPOCH) / D.DAY_LENGTH + D.START_HOUR / 24
-			local days = math.floor(total)
-			local fraction = total - days
-			local hour = fraction * 24
-			if RunService:IsStudio() and Workspace:GetAttribute("DayCycleHour") then
-				hour = Workspace:GetAttribute("DayCycleHour") % 24
-				fraction = hour / 24
-			end
-			local day = days % 7 + 1
-			return {
-				day = day,
-				dayName = D.DAY_NAMES[day],
-				dayFullName = D.DAY_FULL_NAMES[day],
-				hour = hour,
-				h = math.floor(hour),
-				m = math.floor(hour % 1 * 60),
-				totalDays = days,
-				fraction = fraction,
-			}
-		end,
-		dayFormat = function(st)
-			local s = st or GameData.Formulas.dayState()
-			return string.format("%s %02d:%02d", s.dayName, s.h, math.floor(s.m / GameData.DayCycle.CLOCK_STEP) * GameData.DayCycle.CLOCK_STEP)
-		end,
-		secondsUntilHour = function(hour, st)
-			local s = st or GameData.Formulas.dayState()
-			return (hour - s.hour) % 24 / 24 * GameData.DayCycle.DAY_LENGTH
-		end,
-		isNight = function(st)
-			local s = st or GameData.Formulas.dayState()
-			return s.hour >= 20 or s.hour < 5.5
-		end,
-		isWeekday = function(day)
-			return day % 7 < 5
-		end,
-		runsOn = function(ev, day)
-			if ev.days == "all" then
+			if price <= 0 then
 				return true
 			end
-			if ev.days == "weekdays" then
-				return GameData.Formulas.isWeekday(day)
+			local moneyLog = formulas.bigLog(big)
+			if not moneyLog then
+				return false
+			end
+			return moneyLog >= math.log10(price) - 1e-9
+		end
+
+		function formulas.bigToNumber(big)
+			if type(big) ~= "table" or type(big.m) ~= "number" or type(big.e) ~= "number" then
+				return 0
+			end
+			return big.m * 10 ^ big.e
+		end
+
+		function formulas.formatBig(big, decimals)
+			local digits = decimals or 1
+			if type(big) ~= "table" or type(big.m) ~= "number" or type(big.e) ~= "number" or big.m == 0 then
+				return "0"
+			end
+			local scale = 10 ^ digits
+			if big.e < 3 then
+				local value = math.floor(big.m * 10 ^ big.e * scale + 0.5) / scale
+				if value % 1 == 0 then
+					value = math.floor(value)
+				end
+				return tostring(value)
+			end
+			local suffix = GameData.NumberSuffixes[math.floor(big.e / 3) + 1]
+			if not suffix then
+				return string.format("%.2fe%d", big.m, big.e)
+			end
+			local scaled = math.floor(big.m * 10 ^ (big.e % 3) * scale + 0.5) / scale
+			if scaled % 1 == 0 then
+				scaled = math.floor(scaled)
+			end
+			return tostring(scaled) .. suffix
+		end
+
+		function formulas.formatPrice(amount)
+			if type(amount) ~= "number" or amount <= 0 then
+				return "$0"
+			end
+			local suffixes = GameData.NumberSuffixes
+			local index = math.clamp(math.floor(math.floor(math.log10(amount)) / 3), 0, #suffixes - 1)
+			local scaled = math.floor(amount / 10 ^ (index * 3) * 10 + 0.5) / 10
+			local text = tostring(scaled)
+			if scaled % 1 == 0 then
+				text = tostring(math.floor(scaled))
+			end
+			return "$" .. text .. suffixes[index + 1]
+		end
+
+		function formulas.commas(number)
+			local sign = number < 0 and "-" or ""
+			local absolute = math.floor(math.abs(number) * 100 + 0.5) / 100
+			local whole = math.floor(absolute)
+			local fraction = absolute - whole
+			local digits = string.format("%.0f", whole)
+			local grouped = (digits:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", ""))
+			if fraction > 0.004 then
+				grouped = grouped .. string.format("%.2f", fraction):sub(2)
+			end
+			return sign .. grouped
+		end
+
+		function formulas.isWeekday(totalDays)
+			return totalDays % 7 < 5
+		end
+
+		function formulas.runsOn(event, totalDays)
+			if event.days == "all" then
+				return true
+			end
+			if event.days == "weekdays" then
+				return formulas.isWeekday(totalDays)
 			end
 			return false
-		end,
-		candidatesAt = function(st)
-			local s = st or GameData.Formulas.dayState()
-			local list = {}
-			for offset = 0, 1 do
-				local day = s.totalDays - offset
-				local hour = s.hour + offset * 24
-				for _, id in ipairs(GameData.EventOrder) do
-					local ev = GameData.Events[id]
-					if GameData.Formulas.runsOn(ev, day) and ev.start <= hour and hour < ev.finish then
-						table.insert(list, {event = ev, day = day})
-					end
-				end
-			end
-			return list
-		end,
-		effectsOf = function(list)
-			local effects = {doubleFish = 0, spend = 1, marketFloor = nil, marketMin = nil, marketMax = nil, ids = {}}
-			for _, entry in ipairs(list) do
-				local ev = entry.event or entry
-				effects.ids[ev.id] = true
-				effects.doubleFish = math.max(effects.doubleFish, ev.doubleFish or 0)
-				effects.spend = math.max(effects.spend, ev.spend or 1)
-				if ev.marketFloor then
-					effects.marketFloor = math.max(effects.marketFloor or 0, ev.marketFloor)
-				end
-				if ev.marketMin then
-					effects.marketMin = ev.marketMin
-					effects.marketMax = ev.marketMax
-				end
-			end
-			return effects
-		end,
-		publishedActive = function()
-			local list = {}
-			for id in string.gmatch(Workspace:GetAttribute("ActiveEvents") or "", "[^,]+") do
-				if GameData.Events[id] then
-					table.insert(list, GameData.Events[id])
-				end
-			end
-			return list
-		end,
-		formatHours = function(ev)
-			local function f(hour)
-				local h24 = hour % 24
-				local hh = math.floor(h24)
-				local mm = math.floor((h24 - hh) * 60 + 0.5)
-				local ampm = hh < 12 and "am" or "pm"
-				local h12 = hh % 12
-				if h12 == 0 then
-					h12 = 12
-				end
-				if mm > 0 then
-					return string.format("%d:%02d%s", h12, mm, ampm)
-				end
-				return string.format("%d%s", h12, ampm)
-			end
-			return f(ev.start) .. " - " .. f(ev.finish)
-		end,
-		abilityActive = function(id)
-			return (LocalPlayer:GetAttribute("Ability_" .. id .. "_End") or 0) > Workspace:GetServerTimeNow()
-		end,
-	}
+		end
 
-	local RemoteSchema = {
-		LootPickup = {path = {"RemoteEvents", "LootPickup"}, kind = "RemoteEvent", direction = "C2S", params = {{name = "tiers", type = "table"}, {name = "fromTrough", type = "boolean"}}, minInterval = 0.1, status = "partially verified"},
-		UseAbility = {path = {"RemoteEvents", "UseAbility"}, kind = "RemoteEvent", direction = "C2S", params = {{name = "abilityId", type = "string", values = {"HappyChef", "FishingBait"}}}, minInterval = 1, status = "partially verified"},
-		ChestPickup = {path = {"RemoteEvents", "ChestPickup"}, kind = "RemoteEvent", direction = "C2S", params = {{name = "chestName", type = "string", values = {"Chest1", "Chest2", "Chest3", "Chest4", "Chest5", "Chest6"}}}, minInterval = 0.9, status = "verified"},
-		UnlockChest = {path = {"RemoteEvents", "UnlockChest"}, kind = "RemoteEvent", direction = "C2S", params = {}, minInterval = 1, status = "verified"},
-		DiscardChest = {path = {"RemoteEvents", "DiscardChest"}, kind = "RemoteEvent", direction = "C2S", params = {}, minInterval = 1, status = "verified"},
-		PromptBuyCurrency = {path = {"RemoteEvents", "PromptBuyCurrency"}, kind = "RemoteEvent", direction = "C2S", params = {{name = "index", type = "number", values = {1, 2, 3}}}, minInterval = 2, status = "verified"},
-		PromptBuyMoneyMult = {path = {"RemoteEvents", "PromptBuyMoneyMult"}, kind = "RemoteEvent", direction = "C2S", params = {}, minInterval = 2, status = "verified"},
-		EmployeeToggle = {path = {"RemoteEvents", "EmployeeToggle"}, kind = "RemoteEvent", direction = "C2S", params = {{name = "key", type = "string", values = {"Cashier", "DeckHand", "Manager", "FishTrader", "SousChef", "Greeter"}}, {name = "enabled", type = "boolean"}}, minInterval = 0.2, status = "verified"},
-		TraderThreshold = {path = {"RemoteEvents", "TraderThreshold"}, kind = "RemoteEvent", direction = "C2S", params = {{name = "value", type = "number", values = {0.6, 1.5}}}, minInterval = 0.2, status = "verified"},
-		TeleportHome = {path = {"RemoteEvents", "TeleportHome"}, kind = "RemoteEvent", direction = "C2S", params = {}, minInterval = 2, status = "verified"},
-		ToggleMusicMuted = {path = {"RemoteEvents", "ToggleMusicMuted"}, kind = "RemoteEvent", direction = "C2S", params = {{name = "muted", type = "boolean"}}, minInterval = 0.2, status = "verified"},
-		UpdateCurrencyEvent = {path = {"RemoteEvents", "UpdateCurrencyEvent"}, kind = "RemoteEvent", direction = "S2C", params = {{name = "old", type = "table"}, {name = "new", type = "table"}, {name = "cashMult", type = "number"}}, minInterval = 0, status = "signal"},
-		UpdateLootEvent = {path = {"RemoteEvents", "UpdateLootEvent"}, kind = "RemoteEvent", direction = "S2C", params = {{name = "total", type = "table"}, {name = "gain", type = "table"}, {name = "count", type = "number"}, {name = "gradient", type = "ColorSequence"}}, minInterval = 0, status = "signal"},
-		UpdateChestUnlockCost = {path = {"RemoteEvents", "UpdateChestUnlockCost"}, kind = "RemoteEvent", direction = "S2C", params = {{name = "price", type = "number"}, {name = "forceOpen", type = "boolean"}}, minInterval = 0, status = "signal"},
-		UpdateCollection = {path = {"RemoteEvents", "UpdateCollection"}, kind = "RemoteEvent", direction = "S2C", params = {{name = "collected", type = "table"}, {name = "newTier", type = "number"}}, minInterval = 0, status = "signal"},
-		UpdateTotalCount = {path = {"RemoteEvents", "UpdateTotalCount"}, kind = "RemoteEvent", direction = "S2C", params = {{name = "count", type = "number"}}, minInterval = 0, status = "signal"},
-		BoatEvent = {path = {"RemoteEvents", "BoatEvent"}, kind = "RemoteEvent", direction = "S2C", params = {{name = "kind", type = "string"}, {name = "plotName", type = "string"}, {name = "boatName", type = "string"}, {name = "resultTier", type = "number"}}, minInterval = 0, status = "signal"},
-		UpdateChestGui = {path = {"RemoteEvents", "UpdateChestGui"}, kind = "RemoteEvent", direction = "S2C", params = {}, minInterval = 0, status = "signal"},
-		ChestOpenAnimation = {path = {"RemoteEvents", "ChestOpenAnimation"}, kind = "RemoteEvent", direction = "S2C", params = {{name = "tier", type = "number"}}, minInterval = 0, status = "signal"},
-		UpdateMoneyMultInfo = {path = {"RemoteEvents", "UpdateMoneyMultInfo"}, kind = "RemoteEvent", direction = "S2C", params = {{name = "currentMult", type = "number"}, {name = "multText", type = "any"}, {name = "priceText", type = "any"}}, minInterval = 0, status = "signal"},
-		UpdatePaidMoneyButtons = {path = {"RemoteEvents", "UpdatePaidMoneyButtons"}, kind = "RemoteEvent", direction = "S2C", params = {{name = "amounts", type = "table"}}, minInterval = 0, status = "signal"},
-		CantAffordEffect = {path = {"RemoteEvents", "CantAffordEffect"}, kind = "RemoteEvent", direction = "S2C", params = {}, minInterval = 0, status = "signal"},
-		MessageFeedEvent = {path = {"RemoteEvents", "MessageFeedEvent"}, kind = "RemoteEvent", direction = "S2C", params = {{name = "text", type = "string"}, {name = "color", type = "Color3"}}, minInterval = 0, status = "signal"},
-		ShowHelpTextLocal = {path = {"RemoteEvents", "ShowHelpTextLocal"}, kind = "RemoteEvent", direction = "S2C", params = {{name = "text", type = "string"}}, minInterval = 0, status = "signal"},
-		KitchenEvent = {path = {"RemoteEvents", "KitchenEvent"}, kind = "RemoteEvent", direction = "S2C", params = {{name = "payload", type = "table"}}, minInterval = 0, status = "signal"},
-		showGuideArrowLocal = {path = {"RemoteEvents", "showGuideArrowLocal"}, kind = "RemoteEvent", direction = "S2C", params = {{name = "target", type = "Instance"}}, minInterval = 0, status = "signal"},
-		PlaySellSound = {path = {"RemoteEvents", "PlaySellSound"}, kind = "RemoteEvent", direction = "S2C", params = {{name = "part", type = "Instance"}}, minInterval = 0, status = "signal"},
-		ChangeSongLocal = {path = {"RemoteEvents", "ChangeSongLocal"}, kind = "RemoteEvent", direction = "S2C", params = {{name = "area", type = "string"}}, minInterval = 0, status = "signal"},
-		StopSongLocal = {path = {"RemoteEvents", "StopSongLocal"}, kind = "RemoteEvent", direction = "S2C", params = {}, minInterval = 0, status = "signal"},
-		GameAnalyticsError = {path = {"GameAnalyticsError"}, kind = "RemoteEvent", direction = "C2S", params = {{name = "message", type = "string"}, {name = "stack", type = "string"}, {name = "scriptFullName", type = "string"}}, minInterval = 0, status = "unverified"},
-		PostieSent = {path = {"PostieSent"}, kind = "RemoteEvent", direction = "Both", params = {{name = "name", type = "string"}, {name = "guid", type = "string"}}, minInterval = 0, status = "unverified"},
-		PostieReceived = {path = {"PostieReceived"}, kind = "RemoteEvent", direction = "Both", params = {{name = "guid", type = "string"}, {name = "ok", type = "boolean"}}, minInterval = 0, status = "unverified"},
+		function formulas.dayState(serverTime)
+			local cycle = GameData.DayCycle
+			local position = (serverTime - cycle.EPOCH) / cycle.DAY_LENGTH + cycle.START_HOUR / 24
+			local totalDays = math.floor(position)
+			local fraction = position - totalDays
+			local hour = fraction * 24
+			return {
+				day = totalDays % 7 + 1,
+				hour = hour,
+				totalDays = totalDays,
+				fraction = fraction,
+			}
+		end
+
+		function formulas.secondsUntilHour(targetHour, state)
+			return (targetHour - state.hour) % 24 / 24 * GameData.DayCycle.DAY_LENGTH
+		end
+
+		function formulas.isNight(state)
+			return state.hour >= GameData.DayCycle.NightStartHour or state.hour < GameData.DayCycle.NightEndHour
+		end
+
+		function formulas.unitSource(unitNumber)
+			local unitKey = GameData.Collection.UnitPrefix .. tostring(unitNumber)
+			for chestKey, chest in pairs(GameData.Chests) do
+				local chance = chest.loot[unitKey]
+				if chance then
+					return chestKey, chance, chest.rarity
+				end
+			end
+			return nil
+		end
+
+		function formulas.kitchenDerived()
+			local config = GameData.KitchenConfig
+			local segment = config.Z1 - config.Z0
+			local turn = math.pi * config.R
+			return {
+				SEG = segment,
+				TURN = turn,
+				LOOP = 2 * segment + 2 * turn,
+				FRONT_LANE = config.BELT_X - config.R,
+				CHEF_S = config.CHEF_Z - config.Z0,
+			}
+		end
+	end
+
+	runSetup("GameData", buildGameData)
+
+	local RemoteSchema = {}
+
+	local function buildRemoteSchema()
+		local employeeKeys = {}
+		for _, employee in ipairs(GameData.Employees) do
+			table.insert(employeeKeys, employee.key)
+		end
+		local abilityIds = {}
+		for _, ability in ipairs(GameData.Abilities) do
+			table.insert(abilityIds, ability.id)
+		end
+		local folder = GameData.Names.RemoteFolder
+		local function clientToServer(name, params, minInterval, status, automated, note)
+			RemoteSchema[name] = {
+				path = { folder, name },
+				kind = "RemoteEvent",
+				direction = "Client>Server",
+				params = params,
+				minInterval = minInterval,
+				status = status or "verified",
+				automated = automated ~= false,
+				note = note,
+			}
+		end
+		local function serverToClient(name, params)
+			RemoteSchema[name] = {
+				path = { folder, name },
+				kind = "RemoteEvent",
+				direction = "Server>Client",
+				params = params,
+				minInterval = 0.1,
+				status = "verified",
+				automated = false,
+			}
+		end
+		clientToServer("LootPickup", { { name = "lootTiers", type = "table" }, { name = "insideTrough", type = "boolean" } }, 0.05, "verified", false, "Fired by the game pickup loop only")
+		clientToServer("ChestPickup", { { name = "chestKey", type = "string" } }, 0.9, "verified", false, "Fired by the game pickup loop only")
+		clientToServer("UseAbility", { { name = "abilityId", type = "string", values = abilityIds } }, 1)
+		clientToServer("UnlockChest", {}, 1)
+		clientToServer("DiscardChest", {}, 1)
+		clientToServer("EmployeeToggle", { { name = "employeeKey", type = "string", values = employeeKeys }, { name = "enabled", type = "boolean" } }, 0.5)
+		clientToServer("TraderThreshold", { { name = "threshold", type = "number", min = GameData.Trader.TRADER_MIN, max = GameData.Trader.TRADER_MAX } }, 0.5)
+		clientToServer("TeleportHome", {}, 2)
+		clientToServer("ToggleMusicMuted", { { name = "muted", type = "boolean" } }, 0.5, "verified", false, "Not automated")
+		clientToServer("PromptBuyCurrency", { { name = "packIndex", type = "number", values = { 1, 2, 3 } } }, 1, "verified", false, "Robux prompt, never automated")
+		clientToServer("PromptBuyMoneyMult", {}, 1, "verified", false, "Robux prompt, never automated")
+		serverToClient("UpdateCurrencyEvent", { { name = "oldMoney", type = "table" }, { name = "newMoney", type = "table" }, { name = "multiplier", type = "number" } })
+		serverToClient("UpdateChestUnlockCost", { { name = "price", type = "number" }, { name = "forceOpen", type = "boolean" } })
+		serverToClient("UpdateCollection", { { name = "collectedUnits", type = "table" }, { name = "newUnit", type = "number" } })
+		serverToClient("UpdateChestGui", {})
+		serverToClient("ChestOpenAnimation", { { name = "duration", type = "number" }, { name = "extra", type = "any" } })
+		serverToClient("UpdateMoneyMultInfo", { { name = "currentMultiplier", type = "number" }, { name = "nextMultiplier", type = "number" }, { name = "priceText", type = "string" } })
+		serverToClient("UpdatePaidMoneyButtons", { { name = "amounts", type = "table" } })
+		serverToClient("CantAffordEffect", {})
+		serverToClient("UpdateLootEvent", { { name = "total", type = "table" }, { name = "delta", type = "table" }, { name = "count", type = "number" }, { name = "gradient", type = "ColorSequence" } })
+		serverToClient("ShowHelpTextLocal", { { name = "text", type = "string" } })
+		serverToClient("UpdateTotalCount", { { name = "count", type = "number" } })
+		serverToClient("BoatEvent", { { name = "action", type = "any" } })
+		serverToClient("PlaySellSound", { { name = "value", type = "any" } })
+		serverToClient("ChangeSongLocal", { { name = "song", type = "any" } })
+		serverToClient("StopSongLocal", { { name = "value", type = "any" } })
+		serverToClient("showGuideArrowLocal", { { name = "target", type = "Instance" } })
+		serverToClient("KitchenEvent", { { name = "payload", type = "any" } })
+		serverToClient("MessageFeedEvent", { { name = "text", type = "string" }, { name = "color", type = "Color3" } })
+	end
+
+	runSetup("RemoteSchema", buildRemoteSchema)
+
+	local Remotes = {}
+	local Live = {
+		money = nil,
+		chestCost = nil,
+		holdChangedAt = 0,
+		collection = {},
+		collectionKnown = false,
+		abilityFired = {},
+		employeeFired = {},
+		traderSent = nil,
+		unlockSent = nil,
+		stats = nil,
 	}
 
 	local function resolve(root, ...)
-		local current = root
-		for _, name in ipairs({...}) do
-			if not current then
+		local node = root
+		for _, name in ipairs({ ... }) do
+			if node == nil then
 				return nil
 			end
-			current = current:FindFirstChild(name)
+			node = node:FindFirstChild(name)
 		end
-		return current
+		return node
 	end
 
 	local function fire(remote, ...)
-		if not remote then
-			return false
+		if typeof(remote) ~= "Instance" then
+			return false, "missing remote"
 		end
+		local args = table.pack(...)
 		if remote:IsA("RemoteFunction") then
-			local ok, result = pcall(remote.InvokeServer, remote, ...)
-			return ok, result
+			return pcall(function()
+				return remote:InvokeServer(table.unpack(args, 1, args.n))
+			end)
 		end
-		local ok, result = pcall(remote.FireServer, remote, ...)
-		return ok, result
+		if remote:IsA("RemoteEvent") or remote:IsA("UnreliableRemoteEvent") then
+			return pcall(function()
+				remote:FireServer(table.unpack(args, 1, args.n))
+			end)
+		end
+		return false, "unsupported remote class"
 	end
 
-	local function getCharacter()
-		local char = LocalPlayer.Character
-		if not char then
-			return nil
-		end
-		local humanoid = char:FindFirstChildOfClass("Humanoid")
-		local rootPart = char:FindFirstChild("HumanoidRootPart")
-		if humanoid and rootPart and humanoid.Health > 0 then
-			return char, humanoid, rootPart
-		end
-		return nil
-	end
+	local RemoteGate = { last = {} }
 
-	local function notifyThrottled(key, title, content, cooldown)
-		local now = os.clock()
-		if now - (notifyThrottle[key] or 0) < (cooldown or 4) then
-			return
-		end
-		notifyThrottle[key] = now
-		Gui:Notify({Title = title, Content = content, Duration = 3})
-	end
-
-	local function notifyMissing(name)
-		if missingNotified[name] then
-			return
-		end
-		missingNotified[name] = true
-		Gui:Notify({Title = "Remote Missing", Content = name .. " was not found. Action skipped.", Duration = 4})
-	end
-
-	local function fireByName(name, ...)
-		local entry = RemoteSchema[name]
-		if not entry or entry.status == "unverified" or entry.direction ~= "C2S" then
+	function RemoteGate.validate(schema, args)
+		if args.n ~= #schema.params then
 			return false
 		end
-		local remote = resolvedRemotes[name]
+		for index, param in ipairs(schema.params) do
+			local value = args[index]
+			if param.type ~= "any" and typeof(value) ~= param.type then
+				return false
+			end
+			if param.values then
+				local found = false
+				for _, allowed in ipairs(param.values) do
+					if allowed == value then
+						found = true
+					end
+				end
+				if not found then
+					return false
+				end
+			end
+			if param.min and value < param.min then
+				return false
+			end
+			if param.max and value > param.max then
+				return false
+			end
+		end
+		return true
+	end
+
+	function RemoteGate.send(name, ...)
+		local schema = RemoteSchema[name]
+		if not schema or schema.direction ~= "Client>Server" then
+			return false, "unknown remote"
+		end
+		if schema.status ~= "verified" then
+			notifyOnce("unverified_" .. name, "Unverified", "Unverified: needs more data")
+			return false, "unverified"
+		end
+		local remote = Remotes[name]
 		if not remote then
-			notifyMissing(name)
-			return false
+			notifyOnce("missing_" .. name, "Missing Remote", name .. " was not found")
+			return false, "missing remote"
+		end
+		local args = table.pack(...)
+		if not RemoteGate.validate(schema, args) then
+			return false, "arguments do not match schema"
 		end
 		local now = os.clock()
-		if now - (lastFire[name] or 0) < entry.minInterval then
-			return false
+		local slot = math.max(now, (RemoteGate.last[name] or 0) + (schema.minInterval or 0.1))
+		RemoteGate.last[name] = slot
+		if slot > now then
+			task.wait(slot - now)
 		end
-		local ok, result = fire(remote, ...)
-		if ok then
-			lastFire[name] = now
+		if unloaded then
+			return false, "unloaded"
 		end
-		return ok, result
+		return fire(remote, table.unpack(args, 1, args.n))
 	end
 
 	local function setLoop(name, isActive, intervalFn, fn)
-		generations[name] = (generations[name] or 0) + 1
-		local myGeneration = generations[name]
-		if not isActive then
-			return
-		end
+		generation[name] = (generation[name] or 0) + 1
+		local myGeneration = generation[name]
 		task.spawn(function()
-			while generations[name] == myGeneration and state.running do
-				local interval = typeof(intervalFn) == "function" and intervalFn() or intervalFn
-				task.wait(math.max(0.05, interval or 0.1))
-				if generations[name] ~= myGeneration or not state.running then
-					break
+			while generation[name] == myGeneration and not unloaded do
+				local active = true
+				if isActive then
+					local okActive, result = pcall(isActive)
+					active = okActive and result and true or false
 				end
-				pcall(fn)
+				if active then
+					pcall(fn)
+				end
+				local delaySeconds = 0.25
+				if intervalFn then
+					local okInterval, result = pcall(intervalFn)
+					if okInterval and type(result) == "number" then
+						delaySeconds = result
+					end
+				end
+				task.wait(math.max(delaySeconds, 0.03))
 			end
 		end)
 	end
 
-	local function getPlot()
-		local plots = resolve(Workspace, "Plots")
+	local function getCharacter()
+		local character = LocalPlayer.Character
+		if not character then
+			return nil
+		end
+		local humanoid = character:FindFirstChildOfClass("Humanoid")
+		local root = character:FindFirstChild("HumanoidRootPart")
+		if humanoid and root and humanoid.Health > 0 then
+			return character, humanoid, root
+		end
+		return nil
+	end
+
+	local function jitter()
+		return math.random() * 0.15
+	end
+
+	local function effective(action)
+		if action.isEnabled then
+			return action.isEnabled()
+		end
+		if FarmState.Flags[action.flag] then
+			return true
+		end
+		return action.chain == true and FarmState.Flags.AutoProgress == true
+	end
+
+	local function currentSpeed(humanoid)
+		local speed = humanoid.WalkSpeed
+		if type(speed) ~= "number" or speed <= 0 then
+			return 1
+		end
+		return speed
+	end
+
+	local function jobAlive(job)
+		if unloaded then
+			return false
+		end
+		if job and job.cancelled then
+			return false
+		end
+		return getCharacter() ~= nil
+	end
+
+	local function waitInterruptible(seconds, job)
+		local startedAt = os.clock()
+		while os.clock() - startedAt < seconds do
+			if not jobAlive(job) then
+				return false
+			end
+			task.wait(math.min(0.05, seconds))
+		end
+		return true
+	end
+
+	local Marker = { part = nil }
+
+	function Marker.show(position)
+		if not FarmState.Flags.ShowMarker then
+			Marker.hide()
+			return
+		end
+		if not Marker.part or not Marker.part.Parent then
+			local part = Instance.new("Part")
+			part.Name = "SushiBoatDestinationMarker"
+			part.Shape = Enum.PartType.Ball
+			part.Size = Vector3.new(1.2, 1.2, 1.2)
+			part.Anchored = true
+			part.CanCollide = false
+			part.CanQuery = false
+			part.CanTouch = false
+			part.CastShadow = false
+			part.Material = Enum.Material.Neon
+			part.Color = Color3.fromRGB(0, 150, 170)
+			part.Transparency = 1
+			part.Parent = Workspace
+			Marker.part = part
+		end
+		Marker.part.Position = position
+		Marker.part.Transparency = 0.35
+	end
+
+	function Marker.hide()
+		if Marker.part then
+			Marker.part.Transparency = 1
+		end
+	end
+
+	onCleanup(function()
+		if Marker.part then
+			pcall(function()
+				Marker.part:Destroy()
+			end)
+			Marker.part = nil
+		end
+	end)
+
+	local MovementEngine = { activeTween = nil }
+
+	function MovementEngine.cancelTween()
+		if MovementEngine.activeTween then
+			local tween = MovementEngine.activeTween
+			MovementEngine.activeTween = nil
+			pcall(function()
+				tween:Cancel()
+				tween:Destroy()
+			end)
+		end
+	end
+
+	function MovementEngine.release()
+		MovementEngine.cancelTween()
+		local _, humanoid, root = getCharacter()
+		if humanoid and root then
+			pcall(function()
+				humanoid:MoveTo(root.Position)
+			end)
+		end
+	end
+
+	onCleanup(MovementEngine.release)
+
+	local function postMoveWait(job)
+		waitInterruptible(PostMoveDelay, job)
+		if job then
+			job.lastMoveDelayed = true
+		end
+	end
+
+	local function flatDistance(a, b)
+		return Vector3.new(a.X - b.X, 0, a.Z - b.Z).Magnitude
+	end
+
+	function MovementEngine.teleport(position, job)
+		local _, _, root = getCharacter()
+		if not root then
+			return false
+		end
+		root.CFrame = CFrame.new(position)
+		root.AssemblyLinearVelocity = Vector3.zero
+		postMoveWait(job)
+		return true
+	end
+
+	function MovementEngine.tween(position, job)
+		local _, startHumanoid, startRoot = getCharacter()
+		if not startRoot then
+			return false
+		end
+		local startDistance = (startRoot.Position - position).Magnitude
+		local startSpeed = currentSpeed(startHumanoid) * FarmState.Numbers.TweenSpeedMultiplier
+		local deadline = os.clock() + (startDistance / startSpeed) * 2 + 5
+		local reached = false
+		while jobAlive(job) and os.clock() < deadline do
+			local _, humanoid, root = getCharacter()
+			if not root then
+				break
+			end
+			local offset = position - root.Position
+			local distance = offset.Magnitude
+			if distance <= 1.5 then
+				reached = true
+				break
+			end
+			local speed = currentSpeed(humanoid) * FarmState.Numbers.TweenSpeedMultiplier
+			local stepLength = math.min(distance, speed)
+			local duration = math.max(stepLength / speed, 0.03)
+			local target = root.Position + offset.Unit * stepLength
+			MovementEngine.cancelTween()
+			local tween = TweenService:Create(root, TweenInfo.new(duration, Enum.EasingStyle.Linear), { CFrame = CFrame.new(target) })
+			MovementEngine.activeTween = tween
+			tween:Play()
+			local stepStarted = os.clock()
+			while os.clock() - stepStarted < duration + 0.2 and jobAlive(job) do
+				if tween.PlaybackState == Enum.PlaybackState.Completed then
+					break
+				end
+				task.wait(0.03)
+			end
+			MovementEngine.cancelTween()
+		end
+		local _, _, finalRoot = getCharacter()
+		if finalRoot and (finalRoot.Position - position).Magnitude <= 1.5 then
+			reached = true
+		end
+		if reached then
+			postMoveWait(job)
+		end
+		return reached
+	end
+
+	function MovementEngine.walk(position, job)
+		local timeout = FarmState.Numbers.MoveTimeout
+		local arrival = FarmState.Numbers.ArrivalDistance
+		local startedAt = os.clock()
+		local waypoints = nil
+		local waypointIndex = 1
+		if FarmState.Flags.UsePathfinding then
+			local _, _, root = getCharacter()
+			if root then
+				local path = PathfindingService:CreatePath({ AgentRadius = 2, AgentHeight = 5, AgentCanJump = true })
+				local computed = pcall(function()
+					path:ComputeAsync(root.Position, position)
+				end)
+				if computed and path.Status == Enum.PathStatus.Success then
+					waypoints = path:GetWaypoints()
+				end
+			end
+		end
+		local lastGoal = nil
+		local lastIssue = 0
+		while jobAlive(job) and os.clock() - startedAt < timeout do
+			local _, humanoid, root = getCharacter()
+			if not root then
+				return false
+			end
+			if flatDistance(root.Position, position) <= arrival then
+				return true
+			end
+			local goal = position
+			if waypoints then
+				while waypoints[waypointIndex] and flatDistance(root.Position, waypoints[waypointIndex].Position) <= 3 do
+					waypointIndex = waypointIndex + 1
+				end
+				local waypoint = waypoints[waypointIndex]
+				if waypoint then
+					goal = waypoint.Position
+					if waypoint.Action == Enum.PathWaypointAction.Jump then
+						humanoid.Jump = true
+					end
+				end
+			end
+			if goal ~= lastGoal or os.clock() - lastIssue >= 1.5 then
+				humanoid:MoveTo(goal)
+				lastGoal = goal
+				lastIssue = os.clock()
+			end
+			task.wait(0.1)
+		end
+		return false
+	end
+
+	function MovementEngine.moveTo(position, options)
+		local job = options and options.job or nil
+		local method = FarmState.Selections.MovementMethod
+		local reached = false
+		if method == "Teleport" then
+			reached = MovementEngine.teleport(position, job)
+		elseif method == "Tween" then
+			reached = MovementEngine.tween(position, job)
+		else
+			reached = MovementEngine.walk(position, job)
+			if not reached and jobAlive(job) then
+				reached = MovementEngine.tween(position, job)
+			end
+		end
+		MovementEngine.release()
+		return reached
+	end
+
+	local function standPosition(position, humanoid, root)
+		return position + Vector3.new(0, humanoid.HipHeight + root.Size.Y / 2, 0)
+	end
+
+	local Sequencer = {
+		queue = {},
+		current = nil,
+		counter = 0,
+		wasBusy = false,
+		idleSince = nil,
+		origin = nil,
+		manualRan = false,
+		running = false,
+	}
+
+	function Sequencer.submit(job)
+		job.key = job.key or job.owner
+		local current = Sequencer.current
+		if current and current.key == job.key and not current.cancelled then
+			return false
+		end
+		for _, queued in ipairs(Sequencer.queue) do
+			if queued.key == job.key then
+				return false
+			end
+		end
+		Sequencer.counter = Sequencer.counter + 1
+		job.order = Sequencer.counter
+		job.timeout = job.timeout or 25
+		table.insert(Sequencer.queue, job)
+		if current and job.priority >= ManualPriority and current.priority < ManualPriority then
+			current.cancelled = true
+			current.preempted = true
+		end
+		return true
+	end
+
+	function Sequencer.removeOwner(owner)
+		for index = #Sequencer.queue, 1, -1 do
+			if Sequencer.queue[index].owner == owner then
+				table.remove(Sequencer.queue, index)
+			end
+		end
+		if Sequencer.current and Sequencer.current.owner == owner then
+			Sequencer.current.cancelled = true
+			Sequencer.current.preempted = false
+		end
+	end
+
+	function Sequencer.clear()
+		Sequencer.queue = {}
+		if Sequencer.current then
+			Sequencer.current.cancelled = true
+			Sequencer.current.preempted = false
+		end
+	end
+
+	local function pickNextJob()
+		local bestIndex = nil
+		for index, job in ipairs(Sequencer.queue) do
+			local best = bestIndex and Sequencer.queue[bestIndex] or nil
+			if not best or job.priority > best.priority or (job.priority == best.priority and job.order < best.order) then
+				bestIndex = index
+			end
+		end
+		if bestIndex then
+			return table.remove(Sequencer.queue, bestIndex)
+		end
+		return nil
+	end
+
+	local function runJob(job)
+		Sequencer.running = true
+		Sequencer.current = job
+		job.cancelled = false
+		job.lastMoveDelayed = false
+		FarmState.Action = job.owner
+		if job.priority >= ManualPriority then
+			Sequencer.manualRan = true
+		end
+		job.alive = function()
+			return jobAlive(job)
+		end
+		local watchdog = task.delay(job.timeout, function()
+			if Sequencer.current == job then
+				job.cancelled = true
+				job.preempted = false
+			end
+		end)
+		local ok, err = pcall(job.run, job.alive, job)
+		pcall(task.cancel, watchdog)
+		if not ok then
+			FarmState.Status.LastError = tostring(err)
+		end
+		MovementEngine.release()
+		Sequencer.current = nil
+		if job.marker then
+			Marker.hide()
+		end
+		if job.cancelled and job.preempted and not job.requeued and not unloaded then
+			job.requeued = true
+			job.preempted = false
+			job.cancelled = false
+			table.insert(Sequencer.queue, job)
+		end
+		if not unloaded and not job.lastMoveDelayed then
+			waitInterruptible(ActionDelay, nil)
+		end
+		Sequencer.running = false
+	end
+
+	local function sequencerStep()
+		if Sequencer.running then
+			return
+		end
+		if #Sequencer.queue == 0 then
+			if Sequencer.wasBusy then
+				Sequencer.idleSince = Sequencer.idleSince or os.clock()
+				if os.clock() - Sequencer.idleSince >= 1 then
+					Sequencer.wasBusy = false
+					Sequencer.idleSince = nil
+					local origin = Sequencer.origin
+					Sequencer.origin = nil
+					FarmState.Action = "Idle"
+					if origin and not Sequencer.manualRan and getCharacter() then
+						MovementEngine.moveTo(origin, nil)
+					end
+					Sequencer.manualRan = false
+				end
+			end
+			return
+		end
+		Sequencer.idleSince = nil
+		if not Sequencer.wasBusy then
+			Sequencer.wasBusy = true
+			Sequencer.manualRan = false
+			local _, _, root = getCharacter()
+			Sequencer.origin = root and root.Position or nil
+		end
+		local job = pickNextJob()
+		if job then
+			runJob(job)
+		end
+	end
+
+	local CharacterController = { originals = setmetatable({}, { __mode = "k" }) }
+
+	function CharacterController.apply()
+		local _, humanoid = getCharacter()
+		if not humanoid then
+			return
+		end
+		local desired = FarmState.Desired.WalkSpeed
+		if desired then
+			if CharacterController.originals[humanoid] == nil then
+				CharacterController.originals[humanoid] = humanoid.WalkSpeed
+			end
+			if humanoid.WalkSpeed ~= desired then
+				humanoid.WalkSpeed = desired
+			end
+		else
+			local original = CharacterController.originals[humanoid]
+			if original ~= nil then
+				humanoid.WalkSpeed = original
+				CharacterController.originals[humanoid] = nil
+			end
+		end
+	end
+
+	function CharacterController.restoreAll()
+		for humanoid, original in pairs(CharacterController.originals) do
+			pcall(function()
+				humanoid.WalkSpeed = original
+			end)
+			CharacterController.originals[humanoid] = nil
+		end
+	end
+
+	onCleanup(CharacterController.restoreAll)
+
+	local Caches = {
+		loot = {},
+		chest = {},
+		blacklist = setmetatable({}, { __mode = "k" }),
+		attempts = setmetatable({}, { __mode = "k" }),
+	}
+
+	local function classifyPart(instance)
+		if not instance:IsA("BasePart") then
+			return
+		end
+		local group = instance.CollisionGroup
+		if group == GameData.Pickup.LootGroup and instance:GetAttribute(GameData.Pickup.LootAttribute) ~= nil then
+			Caches.loot[instance] = true
+		elseif group == GameData.Pickup.ChestGroup and instance:GetAttribute(GameData.Pickup.ChestAttribute) ~= nil then
+			Caches.chest[instance] = true
+		end
+	end
+
+	local function nearestPart(set, origin, accept)
+		local best = nil
+		local bestDistance = nil
+		for part in pairs(set) do
+			if part.Parent == nil or not part:IsDescendantOf(Workspace) then
+				set[part] = nil
+			elseif accept(part) then
+				local distance = (part.Position - origin).Magnitude
+				if not bestDistance or distance < bestDistance then
+					best = part
+					bestDistance = distance
+				end
+			end
+		end
+		return best
+	end
+
+	local function countSet(set)
+		local count = 0
+		for _ in pairs(set) do
+			count = count + 1
+		end
+		return count
+	end
+
+	local function acceptLoot(part)
+		local blockedUntil = Caches.blacklist[part]
+		if blockedUntil and blockedUntil > os.clock() then
+			return false
+		end
+		return part:GetAttribute(GameData.Pickup.LootAttribute) ~= nil
+	end
+
+	local function minRarityIndex(selectionKey)
+		return table.find(GameData.RarityOrder, FarmState.Selections[selectionKey]) or 1
+	end
+
+	local function acceptChest(part)
+		local blockedUntil = Caches.blacklist[part]
+		if blockedUntil and blockedUntil > os.clock() then
+			return false
+		end
+		local tier = GameData.Formulas.rarityIndex(part:GetAttribute(GameData.Pickup.ChestAttribute))
+		if not tier then
+			return false
+		end
+		return tier >= minRarityIndex("MinRarityCollect")
+	end
+
+	local function hasTool(character)
+		for _, child in ipairs(character:GetChildren()) do
+			if child:IsA("Tool") then
+				return true
+			end
+		end
+		return false
+	end
+
+	local function findPlot()
+		local plots = Workspace:FindFirstChild(GameData.Names.PlotsFolder)
 		if not plots then
 			return nil
 		end
 		for _, plot in ipairs(plots:GetChildren()) do
-			if plot:IsA("Model") and plot:GetAttribute("OwnerUserId") == LocalPlayer.UserId then
+			if plot:IsA("Model") and plot:GetAttribute(GameData.Names.PlotOwnerAttribute) == LocalPlayer.UserId then
 				return plot
 			end
 		end
 		return nil
 	end
 
-	local function rarityIndex(name)
-		for index, rarity in ipairs(GameData.RarityOrder) do
-			if rarity == name then
-				return index
-			end
+	local function targetPosition(targetName)
+		local _, humanoid, root = getCharacter()
+		if not root then
+			return nil
 		end
-		return nil
-	end
-
-	local function rarityAtLeast(name, minimum)
-		local a = rarityIndex(name)
-		local b = rarityIndex(minimum)
-		if not a or not b then
-			return false
-		end
-		return a >= b
-	end
-
-	local function cancelTween()
-		if activeTween then
-			pcall(function()
-				activeTween:Cancel()
-			end)
-			pcall(function()
-				activeTween:Destroy()
-			end)
-			activeTween = nil
-		end
-	end
-
-	local moveTo
-	moveTo = function(position, token)
-		local char, humanoid, rootPart = getCharacter()
-		if not char then
-			return false
-		end
-		token = token or {}
-		local method = state.movementMethod
-		local function arrived()
-			local _, _, root = getCharacter()
-			return root ~= nil and (root.Position - position).Magnitude <= state.arrivalDistance
-		end
-		if method == "Teleport" then
-			rootPart.CFrame = CFrame.new(position)
-			task.wait(0.1)
-			return arrived()
-		end
-		if method == "Tween" then
-			cancelTween()
-			local distance = (rootPart.Position - position).Magnitude
-			local duration = math.max(0.1, distance / math.max(1, state.tweenSpeed))
-			local tween = TweenService:Create(rootPart, TweenInfo.new(duration, Enum.EasingStyle.Linear), {CFrame = CFrame.new(position)})
-			activeTween = tween
-			tween:Play()
-			local start = os.clock()
-			while os.clock() - start < duration + 0.2 do
-				if token.cancelled or not getCharacter() then
-					cancelTween()
-					return false
-				end
-				if arrived() then
-					break
-				end
-				task.wait(0.05)
-			end
-			cancelTween()
-			return arrived()
-		end
-		local deadline = os.clock() + state.moveTimeout
-		local waypoints = nil
-		if state.usePathfinding then
-			local ok, path = pcall(function()
-				local computed = PathfindingService:CreatePath({AgentRadius = 2, AgentHeight = 5, AgentCanJump = true})
-				computed:ComputeAsync(rootPart.Position, position)
-				return computed
-			end)
-			if ok and path and path.Status == Enum.PathStatus.Success then
-				waypoints = path:GetWaypoints()
-			end
-		end
-		local function walkTo(target)
-			local _, hum, root = getCharacter()
-			if not hum then
-				return false
-			end
-			local reached = false
-			local finishConn = hum.MoveToFinished:Connect(function(result)
-				if result then
-					reached = true
-				end
-			end)
-			local lastIssue = 0
-			while os.clock() < deadline do
-				local _, hum2, root2 = getCharacter()
-				if not hum2 or token.cancelled then
-					finishConn:Disconnect()
-					return false
-				end
-				if reached or (root2.Position - target).Magnitude <= state.arrivalDistance then
-					finishConn:Disconnect()
-					return true
-				end
-				if os.clock() - lastIssue >= 1.5 then
-					hum2:MoveTo(target)
-					lastIssue = os.clock()
-				end
-				task.wait(0.1)
-			end
-			finishConn:Disconnect()
-			return false
-		end
-		local walked = true
-		if waypoints then
-			for _, waypoint in ipairs(waypoints) do
-				if waypoint.Action == Enum.PathWaypointAction.Jump then
-					humanoid.Jump = true
-				end
-				if not walkTo(waypoint.Position) then
-					walked = false
-					break
-				end
-			end
-		else
-			walked = walkTo(position)
-		end
-		if walked and arrived() then
-			return true
-		end
-		if token.cancelled or not getCharacter() then
-			return false
-		end
-		local savedMethod = state.movementMethod
-		state.movementMethod = "Tween"
-		local fallback = moveTo(position, token)
-		state.movementMethod = savedMethod
-		return fallback
-	end
-
-	local function jobKey(job)
-		return job.owner .. "|" .. (job.targetKey or "none")
-	end
-
-	local function submitJob(job)
-		local key = jobKey(job)
-		if jobKeys[key] then
-			return
-		end
-		if job.owner == "ManualClick" then
-			for i = #schedulerQueue, 1, -1 do
-				if schedulerQueue[i].owner == "ManualClick" then
-					jobKeys[jobKey(schedulerQueue[i])] = nil
-					table.remove(schedulerQueue, i)
-				end
-			end
-			if currentJob and currentJob.owner ~= "ManualClick" then
-				currentJob.token.cancelled = true
-				currentJob.requeueOnce = true
-			end
-		end
-		job.token = {cancelled = false}
-		job.submittedAt = os.clock()
-		jobKeys[key] = true
-		table.insert(schedulerQueue, job)
-	end
-
-	local function showMarker(position)
-		if not state.showMarker then
-			return
-		end
-		if not markerPart then
-			markerPart = Instance.new("Part")
-			markerPart.Name = "SushiDestinationMarker"
-			markerPart.Anchored = true
-			markerPart.CanCollide = false
-			markerPart.CanQuery = false
-			markerPart.CanTouch = false
-			markerPart.Shape = Enum.PartType.Ball
-			markerPart.Size = Vector3.new(1, 1, 1)
-			markerPart.Material = Enum.Material.Neon
-			markerPart.Color = Color3.fromRGB(0, 150, 170)
-			markerPart.Parent = Workspace
-		end
-		markerPart.Position = position
-		markerPart.Transparency = 0
-	end
-
-	local function hideMarker()
-		if markerPart then
-			markerPart.Transparency = 1
-		end
-	end
-
-	local function getTargetPosition(name)
-		if name == "Ferry Dock" then
-			local part = resolve(Workspace, "Harbour", "Markers", "FerryDock")
-			return part and part.Position
-		end
-		local plot = getPlot()
+		local plot = findPlot()
 		if not plot then
 			return nil
 		end
-		if name == "Home Plot" then
-			local part = resolve(plot, "Restaurant", "Markers", "PlotFrame")
-			return part and part.Position
-		end
-		if name == "Collect Pad" then
-			local part = resolve(plot, "Sell", "CollectButton", "Button")
-			return part and part.Position
-		end
-		if name == "Upgrade Pad" then
-			local part = resolve(plot, "Sell", "UpgradeButton", "Button")
-			return part and part.Position
-		end
-		if name == "Deposit Pad" then
-			local part = resolve(plot, "Sell", "DepositButton", "Button")
-			return part and part.Position
-		end
-		if name == "Group Reward Pad" then
-			local part = resolve(plot, "GroupReward", "CollectButton", "Button")
-			return part and part.Position
-		end
-		if name == "Trough" then
-			local part = plot:FindFirstChild("TroughPart")
-			return part and part.Position
-		end
-		if name == "Fish Trader" then
-			local part = resolve(plot, "Employees", "FishTrader", "Head")
-			return part and part.Position
-		end
-		if name == "Market Board" then
-			local part = plot:FindFirstChild("MarketBoard", true)
-			if part and part:IsA("BasePart") then
-				return part.Position
+		for _, target in ipairs(GameData.Targets) do
+			if target.name == targetName then
+				local instance = resolve(plot, table.unpack(target.path))
+				if instance and instance:IsA("BasePart") then
+					return standPosition(instance.Position + Vector3.new(0, instance.Size.Y / 2, 0), humanoid, root)
+				end
+				if instance and instance:IsA("Model") then
+					return standPosition(instance:GetPivot().Position, humanoid, root)
+				end
 			end
-			return nil
-		end
-		if name == "Gamepass Board" then
-			local part = plot:FindFirstChild("GamePassBoard")
-			return part and part.Position
 		end
 		return nil
 	end
 
-	local function scanAndFireLoot()
-		local char, _, rootPart = getCharacter()
-		if not char then
-			return
+	local function abilityReady(abilityId)
+		local now = Workspace:GetServerTimeNow()
+		local readyAt = LocalPlayer:GetAttribute(string.format(GameData.Names.AbilityAttributePattern.Ready, abilityId))
+		local endAt = LocalPlayer:GetAttribute(string.format(GameData.Names.AbilityAttributePattern.End, abilityId))
+		if type(readyAt) ~= "number" then
+			readyAt = 0
 		end
-		local overlap = OverlapParams.new()
-		overlap.CollisionGroup = "Loot"
-		local seen = {}
-		for _, part in ipairs(Workspace:GetPartBoundsInBox(CFrame.new(rootPart.Position), GameData.Scan.LootBox, overlap)) do
-			seen[part] = true
+		if type(endAt) ~= "number" then
+			endAt = 0
 		end
-		local troughFlag = false
-		if LocalPlayer:GetAttribute("EMP_DeckHand") then
-			local plot = getPlot()
-			local trough = plot and plot:FindFirstChild("TroughPart")
-			if trough and trough:IsA("BasePart") then
-				local troughParts = Workspace:GetPartBoundsInBox(trough.CFrame, trough.Size, overlap)
-				troughFlag = #troughParts > 0
-				for _, part in ipairs(troughParts) do
-					seen[part] = true
-				end
+		return readyAt <= now and endAt <= now, readyAt - now
+	end
+
+	local function chestCostFresh()
+		local cost = Live.chestCost
+		if cost and cost.at >= Live.holdChangedAt - 3 then
+			return cost
+		end
+		return nil
+	end
+
+	local Actions = {}
+
+	local function chainPriority(name)
+		for index, chainName in ipairs(GameData.ProgressChain) do
+			if chainName == name then
+				return 60 - index * 10
 			end
 		end
-		local tiers = {}
-		for part in pairs(seen) do
-			local tier = part:GetAttribute("LootTier")
-			if tier then
-				table.insert(tiers, tier)
-				local target = part.Parent and part.Parent:IsA("Model") and part.Parent or part
-				target:Destroy()
+		return 10
+	end
+
+	local function addAction(definition)
+		definition.priority = chainPriority(definition.name)
+		table.insert(Actions, definition)
+	end
+
+	local function pruneDisabled()
+		for _, action in ipairs(Actions) do
+			if not effective(action) then
+				Sequencer.removeOwner(action.name)
 			end
-		end
-		if #tiers > 0 then
-			fireByName("LootPickup", tiers, troughFlag)
 		end
 	end
 
-	local function scanAndFireChest()
-		if os.clock() - lastChestPickup < GameData.Scan.ChestDebounce then
-			return
-		end
-		local char, _, rootPart = getCharacter()
-		if not char then
-			return
-		end
-		for _, child in ipairs(char:GetChildren()) do
-			if child:IsA("Tool") then
-				return
+	local function pendingEmployees()
+		local pending = {}
+		local now = os.clock()
+		for _, employee in ipairs(GameData.Employees) do
+			local wanted = FarmState.Flags["Employee_" .. employee.key] or FarmState.Flags.AutoProgress
+			local owned = LocalPlayer:GetAttribute(employee.attr) == true
+			local disabled = LocalPlayer:GetAttribute(GameData.Names.EmployeeAttributePrefix .. employee.key) == false
+			local recent = Live.employeeFired[employee.key] and now - Live.employeeFired[employee.key] < 5
+			if wanted and owned and disabled and not recent then
+				table.insert(pending, employee.key)
 			end
 		end
-		local overlap = OverlapParams.new()
-		overlap.CollisionGroup = "Chests"
-		for _, part in ipairs(Workspace:GetPartBoundsInBox(CFrame.new(rootPart.Position), GameData.Scan.LootBox, overlap)) do
-			local tier = part:GetAttribute("ChestTier")
-			if tier then
-				local rarityName = GameData.RarityOrder[tier]
-				if rarityName and rarityAtLeast(rarityName, state.minimumRarity) then
-					local target = part.Parent and part.Parent:IsA("Model") and part.Parent or part
-					target:Destroy()
-					local ok = fireByName("ChestPickup", "Chest" .. tier)
-					if ok then
-						lastChestPickup = os.clock()
-					end
+		return pending
+	end
+
+	local function traderDesired()
+		local trader = GameData.Trader
+		local raw = FarmState.Numbers.TraderThreshold
+		return math.clamp(math.round(raw * 10) / 10, trader.TRADER_MIN, trader.TRADER_MAX)
+	end
+
+	local function buildActions()
+		addAction({
+			name = "CollectLoot",
+			flag = "CollectLoot",
+			chain = true,
+			direct = false,
+			resources = { "Character", "Movement" },
+			canRun = function()
+				local _, _, root = getCharacter()
+				if not root then
+					return false
+				end
+				return nearestPart(Caches.loot, root.Position, acceptLoot) ~= nil
+			end,
+			run = function(alive, job)
+				local _, humanoid, root = getCharacter()
+				if not root then
 					return
 				end
-			end
+				local part = nearestPart(Caches.loot, root.Position, acceptLoot)
+				if not part then
+					return
+				end
+				local attempts = (Caches.attempts[part] or 0) + 1
+				Caches.attempts[part] = attempts
+				if attempts >= 4 then
+					Caches.blacklist[part] = os.clock() + 30
+				end
+				FarmState.Status.Target = "Loot tier " .. tostring(part:GetAttribute(GameData.Pickup.LootAttribute))
+				MovementEngine.moveTo(standPosition(part.Position, humanoid, root), { job = job })
+			end,
+		})
+		addAction({
+			name = "CollectChest",
+			flag = "CollectChest",
+			chain = true,
+			direct = false,
+			resources = { "Character", "Movement" },
+			canRun = function()
+				local character, _, root = getCharacter()
+				if not root or hasTool(character) then
+					return false
+				end
+				if LocalPlayer:GetAttribute("holdingChest") ~= nil then
+					return false
+				end
+				return nearestPart(Caches.chest, root.Position, acceptChest) ~= nil
+			end,
+			run = function(alive, job)
+				local _, humanoid, root = getCharacter()
+				if not root then
+					return
+				end
+				local part = nearestPart(Caches.chest, root.Position, acceptChest)
+				if not part then
+					return
+				end
+				local attempts = (Caches.attempts[part] or 0) + 1
+				Caches.attempts[part] = attempts
+				if attempts >= 4 then
+					Caches.blacklist[part] = os.clock() + 30
+				end
+				local tier = part:GetAttribute(GameData.Pickup.ChestAttribute)
+				FarmState.Status.Target = "Chest " .. tostring(GameData.RarityOrder[tier] or tier)
+				MovementEngine.moveTo(standPosition(part.Position, humanoid, root), { job = job })
+			end,
+		})
+		addAction({
+			name = "UnlockChest",
+			flag = "UnlockChest",
+			chain = true,
+			direct = true,
+			resources = {},
+			remote = "UnlockChest",
+			canRun = function()
+				local held = LocalPlayer:GetAttribute("holdingChest")
+				if type(held) ~= "string" or held == "" then
+					return false
+				end
+				local tier = GameData.Formulas.rarityIndex(GameData.Formulas.chestTier(held))
+				if not tier or tier < minRarityIndex("MinRarityUnlock") then
+					return false
+				end
+				local cost = chestCostFresh()
+				if not cost or not Live.money then
+					return false
+				end
+				if not GameData.Formulas.canAfford(Live.money, cost.price) then
+					return false
+				end
+				local sent = Live.unlockSent
+				if sent and sent.key == held and os.clock() - sent.at < 4 then
+					return false
+				end
+				return true
+			end,
+			run = function()
+				Live.unlockSent = { key = LocalPlayer:GetAttribute("holdingChest"), at = os.clock() }
+				RemoteGate.send("UnlockChest")
+			end,
+		})
+		addAction({
+			name = "UseAbilities",
+			flag = "UseAbilities",
+			chain = true,
+			direct = true,
+			resources = {},
+			remote = "UseAbility",
+			canRun = function()
+				local now = os.clock()
+				for _, ability in ipairs(GameData.Abilities) do
+					local recent = Live.abilityFired[ability.id] and now - Live.abilityFired[ability.id] < 5
+					if FarmState.Selections.Abilities[ability.id] and not recent and abilityReady(ability.id) then
+						return true
+					end
+				end
+				return false
+			end,
+			run = function()
+				local now = os.clock()
+				for _, ability in ipairs(GameData.Abilities) do
+					local recent = Live.abilityFired[ability.id] and now - Live.abilityFired[ability.id] < 5
+					if FarmState.Selections.Abilities[ability.id] and not recent and abilityReady(ability.id) then
+						Live.abilityFired[ability.id] = os.clock()
+						RemoteGate.send("UseAbility", ability.id)
+					end
+				end
+			end,
+		})
+		addAction({
+			name = "EmployeeSync",
+			flag = "EmployeeSync",
+			chain = true,
+			direct = true,
+			resources = {},
+			remote = "EmployeeToggle",
+			isEnabled = function()
+				if FarmState.Flags.AutoProgress then
+					return true
+				end
+				for _, employee in ipairs(GameData.Employees) do
+					if FarmState.Flags["Employee_" .. employee.key] then
+						return true
+					end
+				end
+				return false
+			end,
+			canRun = function()
+				return #pendingEmployees() > 0
+			end,
+			run = function()
+				for _, key in ipairs(pendingEmployees()) do
+					Live.employeeFired[key] = os.clock()
+					RemoteGate.send("EmployeeToggle", key, true)
+				end
+			end,
+		})
+		addAction({
+			name = "TraderThreshold",
+			flag = "TraderThreshold",
+			chain = false,
+			direct = true,
+			resources = {},
+			remote = "TraderThreshold",
+			canRun = function()
+				if LocalPlayer:GetAttribute("GP_FishTrader") ~= true then
+					return false
+				end
+				local desired = traderDesired()
+				local current = LocalPlayer:GetAttribute("TraderThreshold")
+				if type(current) ~= "number" then
+					current = GameData.Trader.TRADER_DEFAULT
+				end
+				if math.abs(current - desired) < 0.001 then
+					return false
+				end
+				local sent = Live.traderSent
+				if sent and sent.value == desired and os.clock() - sent.at < 10 then
+					return false
+				end
+				return true
+			end,
+			run = function()
+				local desired = traderDesired()
+				Live.traderSent = { value = desired, at = os.clock() }
+				RemoteGate.send("TraderThreshold", desired)
+			end,
+		})
+	end
+
+	runSetup("Actions", buildActions)
+
+	local roundRobin = 0
+
+	local function submitAction(action)
+		if not effective(action) then
+			return
+		end
+		local ok, runnable = pcall(action.canRun)
+		if ok and runnable then
+			Sequencer.submit({ owner = action.name, key = action.name, priority = action.priority, run = action.run })
 		end
 	end
 
-	local function useSelectedAbility()
-		local id = state.selectedAbility
-		if not GameData.Abilities[id] then
-			return
+	local function orchestratorStep()
+		roundRobin = roundRobin + 1
+		local candidates = {}
+		for _, action in ipairs(Actions) do
+			if not action.direct then
+				table.insert(candidates, action)
+			end
 		end
-		local netLog = LocalPlayer:GetAttribute("NetWorthLog") or 0
-		if netLog < math.log10(GameData.Helper.MONEY_UI_UNLOCK_AT) - 1e-9 then
-			return
-		end
-		local ready = LocalPlayer:GetAttribute("Ability_" .. id .. "_Ready") or 0
-		if ready <= Workspace:GetServerTimeNow() then
-			fireByName("UseAbility", id)
+		table.sort(candidates, function(a, b)
+			if a.priority ~= b.priority then
+				return a.priority > b.priority
+			end
+			return a.name < b.name
+		end)
+		local index = 1
+		while index <= #candidates do
+			local groupEnd = index
+			while candidates[groupEnd + 1] and candidates[groupEnd + 1].priority == candidates[index].priority do
+				groupEnd = groupEnd + 1
+			end
+			local size = groupEnd - index + 1
+			for offset = 0, size - 1 do
+				pcall(submitAction, candidates[index + (offset + roundRobin) % size])
+			end
+			index = groupEnd + 1
 		end
 	end
 
-	local function tryUnlockChest()
-		if not LocalPlayer:GetAttribute("holdingChest") then
-			return
-		end
-		if not state.chestPrice or not state.money then
-			return
-		end
-		local cost = GameData.BigNumber.fromNumber(state.chestPrice)
-		if GameData.BigNumber.canAfford(state.money, cost) then
-			fireByName("UnlockChest")
-		end
+	local Stats = { dirty = true, folder = nil, folderConnections = {} }
+	local Panels = {}
+
+	local function markDirty()
+		Stats.dirty = true
 	end
 
-	local moduleFunctions = {
-		AutoLoot = scanAndFireLoot,
-		AutoChest = scanAndFireChest,
-		AutoAbilities = useSelectedAbility,
-		AutoUnlock = tryUnlockChest,
-	}
-
-	local function refreshModule(name)
-		local active = state.flags[name] or state.master
-		local intervalFn
-		if name == "AutoLoot" then
-			intervalFn = function()
-				return math.max(RemoteSchema.LootPickup.minInterval, state.lootDelay)
-			end
-		elseif name == "AutoChest" then
-			intervalFn = function()
-				return math.max(RemoteSchema.ChestPickup.minInterval, state.lootDelay)
-			end
-		else
-			intervalFn = function()
-				return 1
-			end
+	local function disconnectList(list)
+		for _, connection in ipairs(list) do
+			pcall(function()
+				connection:Disconnect()
+			end)
 		end
-		setLoop(name, active, intervalFn, moduleFunctions[name])
+		table.clear(list)
 	end
 
-	local function applyEmployee(key, desired)
-		local employee = GameData.Employees[key]
-		if not employee then
+	onCleanup(function()
+		disconnectList(Stats.folderConnections)
+	end)
+
+	local function bindLeaderstats(folder)
+		if Stats.folder == folder then
 			return
 		end
-		if LocalPlayer:GetAttribute(employee.attr) ~= true then
-			notifyThrottled("emp_" .. key, "Requirement Not Met", employee.name .. " gamepass is not owned.", 6)
-			return
+		disconnectList(Stats.folderConnections)
+		Stats.folder = folder
+		local function watchChild(child)
+			if child:IsA("ValueBase") then
+				table.insert(Stats.folderConnections, track(child.Changed:Connect(markDirty)))
+			end
+			markDirty()
 		end
-		local current = LocalPlayer:GetAttribute("EMP_" .. key) ~= false
-		if current ~= desired then
-			fireByName("EmployeeToggle", key, desired)
+		if folder then
+			table.insert(Stats.folderConnections, track(folder.ChildAdded:Connect(watchChild)))
+			table.insert(Stats.folderConnections, track(folder.ChildRemoved:Connect(markDirty)))
+			for _, child in ipairs(folder:GetChildren()) do
+				watchChild(child)
+			end
 		end
+		markDirty()
+	end
+
+	local function startStatistics()
+		track(LocalPlayer.ChildAdded:Connect(function(child)
+			if child.Name == "leaderstats" then
+				bindLeaderstats(child)
+			end
+		end))
+		track(LocalPlayer.AttributeChanged:Connect(markDirty))
+		task.spawn(function()
+			local folder = LocalPlayer:WaitForChild("leaderstats", 10)
+			if folder and not unloaded then
+				bindLeaderstats(folder)
+			end
+		end)
 	end
 
 	local function formatStatValue(value)
 		local valueType = typeof(value)
 		if valueType == "number" then
-			if value == math.floor(value) and math.abs(value) < 1e15 then
-				return GameData.Formulas.formatNumberCommas(value)
-			end
+			return GameData.Formulas.commas(value)
+		end
+		if valueType == "string" then
+			return value
+		end
+		if valueType == "boolean" then
 			return tostring(value)
 		end
-		if valueType == "table" then
-			if type(value.m) == "number" and type(value.e) == "number" then
-				return GameData.Formulas.formatNumberBigNumber(value)
-			end
-			return "table"
-		end
-		if valueType == "Instance" then
-			return "Instance"
-		end
-		return tostring(value)
+		return valueType
 	end
 
-	local function attachLeaderstats(folder)
-		if leaderstatsFolder == folder then
-			return
-		end
-		leaderstatsFolder = folder
-		for _, conn in ipairs(statConnections) do
-			pcall(function()
-				conn:Disconnect()
-			end)
-		end
-		statConnections = {}
-		statsDirty = true
-		if folder then
-			statConnections[#statConnections + 1] = folder.ChildAdded:Connect(function(child)
-				statsDirty = true
-				if child:IsA("ValueBase") then
-					statConnections[#statConnections + 1] = child.Changed:Connect(function()
-						statsDirty = true
-					end)
-				end
-			end)
-			statConnections[#statConnections + 1] = folder.ChildRemoved:Connect(function()
-				statsDirty = true
-			end)
-			for _, child in ipairs(folder:GetChildren()) do
-				if child:IsA("ValueBase") then
-					statConnections[#statConnections + 1] = child.Changed:Connect(function()
-						statsDirty = true
-					end)
-				end
-			end
+	local function setPanel(panel, text)
+		if panel and panel.controller and panel.last ~= text then
+			panel.last = text
+			panel.controller:SetContent(text)
 		end
 	end
 
-	local function rebuildStatistics()
-		if not leaderstatsController or not attributesController then
-			return
-		end
-		local lines = {}
-		if leaderstatsFolder then
-			for _, child in ipairs(leaderstatsFolder:GetChildren()) do
-				local valueText = child.ClassName
-				if child:IsA("ValueBase") then
-					valueText = formatStatValue(child.Value)
-				end
-				lines[#lines + 1] = {name = child.Name, text = child.Name .. ": " .. valueText}
-			end
-		end
-		table.sort(lines, function(a, b)
-			return a.name < b.name
+	local function sortedLines(entries)
+		table.sort(entries, function(a, b)
+			return string.lower(a.name) < string.lower(b.name)
 		end)
-		local content = {}
-		for _, line in ipairs(lines) do
-			content[#content + 1] = line.text
+		local lines = {}
+		for _, entry in ipairs(entries) do
+			table.insert(lines, entry.text)
 		end
-		leaderstatsController:SetContent(#content > 0 and table.concat(content, "\n") or "No data")
-		local attributes = LocalPlayer:GetAttributes()
-		local names = {}
-		for name in pairs(attributes) do
-			names[#names + 1] = name
+		if #lines == 0 then
+			return "No data"
 		end
-		table.sort(names)
-		local attrLines = {}
-		for _, name in ipairs(names) do
-			attrLines[#attrLines + 1] = name .. ": " .. formatStatValue(attributes[name])
-		end
-		attributesController:SetContent(#attrLines > 0 and table.concat(attrLines, "\n") or "No data")
+		return table.concat(lines, "\n")
 	end
 
-	local function computeNextGoal()
-		local money = state.money or GameData.BigNumber.zero()
-		local moneyNumber = GameData.BigNumber.toNumber(money)
-		local holding = LocalPlayer:GetAttribute("holdingChest")
-		if holding and state.chestPrice then
-			local remaining = math.max(0, state.chestPrice - moneyNumber)
-			return "Unlock " .. tostring(holding)
-				.. "\nCost: " .. GameData.Formulas.formatPriceNumber(state.chestPrice)
-				.. "\nCurrent: " .. GameData.Formulas.formatPriceNumber(moneyNumber)
-				.. "\nRemaining: " .. GameData.Formulas.formatPriceNumber(remaining)
+	local function refreshStatistics()
+		if not Stats.dirty then
+			return
 		end
-		local gate = GameData.Helper.MONEY_UI_UNLOCK_AT
-		local netLog = LocalPlayer:GetAttribute("NetWorthLog") or 0
-		if netLog < math.log10(gate) - 1e-9 then
-			local remaining = GameData.BigNumber.subtract(GameData.BigNumber.fromNumber(gate), money)
-			return "Unlock Money UI"
-				.. "\nRequired: " .. tostring(gate)
-				.. "\nCurrent: " .. GameData.Formulas.formatNumberBigNumber(money)
-				.. "\nRemaining: " .. GameData.Formulas.formatNumberBigNumber(remaining)
+		Stats.dirty = false
+		local leaderEntries = {}
+		local folder = Stats.folder
+		if folder and folder.Parent then
+			for _, child in ipairs(folder:GetChildren()) do
+				local value = child.ClassName
+				if child:IsA("ValueBase") then
+					value = child.Value
+				end
+				table.insert(leaderEntries, { name = child.Name, text = child.Name .. ": " .. formatStatValue(value) })
+			end
 		end
-		local collectedCount = 0
-		for _ in pairs(state.collected) do
-			collectedCount = collectedCount + 1
+		local attributeEntries = {}
+		for name, value in pairs(LocalPlayer:GetAttributes()) do
+			table.insert(attributeEntries, { name = name, text = name .. ": " .. formatStatValue(value) })
 		end
-		if collectedCount < GameData.Collection.TotalUnits then
+		setPanel(Panels.leaderstats, sortedLines(leaderEntries))
+		setPanel(Panels.attributes, sortedLines(attributeEntries))
+	end
+
+	local function formatSeconds(seconds)
+		seconds = math.max(0, math.floor(seconds))
+		return string.format("%d:%02d", math.floor(seconds / 60), seconds % 60)
+	end
+
+	local function nextGoalText()
+		local lines = {}
+		local held = LocalPlayer:GetAttribute("holdingChest")
+		if type(held) == "string" and held ~= "" then
+			local cost = chestCostFresh()
+			if cost and Live.money then
+				local current = GameData.Formulas.formatBig(Live.money)
+				if GameData.Formulas.canAfford(Live.money, cost.price) then
+					table.insert(lines, string.format("%s unlock: price %s, current %s, remaining $0", held, GameData.Formulas.formatPrice(cost.price), current))
+				else
+					local remaining = cost.price - GameData.Formulas.bigToNumber(Live.money)
+					table.insert(lines, string.format("%s unlock: price %s, current %s, remaining %s", held, GameData.Formulas.formatPrice(cost.price), current, GameData.Formulas.formatPrice(remaining)))
+				end
+			else
+				table.insert(lines, held .. " unlock: waiting for price and money data")
+			end
+		else
+			table.insert(lines, "No chest held: collect a chest from the dock")
+		end
+		if Live.collectionKnown then
 			local nextUnit = nil
-			for tier = 1, GameData.Collection.TotalUnits do
-				if not state.collected[tier] then
-					nextUnit = tier
+			for unitNumber = 1, GameData.Collection.TotalUnits do
+				if not Live.collection[unitNumber] then
+					nextUnit = unitNumber
 					break
 				end
 			end
-			return "Complete Collection"
-				.. "\nCollected: " .. collectedCount .. " / " .. GameData.Collection.TotalUnits
-				.. (nextUnit and ("\nNext missing: Unit" .. nextUnit) or "")
-		end
-		return "All known goals met\nCollection: " .. collectedCount .. " / " .. GameData.Collection.TotalUnits
-	end
-
-	local foundCount = 0
-	local missingNames = {}
-	for name, entry in pairs(RemoteSchema) do
-		local remote = resolve(ReplicatedStorage, table.unpack(entry.path))
-		resolvedRemotes[name] = remote
-		if remote then
-			foundCount = foundCount + 1
-		else
-			table.insert(missingNames, name)
-		end
-	end
-
-	local statisticsTab = Window:CreateTab("Statistics", 10723434711)
-	local _, _, _, leaderstatsCtrl = statisticsTab:CreateParagraph({Title = "Leaderstats", Content = "No data"})
-	leaderstatsController = leaderstatsCtrl
-	local _, _, _, attributesCtrl = statisticsTab:CreateParagraph({Title = "Player Attributes", Content = "No data"})
-	attributesController = attributesCtrl
-
-	local farmTab = Window:CreateTab("Auto Farm", 79849902253197)
-	local masterToggle = farmTab:CreateToggle({
-		Name = "Auto Progress",
-		Description = "Master chain: loot, chest pickup, chest unlock, abilities. Uses the same modules as the individual toggles.",
-		Flag = "SUSHI_Master",
-		CurrentValue = false,
-		Callback = function(value)
-			state.master = value
-			for name in pairs(moduleFunctions) do
-				refreshModule(name)
-			end
-		end,
-	})
-	automationToggles[#automationToggles + 1] = masterToggle
-
-	farmTab:CreateSection({Name = "Loot", Description = "LootPickup verified from LootPickupScript"})
-	local autoLootToggle = farmTab:CreateToggle({
-		Name = "Auto Loot",
-		Description = "Scans the Loot collision group around you and fires LootPickup with real LootTier values.",
-		Flag = "SUSHI_AutoLoot",
-		CurrentValue = false,
-		Callback = function(value)
-			state.flags.AutoLoot = value
-			refreshModule("AutoLoot")
-		end,
-	})
-	automationToggles[#automationToggles + 1] = autoLootToggle
-	farmTab:CreateSlider({
-		Name = "Loot Scan Delay",
-		Description = "Seconds between loot scans. Never below the 0.1s remote minimum.",
-		Range = {0.1, 2},
-		Increment = 0.05,
-		CurrentValue = 0.25,
-		Suffix = "s",
-		Flag = "SUSHI_LootDelay",
-		Callback = function(value)
-			state.lootDelay = value
-		end,
-	})
-
-	farmTab:CreateSection({Name = "Chests", Description = "ChestPickup, UnlockChest, DiscardChest"})
-	local autoChestToggle = farmTab:CreateToggle({
-		Name = "Auto Chest Pickup",
-		Description = "Picks up nearby chests matching the rarity filter. Skipped while a Tool is equipped.",
-		Flag = "SUSHI_AutoChest",
-		CurrentValue = false,
-		Callback = function(value)
-			state.flags.AutoChest = value
-			refreshModule("AutoChest")
-		end,
-	})
-	automationToggles[#automationToggles + 1] = autoChestToggle
-	farmTab:CreateDropdown({
-		Name = "Minimum Rarity",
-		Description = "Chest rarity filter from BoatConfig.RARITY. Applied before ChestPickup is fired.",
-		Options = GameData.RarityOrder,
-		CurrentOption = "Basic",
-		Flag = "SUSHI_MinRarity",
-		Callback = function(option)
-			state.minimumRarity = option
-		end,
-	})
-	local autoUnlockToggle = farmTab:CreateToggle({
-		Name = "Auto Unlock Chest",
-		Description = "Fires UnlockChest only while holding a chest and the known price is affordable.",
-		Flag = "SUSHI_AutoUnlock",
-		CurrentValue = false,
-		Callback = function(value)
-			state.flags.AutoUnlock = value
-			refreshModule("AutoUnlock")
-		end,
-	})
-	automationToggles[#automationToggles + 1] = autoUnlockToggle
-	farmTab:CreateButton({
-		Name = "Unlock Chest Now",
-		Description = "Spends money to unlock the held chest. Server price validation is unverified.",
-		Interact = "Unlock",
-		Callback = function()
-			if not LocalPlayer:GetAttribute("holdingChest") then
-				Gui:Notify({Title = "No Chest", Content = "You are not holding a chest.", Duration = 3})
-				return
-			end
-			Gui:ConfirmationAction({
-				Title = "Unlock Chest",
-				Message = "Spend money to unlock the held chest?",
-				ConfirmText = "Unlock",
-				CancelText = "Cancel",
-				OnConfirm = function()
-					fireByName("UnlockChest")
-				end,
-			})
-		end,
-	})
-	farmTab:CreateButton({
-		Name = "Discard Chest",
-		Description = "Destroys the held chest. This cannot be undone.",
-		Interact = "Discard",
-		Callback = function()
-			if not LocalPlayer:GetAttribute("holdingChest") then
-				Gui:Notify({Title = "No Chest", Content = "You are not holding a chest.", Duration = 3})
-				return
-			end
-			Gui:ConfirmationAction({
-				Title = "Discard Chest",
-				Message = "Discard the held chest permanently?",
-				ConfirmText = "Discard",
-				CancelText = "Cancel",
-				OnConfirm = function()
-					fireByName("DiscardChest")
-				end,
-			})
-		end,
-	})
-
-	farmTab:CreateSection({Name = "Abilities", Description = "UseAbility gated by Ability_Ready attributes"})
-	farmTab:CreateDropdown({
-		Name = "Selected Ability",
-		Description = "Ability id from DayEvents.ABILITIES. Cooldown 3600s, duration 60s.",
-		Options = GameData.AbilityOrder,
-		CurrentOption = "HappyChef",
-		Flag = "SUSHI_Ability",
-		Callback = function(option)
-			state.selectedAbility = option
-		end,
-	})
-	local autoAbilitiesToggle = farmTab:CreateToggle({
-		Name = "Auto Abilities",
-		Description = "Fires UseAbility for the selected ability when Ability_<id>_Ready has passed.",
-		Flag = "SUSHI_AutoAbilities",
-		CurrentValue = false,
-		Callback = function(value)
-			state.flags.AutoAbilities = value
-			refreshModule("AutoAbilities")
-		end,
-	})
-	automationToggles[#automationToggles + 1] = autoAbilitiesToggle
-	farmTab:CreateButton({
-		Name = "Use Happy Chef",
-		Description = "2x chef skill for 60s. Requires the Ready attribute to have passed.",
-		Interact = "Use",
-		Callback = function()
-			local ready = LocalPlayer:GetAttribute("Ability_HappyChef_Ready") or 0
-			if ready > Workspace:GetServerTimeNow() then
-				Gui:Notify({Title = "On Cooldown", Content = "Happy Chef is not ready yet.", Duration = 3})
-				return
-			end
-			fireByName("UseAbility", "HappyChef")
-		end,
-	})
-	farmTab:CreateButton({
-		Name = "Use Fishing Bait",
-		Description = "2x faster fishing for 60s. Requires the Ready attribute to have passed.",
-		Interact = "Use",
-		Callback = function()
-			local ready = LocalPlayer:GetAttribute("Ability_FishingBait_Ready") or 0
-			if ready > Workspace:GetServerTimeNow() then
-				Gui:Notify({Title = "On Cooldown", Content = "Throw Bait is not ready yet.", Duration = 3})
-				return
-			end
-			fireByName("UseAbility", "FishingBait")
-		end,
-	})
-
-	farmTab:CreateSection({Name = "Status", Description = "Live farm state"})
-	local _, _, _, farmCtrl = farmTab:CreateParagraph({Title = "Farm Status", Content = "No data"})
-	farmStatusController = farmCtrl
-
-	local employeesTab = Window:CreateTab("Employees", 110726132991640)
-	employeesTab:CreateSection({Name = "Employee Toggles", Description = "EmployeeToggle requires the matching gamepass attribute"})
-	for _, key in ipairs(GameData.EmployeeOrder) do
-		local employee = GameData.Employees[key]
-		local owned = LocalPlayer:GetAttribute(employee.attr) == true
-		local initialValue = owned and (LocalPlayer:GetAttribute("EMP_" .. key) ~= false)
-		state.employeeDesired[key] = initialValue
-		employeesTab:CreateToggle({
-			Name = employee.name,
-			Description = employee.desc .. ". Pass id: " .. tostring(GameData.Gamepasses[employee.pass]),
-			Flag = "SUSHI_Emp_" .. key,
-			CurrentValue = initialValue,
-			Callback = function(value)
-				state.employeeDesired[key] = value
-				if state.constructed then
-					applyEmployee(key, value)
+			if nextUnit then
+				local chestKey, chance, rarity = GameData.Formulas.unitSource(nextUnit)
+				if chestKey then
+					table.insert(lines, string.format("Collection: next Unit%d from %s (%s) at %s%%, %d of %d found", nextUnit, chestKey, rarity, tostring(chance), countSet(Live.collection), GameData.Collection.TotalUnits))
+				else
+					table.insert(lines, string.format("Collection: next Unit%d has no known source, %d of %d found", nextUnit, countSet(Live.collection), GameData.Collection.TotalUnits))
 				end
-			end,
-		})
-	end
-	employeesTab:CreateSection({Name = "Fish Trader", Description = "TraderThreshold verified 0.6 to 1.5"})
-	employeesTab:CreateSlider({
-		Name = "Trader Threshold",
-		Description = "Target deposit price. Applied only within 16 studs of the Fish Trader.",
-		Range = {GameData.Helper.TRADER_MIN, GameData.Helper.TRADER_MAX},
-		Increment = 0.1,
-		CurrentValue = GameData.Helper.TRADER_DEFAULT,
-		Suffix = "x",
-		Flag = "SUSHI_TraderThreshold",
-		Callback = function(value)
-			state.traderThreshold = math.round(value * 10) / 10
-		end,
-	})
-	employeesTab:CreateButton({
-		Name = "Apply Trader Threshold",
-		Description = "Fires TraderThreshold after the proximity check from EmployeeClient.",
-		Interact = "Apply",
-		Callback = function()
-			local plot = getPlot()
-			local head = plot and resolve(plot, "Employees", "FishTrader", "Head")
-			local _, _, rootPart = getCharacter()
-			if head and rootPart and (rootPart.Position - head.Position).Magnitude <= GameData.Scan.TraderRange then
-				LocalPlayer:SetAttribute("TraderThreshold", state.traderThreshold)
-				fireByName("TraderThreshold", state.traderThreshold)
 			else
-				Gui:Notify({Title = "Too Far", Content = "Move within 16 studs of the Fish Trader.", Duration = 3})
+				table.insert(lines, "Collection: all units found")
 			end
-		end,
-	})
+		else
+			table.insert(lines, "Collection: no data yet")
+		end
+		for _, ability in ipairs(GameData.Abilities) do
+			local ready, remaining = abilityReady(ability.id)
+			if ready then
+				table.insert(lines, ability.name .. ": ready, remaining 0:00")
+			else
+				table.insert(lines, ability.name .. ": ready in " .. formatSeconds(remaining))
+			end
+		end
+		return table.concat(lines, "\n")
+	end
 
-	local progressTab = Window:CreateTab("Rebirth and Progress", 134523847350480)
-	local _, _, _, goalCtrl = progressTab:CreateParagraph({Title = "Next Goal", Content = "No data"})
-	nextGoalController = goalCtrl
-	local _, _, _, worldCtrl = progressTab:CreateParagraph({Title = "World Clock", Content = "No data"})
-	worldController = worldCtrl
-	progressTab:CreateParagraph({
-		Title = "Progression Notes",
-		Content = "No rebirth mechanic exists in the provided files. Gates: Money UI at NetWorthLog >= log10(50), collection of 24 units, chest tiers 1 to 6. Row1 to Row9 unlock requirements are server side and unverified.",
-	})
+	local function farmStatusText()
+		return string.format(
+			"Action: %s\nTarget: %s\nLoot parts: %d\nChest parts: %d\nQueued jobs: %d\nLast error: %s",
+			FarmState.Action,
+			tostring(FarmState.Status.Target or "None"),
+			countSet(Caches.loot),
+			countSet(Caches.chest),
+			#Sequencer.queue,
+			tostring(FarmState.Status.LastError or "None")
+		)
+	end
 
-	local teleportTab = Window:CreateTab("Teleport", 4483362458)
-	teleportTab:CreateSection({Name = "Targets", Description = "Locations resolved from verified file paths"})
-	teleportTab:CreateDropdown({
-		Name = "Target",
-		Description = "Verified plot and harbour locations. Selection only, movement runs from the button.",
-		Options = GameData.Targets,
-		CurrentOption = "Home Plot",
-		Flag = "SUSHI_Target",
-		Callback = function(option)
-			state.selectedTarget = option
-		end,
-	})
-	teleportTab:CreateDropdown({
-		Name = "Movement Method",
-		Description = "Teleport is instant, Tween glides, Click To Move walks with Humanoid:MoveTo.",
-		Options = {"Teleport", "Tween", "Click To Move"},
-		CurrentOption = "Teleport",
-		Flag = "SUSHI_MoveMethod",
-		Callback = function(option)
-			state.movementMethod = option
-		end,
-	})
-	local clickDestinationToggle = teleportTab:CreateToggle({
-		Name = "Click Destination",
-		Description = "When ON, the next world click or tap moves the character there. UI clicks are ignored.",
-		Flag = "SUSHI_ClickDest",
-		CurrentValue = false,
-		Callback = function(value)
-			state.clickDestination = value
-			if not value then
-				for i = #schedulerQueue, 1, -1 do
-					if schedulerQueue[i].owner == "ManualClick" then
-						jobKeys[jobKey(schedulerQueue[i])] = nil
-						table.remove(schedulerQueue, i)
-					end
+	local function employeeStatusText()
+		local lines = {}
+		for _, employee in ipairs(GameData.Employees) do
+			local owned = LocalPlayer:GetAttribute(employee.attr) == true
+			local disabled = LocalPlayer:GetAttribute(GameData.Names.EmployeeAttributePrefix .. employee.key) == false
+			table.insert(lines, string.format("%s: %s, %s", employee.name, owned and "Owned" or "Not owned", disabled and "Disabled" or "Enabled"))
+		end
+		return table.concat(lines, "\n")
+	end
+
+	local function refreshPanels()
+		setPanel(Panels.nextGoal, nextGoalText())
+		setPanel(Panels.farmStatus, farmStatusText())
+		setPanel(Panels.employeeStatus, employeeStatusText())
+	end
+
+	local function connectSignals()
+		local function connect(name, handler)
+			local remote = Remotes[name]
+			if remote and remote:IsA("RemoteEvent") then
+				track(remote.OnClientEvent:Connect(function(...)
+					pcall(handler, ...)
+				end))
+			end
+		end
+		connect("UpdateCurrencyEvent", function(_, newMoney)
+			if type(newMoney) == "table" and type(newMoney.m) == "number" and type(newMoney.e) == "number" then
+				Live.money = { m = newMoney.m, e = newMoney.e }
+			end
+		end)
+		connect("UpdateChestUnlockCost", function(price)
+			if type(price) == "number" then
+				Live.chestCost = { price = price, at = os.clock() }
+			end
+		end)
+		connect("UpdateCollection", function(ids)
+			if type(ids) == "table" then
+				Live.collection = {}
+				for _, id in ipairs(ids) do
+					Live.collection[id] = true
 				end
-				hideMarker()
+				Live.collectionKnown = true
 			end
-		end,
-	})
-	automationToggles[#automationToggles + 1] = clickDestinationToggle
-	teleportTab:CreateToggle({
-		Name = "Show Destination Marker",
-		Description = "Shows a small neon marker at the click destination.",
-		Flag = "SUSHI_ShowMarker",
-		CurrentValue = true,
-		Callback = function(value)
-			state.showMarker = value
-			if not value then
-				hideMarker()
+		end)
+	end
+
+	local function startRemoteResolution()
+		track(LocalPlayer:GetAttributeChangedSignal("holdingChest"):Connect(function()
+			Live.holdChangedAt = os.clock()
+		end))
+		task.spawn(function()
+			ReplicatedStorage:WaitForChild(GameData.Names.RemoteFolder, 10)
+			for name, schema in pairs(RemoteSchema) do
+				if not Remotes[name] then
+					Remotes[name] = resolve(ReplicatedStorage, table.unpack(schema.path))
+				end
 			end
-		end,
-	})
-	teleportTab:CreateToggle({
-		Name = "Use Pathfinding",
-		Description = "Follows PathfindingService waypoints when the method is Click To Move.",
-		Flag = "SUSHI_Pathfinding",
-		CurrentValue = false,
-		Callback = function(value)
-			state.usePathfinding = value
-		end,
-	})
-	teleportTab:CreateSlider({
-		Name = "Tween Speed",
-		Description = "Studs per second for the Tween method.",
-		Range = {10, 200},
-		Increment = 5,
-		CurrentValue = 60,
-		Suffix = " sps",
-		Flag = "SUSHI_TweenSpeed",
-		Callback = function(value)
-			state.tweenSpeed = value
-		end,
-	})
-	teleportTab:CreateSlider({
-		Name = "Arrival Distance",
-		Description = "Distance in studs considered as arrived.",
-		Range = {1, 20},
-		Increment = 1,
-		CurrentValue = 4,
-		Suffix = " studs",
-		Flag = "SUSHI_ArrivalDist",
-		Callback = function(value)
-			state.arrivalDistance = value
-		end,
-	})
-	teleportTab:CreateSlider({
-		Name = "Move Timeout",
-		Description = "Seconds before walking falls back to Tween.",
-		Range = {3, 60},
-		Increment = 1,
-		CurrentValue = 12,
-		Suffix = "s",
-		Flag = "SUSHI_MoveTimeout",
-		Callback = function(value)
-			state.moveTimeout = value
-		end,
-	})
-	teleportTab:CreateButton({
-		Name = "Move To Selected",
-		Description = "Submits a movement job to the selected target using the selected method.",
-		Interact = "Move",
-		Callback = function()
-			local position = getTargetPosition(state.selectedTarget)
-			if not position then
-				Gui:Notify({Title = "Target Missing", Content = state.selectedTarget .. " could not be resolved.", Duration = 3})
+			if unloaded then
 				return
 			end
-			local destination = position + Vector3.new(0, GameData.Inferred.StandOffset, 0)
-			submitJob({
-				owner = "ManualMove",
-				priority = 80,
-				targetKey = state.selectedTarget,
-				run = function(token)
-					return moveTo(destination, token)
-				end,
-			})
-		end,
-	})
-	teleportTab:CreateButton({
-		Name = "Cancel Movement",
-		Description = "Cancels only manual click and manual move jobs.",
-		Interact = "Cancel",
-		Callback = function()
-			for i = #schedulerQueue, 1, -1 do
-				local owner = schedulerQueue[i].owner
-				if owner == "ManualClick" or owner == "ManualMove" then
-					jobKeys[jobKey(schedulerQueue[i])] = nil
-					table.remove(schedulerQueue, i)
+			local found = 0
+			local missing = {}
+			for name in pairs(RemoteSchema) do
+				if Remotes[name] then
+					found = found + 1
+				else
+					table.insert(missing, name)
 				end
 			end
-			if currentJob and (currentJob.owner == "ManualClick" or currentJob.owner == "ManualMove") then
-				currentJob.token.cancelled = true
-			end
-			hideMarker()
-		end,
-	})
-	teleportTab:CreateButton({
-		Name = "Teleport Home (Server)",
-		Description = "Fires the verified TeleportHome remote. The server performs the teleport.",
-		Interact = "Home",
-		Callback = function()
-			fireByName("TeleportHome")
-		end,
-	})
-
-	local utilsTab = Window:CreateTab("Utils", 10723407389)
-	utilsTab:CreateSection({Name = "Controls", Description = "Framework utilities"})
-	utilsTab:CreateButton({
-		Name = "Stop All Automation",
-		Description = "Turns off every automation toggle, bumps loop generations and clears the movement queue.",
-		Interact = "Stop All",
-		Callback = function()
-			for _, toggle in ipairs(automationToggles) do
-				toggle.Set(false)
-			end
-			for name in pairs(moduleFunctions) do
-				state.flags[name] = false
-				setLoop(name, false, 0.1, moduleFunctions[name])
-			end
-			for i = #schedulerQueue, 1, -1 do
-				jobKeys[jobKey(schedulerQueue[i])] = nil
-				table.remove(schedulerQueue, i)
-			end
-			if currentJob then
-				currentJob.token.cancelled = true
-			end
-			characterRegistrations = {}
-			hideMarker()
-			Gui:Notify({Title = "Stopped", Content = "All automation stopped.", Duration = 3})
-		end,
-	})
-	local antiAfkToggle = utilsTab:CreateToggle({
-		Name = "Anti AFK",
-		Description = "Uses VirtualUser on Idled when available to prevent the 20 minute kick.",
-		Flag = "SUSHI_AntiAfk",
-		CurrentValue = false,
-		Callback = function(value)
-			state.antiAfk = value
-		end,
-	})
-	automationToggles[#automationToggles + 1] = antiAfkToggle
-	state.muteMusic = LocalPlayer:GetAttribute("musicMuted") or false
-	utilsTab:CreateToggle({
-		Name = "Mute Music",
-		Description = "Mirrors MuteMusicScript: sets musicMuted locally and fires ToggleMusicMuted.",
-		Flag = "SUSHI_MuteMusic",
-		CurrentValue = state.muteMusic,
-		Callback = function(value)
-			state.muteMusic = value
-			if state.constructed then
-				LocalPlayer:SetAttribute("musicMuted", value)
-				fireByName("ToggleMusicMuted", value)
-			end
-		end,
-	})
-	local walkSpeedToggle = utilsTab:CreateToggle({
-		Name = "WalkSpeed Modifier",
-		Description = "Applies the slider value through the shared CharacterController. Original speed is restored.",
-		Flag = "SUSHI_WalkSpeedOn",
-		CurrentValue = false,
-		Callback = function(value)
-			state.walkSpeedEnabled = value
-			if value then
-				characterRegistrations.WalkSpeed = state.walkSpeedValue
-			else
-				characterRegistrations.WalkSpeed = nil
-			end
-		end,
-	})
-	automationToggles[#automationToggles + 1] = walkSpeedToggle
-	utilsTab:CreateSlider({
-		Name = "WalkSpeed Value",
-		Description = "Default Roblox WalkSpeed is 16 (inferred, not defined in the game files).",
-		Range = {16, 200},
-		Increment = 1,
-		CurrentValue = 16,
-		Flag = "SUSHI_WalkSpeed",
-		Callback = function(value)
-			state.walkSpeedValue = value
-			if state.walkSpeedEnabled then
-				characterRegistrations.WalkSpeed = value
-			end
-		end,
-	})
-
-	local experimentalTab = Window:CreateTab("Experimental", 105880007925936)
-	experimentalTab:CreateSection({Name = "Purchase Prompts", Description = "Warning: these open real purchase prompts. Server validation is unverified."})
-	for index = 1, 3 do
-		experimentalTab:CreateButton({
-			Name = "Buy Cash Offer " .. index,
-			Description = "Fires PromptBuyCurrency(" .. index .. "). Opens a purchase prompt. May desync or be rejected.",
-			Interact = "Prompt",
-			Callback = function()
-				Gui:ConfirmationAction({
-					Title = "Purchase Prompt",
-					Message = "Open the cash purchase prompt for offer " .. index .. "?",
-					ConfirmText = "Open",
-					CancelText = "Cancel",
-					OnConfirm = function()
-						fireByName("PromptBuyCurrency", index)
-					end,
-				})
-			end,
-		})
-	end
-	experimentalTab:CreateButton({
-		Name = "Buy Money Multiplier",
-		Description = "Fires PromptBuyMoneyMult(). Opens a purchase prompt. May desync or be rejected.",
-		Interact = "Prompt",
-		Callback = function()
-			Gui:ConfirmationAction({
-				Title = "Purchase Prompt",
-				Message = "Open the money multiplier purchase prompt?",
-				ConfirmText = "Open",
-				CancelText = "Cancel",
-				OnConfirm = function()
-					fireByName("PromptBuyMoneyMult")
-				end,
-			})
-		end,
-	})
-
-	local signalHandlers = {
-		UpdateCurrencyEvent = function(_, new, cashMult)
-			if type(new) == "table" then
-				state.money = new
-			end
-			state.cashMult = cashMult
-			statsDirty = true
-		end,
-		UpdateLootEvent = function(total)
-			if type(total) == "table" then
-				state.loot = total
-			end
-		end,
-		UpdateChestUnlockCost = function(price, forceOpen)
-			state.chestPrice = price
-			state.forceOpen = forceOpen and true or false
-		end,
-		UpdateCollection = function(collected, newTier)
-			if type(collected) == "table" then
-				local set = {}
-				for _, tier in ipairs(collected) do
-					set[tier] = true
+			table.sort(missing)
+			local text = string.format("%d found, %d missing", found, #missing)
+			if #missing > 0 then
+				local names = {}
+				for index = 1, math.min(3, #missing) do
+					table.insert(names, missing[index])
 				end
-				state.collected = set
+				text = text .. ": " .. table.concat(names, ", ")
 			end
-			if type(newTier) == "number" and newTier > 1 then
-				Gui:Notify({Title = "New Unit", Content = "Unit" .. newTier .. " added to the collection.", Duration = 3})
-			end
-		end,
-		UpdateTotalCount = function(count)
-			if type(count) == "number" then
-				state.totalCount = count
-			end
-		end,
-		BoatEvent = function(kind, plotName, boatName, resultTier)
-			if kind == "hired" then
-				local plot = getPlot()
-				if plot and plot.Name == plotName then
-					state.lastBoat = {boat = boatName, result = resultTier}
-				end
-			end
-		end,
-	}
-	for name, handler in pairs(signalHandlers) do
-		local remote = resolvedRemotes[name]
-		if remote and remote:IsA("RemoteEvent") then
-			connections[#connections + 1] = remote.OnClientEvent:Connect(function(...)
-				local ok = pcall(handler, ...)
-				return ok
-			end)
-		end
+			notify("Remote Check", text, 4)
+			connectSignals()
+		end)
 	end
 
-	connections[#connections + 1] = LocalPlayer.AttributeChanged:Connect(function()
-		statsDirty = true
-	end)
-	connections[#connections + 1] = LocalPlayer.ChildAdded:Connect(function(child)
-		if child.Name == "leaderstats" then
-			attachLeaderstats(child)
-		end
-	end)
-	connections[#connections + 1] = LocalPlayer.CharacterAdded:Connect(function()
-		hideMarker()
-		statsDirty = true
-	end)
-	connections[#connections + 1] = UserInputService.InputBegan:Connect(function(input, gameProcessed)
-		if not state.clickDestination or gameProcessed then
-			return
-		end
-		if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
-			return
-		end
-		local camera = Workspace.CurrentCamera
-		if not camera then
-			return
-		end
-		local ray
-		if input.UserInputType == Enum.UserInputType.Touch then
-			ray = camera:ScreenPointToRay(input.Position.X, input.Position.Y)
-		else
-			local mousePos = UserInputService:GetMouseLocation()
-			ray = camera:ViewportPointToRay(mousePos.X, mousePos.Y)
-		end
-		local rayParams = RaycastParams.new()
-		rayParams.FilterType = Enum.RaycastFilterType.Exclude
-		local char = LocalPlayer.Character
-		rayParams.FilterDescendantsInstances = char and {char} or {}
-		local result = Workspace:Raycast(ray.Origin, ray.Direction * 1000, rayParams)
-		if not result then
-			notifyThrottled("nodest", "No Destination", "No valid destination under the pointer.", 4)
-			return
-		end
-		local _, humanoid, rootPart = getCharacter()
-		if not humanoid then
-			return
-		end
-		local lift = humanoid.HipHeight + rootPart.Size.Y / 2
-		local position = result.Position + Vector3.new(0, lift, 0)
-		showMarker(position)
-		submitJob({
-			owner = "ManualClick",
-			priority = 90,
-			targetKey = math.floor(position.X) .. "," .. math.floor(position.Z),
-			run = function(token)
-				local ok = moveTo(position, token)
-				hideMarker()
-				return ok
-			end,
-		})
-	end)
+	local function startCaches()
+		track(Workspace.DescendantAdded:Connect(function(instance)
+			pcall(classifyPart, instance)
+		end))
+		task.spawn(function()
+			local scanned = 0
+			for _, descendant in ipairs(Workspace:GetDescendants()) do
+				if unloaded then
+					return
+				end
+				pcall(classifyPart, descendant)
+				scanned = scanned + 1
+				if scanned % 400 == 0 then
+					task.wait()
+				end
+			end
+		end)
+	end
 
-	local virtualUser = nil
-	pcall(function()
-		virtualUser = game:GetService("VirtualUser")
-	end)
-	connections[#connections + 1] = LocalPlayer.Idled:Connect(function()
-		if state.antiAfk and virtualUser then
+	local function startAntiAfk()
+		track(LocalPlayer.Idled:Connect(function()
+			if not FarmState.Flags.AntiAfk then
+				return
+			end
 			pcall(function()
+				local virtualUser = game:GetService("VirtualUser")
 				virtualUser:CaptureController()
 				virtualUser:ClickButton2(Vector2.new())
 			end)
-		end
-	end)
-
-	local initialStats = LocalPlayer:FindFirstChild("leaderstats")
-	if not initialStats then
-		local ok, result = pcall(function()
-			return LocalPlayer:WaitForChild("leaderstats", 5)
-		end)
-		if ok then
-			initialStats = result
-		end
+		end))
 	end
-	attachLeaderstats(initialStats)
 
-	setLoop("StatisticsRefresh", true, function()
-		return 0.5
-	end, function()
-		if statsDirty then
-			statsDirty = false
-			rebuildStatistics()
-		end
-	end)
+	local lastInvalidNotify = 0
 
-	setLoop("MovementScheduler", true, function()
-		return 0.1
-	end, function()
-		if currentJob then
-			return
-		end
-		if #schedulerQueue == 0 then
-			if originPosition then
-				local target = originPosition
-				originPosition = nil
-				moveTo(target, {})
+	local function startClickDestination()
+		track(UserInputService.InputBegan:Connect(function(input, gameProcessed)
+			if gameProcessed or not FarmState.Flags.ClickDestination then
+				return
 			end
-			return
-		end
-		table.sort(schedulerQueue, function(a, b)
-			if a.priority == b.priority then
-				return a.submittedAt < b.submittedAt
+			local inputType = input.UserInputType
+			if inputType ~= Enum.UserInputType.MouseButton1 and inputType ~= Enum.UserInputType.Touch then
+				return
 			end
-			return a.priority > b.priority
-		end)
-		local job = table.remove(schedulerQueue, 1)
-		jobKeys[jobKey(job)] = nil
-		if not originPosition then
-			local _, _, rootPart = getCharacter()
-			if rootPart then
-				originPosition = rootPart.Position
+			local camera = Workspace.CurrentCamera
+			local character, humanoid, root = getCharacter()
+			if not camera or not character then
+				return
 			end
-		end
-		currentJob = job
-		pcall(job.run, job.token)
-		currentJob = nil
-		if job.token.cancelled and job.requeueOnce and not job.requeued then
-			job.requeued = true
-			job.token = {cancelled = false}
-			jobKeys[jobKey(job)] = true
-			table.insert(schedulerQueue, job)
-		end
-		if not getCharacter() then
-			originPosition = nil
-		end
-	end)
-
-	setLoop("CharacterController", true, function()
-		return 0.25
-	end, function()
-		local _, humanoid = getCharacter()
-		if not humanoid then
-			return
-		end
-		local desired = nil
-		for _, value in pairs(characterRegistrations) do
-			if not desired or value > desired then
-				desired = value
+			local ray
+			if inputType == Enum.UserInputType.Touch then
+				ray = camera:ScreenPointToRay(input.Position.X, input.Position.Y)
+			else
+				local location = UserInputService:GetMouseLocation()
+				ray = camera:ViewportPointToRay(location.X, location.Y)
 			end
-		end
-		if desired then
-			if originalWalkSpeed == nil then
-				originalWalkSpeed = humanoid.WalkSpeed
-			end
-			if humanoid.WalkSpeed ~= desired then
-				humanoid.WalkSpeed = desired
-			end
-		elseif originalWalkSpeed then
-			if humanoid.WalkSpeed ~= originalWalkSpeed then
-				humanoid.WalkSpeed = originalWalkSpeed
-			end
-			originalWalkSpeed = nil
-		end
-	end)
-
-	setLoop("FarmStatus", true, function()
-		return 0.5
-	end, function()
-		if not farmStatusController then
-			return
-		end
-		local money = state.money and GameData.Formulas.formatNumberBigNumber(state.money) or "0"
-		local loot = state.loot and GameData.Formulas.formatNumberBigNumber(state.loot) or "0"
-		local collectedCount = 0
-		for _ in pairs(state.collected) do
-			collectedCount = collectedCount + 1
-		end
-		local holding = LocalPlayer:GetAttribute("holdingChest") or "None"
-		local price = state.chestPrice and GameData.Formulas.formatPriceNumber(state.chestPrice) or "Unknown"
-		local lines = {
-			"Money: " .. money,
-			"Fish: " .. loot,
-			"Holding: " .. tostring(holding),
-			"Unlock Price: " .. price,
-			"Collection: " .. collectedCount .. " / " .. GameData.Collection.TotalUnits,
-			"Total Collected: " .. GameData.Formulas.formatNumberCommas(state.totalCount),
-		}
-		if state.lastBoat then
-			lines[#lines + 1] = "Last Boat: " .. tostring(state.lastBoat.boat) .. " -> Unit" .. tostring(state.lastBoat.result)
-		end
-		for _, id in ipairs(GameData.AbilityOrder) do
-			if GameData.Formulas.abilityActive(id) then
-				lines[#lines + 1] = GameData.Abilities[id].name .. ": Active"
-			end
-		end
-		local running = {}
-		for name, active in pairs(state.flags) do
-			if active or state.master then
-				running[#running + 1] = name
-			end
-		end
-		lines[#lines + 1] = "Running: " .. (#running > 0 and table.concat(running, ", ") or "None")
-		farmStatusController:SetContent(table.concat(lines, "\n"))
-	end)
-
-	setLoop("ProgressStatus", true, function()
-		return 1
-	end, function()
-		if nextGoalController then
-			nextGoalController:SetContent(computeNextGoal())
-		end
-		if worldController then
-			local st = GameData.Formulas.dayState()
-			local lines = {"Time: " .. GameData.Formulas.dayFormat(st)}
-			lines[#lines + 1] = "Night: " .. (GameData.Formulas.isNight(st) and "Yes" or "No")
-			local price = Workspace:GetAttribute("FishPrice")
-			if price then
-				lines[#lines + 1] = "Fish Price: " .. string.format("%.1fx", price)
-			end
-			local nextUpdate = Workspace:GetAttribute("FishPriceNext")
-			if nextUpdate then
-				lines[#lines + 1] = "Market update in: " .. math.ceil(nextUpdate) .. "s"
-			end
-			local active = GameData.Formulas.publishedActive()
-			local names = {}
-			for _, ev in ipairs(active) do
-				names[#names + 1] = ev.name
-			end
-			lines[#lines + 1] = "Active Events: " .. (#names > 0 and table.concat(names, ", ") or "None")
-			local effects = GameData.Formulas.effectsOf(active)
-			lines[#lines + 1] = "Spend Mult: " .. string.format("%.1fx", effects.spend)
-			lines[#lines + 1] = "Double Fish: " .. math.floor(effects.doubleFish * 100) .. "%"
-			local candidates = GameData.Formulas.candidatesAt(st)
-			local upcoming = nil
-			for _, id in ipairs(GameData.EventOrder) do
-				local ev = GameData.Events[id]
-				if GameData.Formulas.runsOn(ev, st.totalDays) and ev.start > st.hour then
-					upcoming = ev
-					break
+			local params = RaycastParams.new()
+			params.FilterType = Enum.RaycastFilterType.Exclude
+			params.FilterDescendantsInstances = { character }
+			local result = Workspace:Raycast(ray.Origin, ray.Direction * 1000, params)
+			if not result or result.Position.Y < Workspace.FallenPartsDestroyHeight + 5 then
+				if os.clock() - lastInvalidNotify > 4 then
+					lastInvalidNotify = os.clock()
+					notify("Click Destination", "No valid destination", 2)
 				end
+				return
 			end
-			if upcoming then
-				local seconds = GameData.Formulas.secondsUntilHour(upcoming.start, st)
-				lines[#lines + 1] = "Next today: " .. upcoming.name .. " in " .. math.floor(seconds / 60) .. "m " .. math.floor(seconds % 60) .. "s"
-			elseif #candidates == 0 then
-				lines[#lines + 1] = "Next today: None"
+			local destination = standPosition(result.Position, humanoid, root)
+			Sequencer.removeOwner("ManualClick")
+			Sequencer.submit({
+				owner = "ManualClick",
+				priority = ManualPriority,
+				marker = true,
+				timeout = 40,
+				run = function(alive, job)
+					Marker.show(destination)
+					MovementEngine.moveTo(destination, { job = job })
+				end,
+			})
+		end))
+	end
+
+	local function startLoops()
+		setLoop("ActionSequencer", nil, function()
+			return 0.05
+		end, sequencerStep)
+		setLoop("FarmOrchestrator", nil, function()
+			return FarmState.Numbers.FarmLoopDelay
+		end, orchestratorStep)
+		setLoop("CharacterController", nil, function()
+			return 0.2
+		end, CharacterController.apply)
+		setLoop("StatisticsRefresh", nil, function()
+			return 0.75
+		end, refreshStatistics)
+		setLoop("PanelRefresh", nil, function()
+			return 1
+		end, refreshPanels)
+		for _, action in ipairs(Actions) do
+			if action.direct then
+				setLoop("Direct_" .. action.name, function()
+					return effective(action)
+				end, function()
+					local schema = RemoteSchema[action.remote]
+					local minimum = schema and schema.minInterval or 0.1
+					return math.max(FarmState.Numbers.RemoteLoopDelay, minimum) + jitter()
+				end, function()
+					local ok, runnable = pcall(action.canRun)
+					if ok and runnable then
+						action.run(function()
+							return not unloaded
+						end)
+					end
+				end)
 			end
-			worldController:SetContent(table.concat(lines, "\n"))
 		end
-	end)
-
-	state.constructed = true
-	for key, desired in pairs(state.employeeDesired) do
-		applyEmployee(key, desired)
-	end
-	if state.muteMusic ~= (LocalPlayer:GetAttribute("musicMuted") or false) then
-		LocalPlayer:SetAttribute("musicMuted", state.muteMusic)
-		fireByName("ToggleMusicMuted", state.muteMusic)
-	end
-	for name in pairs(moduleFunctions) do
-		refreshModule(name)
 	end
 
-	local missingText = ""
-	if #missingNames > 0 then
-		missingText = ": " .. table.concat(missingNames, ", ", 1, math.min(3, #missingNames))
-	end
-	Gui:Notify({
-		Title = "Remote Check",
-		Content = foundCount .. " remotes found, " .. #missingNames .. " missing" .. missingText,
-		Duration = 5,
-	})
+	local resetters = {}
+	local automationToggles = {}
+	local automationFlags = {}
 
-	local Tabs = {statisticsTab, farmTab, employeesTab, progressTab, teleportTab, utilsTab, experimentalTab}
-
-	local function Unload()
-		state.running = false
-		for name in pairs(generations) do
-			generations[name] = generations[name] + 1
+	local function addTab(name, description)
+		local host = Window or Gui
+		local tab = host:CreateTab({ Name = name, Description = description })
+		table.insert(Handle.Tabs, tab)
+		if not Handle.Tab then
+			Handle.Tab = tab
 		end
-		for _, conn in ipairs(connections) do
+		onCleanup(function()
+			if tab.Frame then
+				pcall(function()
+					tab.Frame:Destroy()
+				end)
+			end
+		end)
+		return tab
+	end
+
+	local function addToggle(tab, flagKey, name, description, default, isAutomation, onChange)
+		local object = tab:CreateToggle({
+			Name = name,
+			Description = description,
+			Flag = FlagPrefix .. flagKey,
+			CurrentValue = default == true,
+			Callback = function(state)
+				FarmState.Flags[flagKey] = state == true
+				if onChange then
+					onChange(state)
+				end
+				if state ~= true then
+					pruneDisabled()
+				end
+			end,
+		})
+		FarmState.Flags[flagKey] = object.State() == true
+		if isAutomation then
+			automationToggles[flagKey] = object
+			automationFlags[flagKey] = true
+		end
+		table.insert(resetters, function()
+			object.Set(default == true)
+		end)
+		return object
+	end
+
+	local function addSlider(tab, numberKey, config, onChange)
+		local object = tab:CreateSlider({
+			Name = config.Name,
+			Description = config.Description,
+			Range = config.Range,
+			Increment = config.Increment,
+			CurrentValue = config.Default,
+			Suffix = config.Suffix or "",
+			Flag = FlagPrefix .. "Num_" .. numberKey,
+			Callback = function(value)
+				FarmState.Numbers[numberKey] = value
+				if onChange then
+					onChange(value)
+				end
+			end,
+		})
+		table.insert(resetters, function()
+			object:Set(config.Default)
+			FarmState.Numbers[numberKey] = config.Default
+			if onChange then
+				onChange(config.Default)
+			end
+		end)
+		return object
+	end
+
+	local function addDropdown(tab, selectionKey, config)
+		local object = tab:CreateDropdown({
+			Name = config.Name,
+			Description = config.Description,
+			Options = config.Options,
+			CurrentOption = config.Default,
+			MultipleOptions = config.Multiple == true,
+			Flag = FlagPrefix .. "Sel_" .. selectionKey,
+			Callback = function(value)
+				FarmState.Selections[selectionKey] = value
+			end,
+		})
+		FarmState.Selections[selectionKey] = object.State()
+		table.insert(resetters, function()
+			if config.Multiple then
+				object:Set({})
+			else
+				object:Set(config.Default)
+			end
+		end)
+		return object
+	end
+
+	local function addButton(tab, name, description, interact, callback)
+		local lastPress = 0
+		tab:CreateButton({
+			Name = name,
+			Description = description,
+			Interact = interact,
+			Callback = function()
+				if os.clock() - lastPress < 0.5 then
+					return
+				end
+				lastPress = os.clock()
+				callback()
+			end,
+		})
+	end
+
+	local function addPanel(tab, title, content)
+		local _, _, _, controller = tab:CreateParagraph({ Title = title, Content = content })
+		return { controller = controller, last = content }
+	end
+
+	local function stopAll()
+		Sequencer.clear()
+		for _, object in pairs(automationToggles) do
+			object.Set(false)
+		end
+		for flagKey in pairs(automationFlags) do
+			FarmState.Flags[flagKey] = false
+		end
+		FarmState.Flags.AutoProgress = false
+		FarmState.Desired.WalkSpeed = nil
+		for name in pairs(generation) do
+			generation[name] = generation[name] + 1
+		end
+		Marker.hide()
+		MovementEngine.release()
+		FarmState.Action = "Idle"
+		startLoops()
+	end
+
+	local function confirmAction(title, message, confirmText, onConfirm)
+		local host = Gui or Window
+		if host and host.ConfirmationAction then
+			host:ConfirmationAction({
+				Title = title,
+				Message = message,
+				ConfirmText = confirmText,
+				CancelText = "Cancel",
+				OnConfirm = onConfirm,
+			})
+		else
+			onConfirm()
+		end
+	end
+
+	local function submitManualJob(owner, priority, withMarker, position)
+		Sequencer.removeOwner(owner)
+		Sequencer.submit({
+			owner = owner,
+			priority = priority,
+			marker = withMarker,
+			timeout = 40,
+			run = function(alive, job)
+				Marker.show(position)
+				MovementEngine.moveTo(position, { job = job })
+			end,
+		})
+	end
+
+	local function syncWalkSpeed()
+		if FarmState.Flags.WalkSpeedOverride then
+			FarmState.Desired.WalkSpeed = FarmState.Numbers.WalkSpeedValue
+		else
+			FarmState.Desired.WalkSpeed = nil
+		end
+	end
+
+	local function buildStatisticsTab()
+		local tab = addTab("Statistics", "Live leaderstats and player attributes")
+		Panels.leaderstats = addPanel(tab, "Leaderstats", "No data")
+		Panels.attributes = addPanel(tab, "Player Attributes", "No data")
+	end
+
+	local function buildFarmTab()
+		local tab = addTab("Auto Farm", "Collect loot and chests on the dock")
+		addToggle(tab, "AutoProgress", "Auto Progress", "Runs every automation in the progress chain: loot, chests, chest unlock, abilities and employees", false, true)
+		addToggle(tab, "CollectLoot", "Collect Loot", "Moves to the nearest fish loot so the game pickup loop collects it", false, true)
+		addToggle(tab, "CollectChest", "Collect Chests", "Moves to the nearest chest at or above the minimum rarity. Skipped while a tool is equipped", false, true)
+		addDropdown(tab, "MinRarityCollect", {
+			Name = "Minimum Rarity",
+			Description = "Chests below this rarity are ignored when collecting",
+			Options = GameData.RarityOrder,
+			Default = GameData.RarityOrder[1],
+		})
+		addSlider(tab, "FarmLoopDelay", {
+			Name = "Farm Loop Delay",
+			Description = "How often the orchestrator looks for new work",
+			Range = { 0.2, 0.5 },
+			Increment = 0.05,
+			Default = 0.3,
+			Suffix = "s",
+		})
+		Panels.farmStatus = addPanel(tab, "Farm Status", "No data")
+	end
+
+	local function buildProgressTab()
+		local tab = addTab("Progress", "Next goal and timed abilities")
+		Panels.nextGoal = addPanel(tab, "Next Goal", "No data")
+		addToggle(tab, "UseAbilities", "Auto Use Abilities", "Uses the selected abilities whenever their cooldown is ready", false, true)
+		local abilityIds = {}
+		for _, ability in ipairs(GameData.Abilities) do
+			table.insert(abilityIds, ability.id)
+		end
+		addDropdown(tab, "Abilities", {
+			Name = "Abilities To Use",
+			Description = "Select which abilities Auto Use Abilities may trigger",
+			Options = abilityIds,
+			Default = abilityIds[1],
+			Multiple = true,
+		})
+		addSlider(tab, "RemoteLoopDelay", {
+			Name = "Remote Loop Delay",
+			Description = "Base delay between checks of remote only automations. Never goes below the remote minimum",
+			Range = { 0.5, 10 },
+			Increment = 0.5,
+			Default = 1,
+			Suffix = "s",
+		})
+	end
+
+	local function buildEmployeesTab()
+		local tab = addTab("Employees", "Employee switches and fish trader price")
+		for _, employee in ipairs(GameData.Employees) do
+			addToggle(tab, "Employee_" .. employee.key, "Keep " .. employee.name .. " On", employee.desc .. ". Requires the matching game pass and only switches the employee back on", false, true)
+		end
+		addToggle(tab, "TraderThreshold", "Auto Trader Threshold", "Sends the chosen trader price to the server. Requires the Fish Trader game pass", false, true)
+		addSlider(tab, "TraderThreshold", {
+			Name = "Trader Threshold",
+			Description = "Target market multiplier for the Fish Trader",
+			Range = { GameData.Trader.TRADER_MIN, GameData.Trader.TRADER_MAX },
+			Increment = GameData.Trader.Step,
+			Default = GameData.Trader.TRADER_DEFAULT,
+			Suffix = "x",
+		})
+		Panels.employeeStatus = addPanel(tab, "Employee Status", "No data")
+	end
+
+	local function buildTeleportTab()
+		local tab = addTab("Teleport", "Movement options and manual destinations")
+		addDropdown(tab, "MovementMethod", {
+			Name = "Movement Method",
+			Description = "How the character travels: Click To Move walks, Teleport is instant, Tween glides",
+			Options = { "Click To Move", "Teleport", "Tween" },
+			Default = "Click To Move",
+		})
+		addToggle(tab, "ClickDestination", "Click Destination", "When on, the next screen click or tap sets a destination", false, true)
+		addToggle(tab, "ShowMarker", "Show Destination Marker", "Shows a marker at the destination until the movement finishes", true, false)
+		addToggle(tab, "UsePathfinding", "Use Pathfinding", "Follows pathfinding waypoints. Affects Click To Move only", false, false)
+		addSlider(tab, "TweenSpeedMultiplier", {
+			Name = "Tween Speed Multiplier",
+			Description = "Multiplies your current walk speed for Tween moves",
+			Range = { 0.25, 4 },
+			Increment = 0.05,
+			Default = 1,
+			Suffix = "x",
+		})
+		addSlider(tab, "ArrivalDistance", {
+			Name = "Arrival Distance",
+			Description = "Horizontal distance that counts as arrived for Click To Move",
+			Range = { 1, 6 },
+			Increment = 0.5,
+			Default = 2,
+			Suffix = " studs",
+		})
+		addSlider(tab, "MoveTimeout", {
+			Name = "Move Timeout",
+			Description = "Seconds before Click To Move gives up and falls back to Tween",
+			Range = { 2, 30 },
+			Increment = 1,
+			Default = 8,
+			Suffix = "s",
+		})
+		local targetNames = {}
+		for _, target in ipairs(GameData.Targets) do
+			table.insert(targetNames, target.name)
+		end
+		addDropdown(tab, "TeleportTarget", {
+			Name = "Teleport Target",
+			Description = "Location inside your own plot used by Move To Selected",
+			Options = targetNames,
+			Default = targetNames[1],
+		})
+		addButton(tab, "Move To Selected", "Moves to the selected plot location using the chosen movement method", "Move", function()
+			local position = targetPosition(FarmState.Selections.TeleportTarget)
+			if not position then
+				notify("Move To Selected", "Target not found in your plot", 3)
+				return
+			end
+			submitManualJob("ManualMove", ManualPriority, true, position)
+		end)
+		addButton(tab, "Cancel Movement", "Cancels the manual click job and the current manual movement", "Cancel", function()
+			Sequencer.removeOwner("ManualClick")
+			Sequencer.removeOwner("ManualMove")
+			Marker.hide()
+			MovementEngine.release()
+		end)
+		addButton(tab, "Teleport Home", "Asks the server to send you home", "Go Home", function()
+			Sequencer.submit({
+				owner = "TeleportHome",
+				priority = ManualPriority - 10,
+				timeout = 10,
+				run = function()
+					RemoteGate.send("TeleportHome")
+				end,
+			})
+		end)
+	end
+
+	local function buildUtilsTab()
+		local tab = addTab("Utils", "Utility switches and resets")
+		addToggle(tab, "AntiAfk", "Anti AFK", "Prevents the idle kick while you are away", false, false)
+		addButton(tab, "Stop All Automation", "Turns off every automation, clears queued jobs and stops movement", "Stop All", stopAll)
+		addButton(tab, "Reset Settings", "Restores every control in this script to its default value", "Reset", function()
+			confirmAction("Reset Settings", "Restore all controls to their defaults?", "Reset", function()
+				stopAll()
+				for _, resetFn in ipairs(resetters) do
+					pcall(resetFn)
+				end
+			end)
+		end)
+	end
+
+	local function buildExperimentalTab()
+		local tab = addTab("Experimental", "Warning: features here may desync or be rejected by the server")
+		addToggle(tab, "UnlockChest", "Auto Unlock Chest", "Warning: the unlock cost is read from a server event and the server result is unverified. Fires UnlockChest when the price is affordable", false, true)
+		addDropdown(tab, "MinRarityUnlock", {
+			Name = "Minimum Rarity",
+			Description = "Held chests below this rarity are never unlocked automatically",
+			Options = GameData.RarityOrder,
+			Default = GameData.RarityOrder[1],
+		})
+		addButton(tab, "Discard Held Chest", "Warning: permanently discards the chest you are holding", "Discard", function()
+			confirmAction("Discard Chest", "Discard the chest you are holding?", "Discard", function()
+				if type(LocalPlayer:GetAttribute("holdingChest")) ~= "string" then
+					notify("Discard Chest", "You are not holding a chest", 3)
+					return
+				end
+				Sequencer.submit({
+					owner = "DiscardChest",
+					priority = ManualPriority - 10,
+					timeout = 10,
+					run = function()
+						RemoteGate.send("DiscardChest")
+					end,
+				})
+			end)
+		end)
+		addToggle(tab, "WalkSpeedOverride", "Custom Walk Speed", "Warning: the server may reset or flag a changed walk speed. The original value is restored when turned off", false, true, syncWalkSpeed)
+		addSlider(tab, "WalkSpeedValue", {
+			Name = "Walk Speed",
+			Description = "Walk speed applied while Custom Walk Speed is on",
+			Range = { 8, 100 },
+			Increment = 1,
+			Default = 16,
+		}, syncWalkSpeed)
+	end
+
+	local function buildTabs()
+		runSetup("StatisticsTab", buildStatisticsTab)
+		runSetup("FarmTab", buildFarmTab)
+		runSetup("ProgressTab", buildProgressTab)
+		runSetup("EmployeesTab", buildEmployeesTab)
+		runSetup("TeleportTab", buildTeleportTab)
+		runSetup("UtilsTab", buildUtilsTab)
+		runSetup("ExperimentalTab", buildExperimentalTab)
+	end
+
+	unloadFn = function()
+		if unloaded then
+			return
+		end
+		unloaded = true
+		for name in pairs(generation) do
+			generation[name] = generation[name] + 1
+		end
+		Sequencer.clear()
+		for index = #cleanups, 1, -1 do
+			pcall(cleanups[index])
+		end
+		for _, connection in ipairs(connections) do
 			pcall(function()
-				conn:Disconnect()
+				connection:Disconnect()
 			end)
 		end
-		connections = {}
-		for _, conn in ipairs(statConnections) do
-			pcall(function()
-				conn:Disconnect()
-			end)
-		end
-		statConnections = {}
-		if currentJob then
-			currentJob.token.cancelled = true
-		end
-		for i = #schedulerQueue, 1, -1 do
-			jobKeys[jobKey(schedulerQueue[i])] = nil
-			table.remove(schedulerQueue, i)
-		end
-		cancelTween()
-		local _, humanoid = getCharacter()
-		if humanoid and originalWalkSpeed then
-			humanoid.WalkSpeed = originalWalkSpeed
-		end
-		characterRegistrations = {}
-		if markerPart then
-			markerPart:Destroy()
-			markerPart = nil
+		table.clear(connections)
+		if env[GuardKey] == Handle.Unload then
+			env[GuardKey] = nil
 		end
 	end
 
-	return {Tabs = Tabs, Unload = Unload}
+	runSetup("Remotes", startRemoteResolution)
+	runSetup("Caches", startCaches)
+	runSetup("Statistics", startStatistics)
+	runSetup("AntiAfk", startAntiAfk)
+	runSetup("ClickDestination", startClickDestination)
+	runSetup("Tabs", buildTabs)
+	runSetup("Loops", startLoops)
+
+	if #setupErrors > 0 then
+		notify("Setup Error", table.concat(setupErrors, " | "), 6)
+	end
+
+	env[GuardKey] = Handle.Unload
+
+	return Handle
 end
 
 return Framework
