@@ -157,7 +157,7 @@ function Framework.AddScript(Window, Gui)
 			DailyQuests = "DailyQuests", DealEnds = "DealEnds", PassCash = "PassCash", PassScope = "PassScope", TrainBoostUntil = "TrainBoostUntil",
 			DataLoaded = "DataLoaded", OnScopeLine = "OnScopeLine", ScopeFacing = "ScopeFacing", HerdId = "HerdId", StartZ = "StartZ", EndZ = "EndZ", StageName = "StageName",
 		},
-		Tags = {GunShopPad = "GunShopPad", EggArea = "EggArea", ScopeZone = "ScopeZone", ShotTarget = "ShotTarget"},
+		Tags = {GunShopPad = "GunShopPad", EggArea = "EggArea", ScopeZone = "ScopeZone", ShotTarget = "ShotTarget", SellPad = "SellPad"},
 		Paths = {
 			Remotes = {"Remotes"},
 			Shared = {"Shared"},
@@ -621,6 +621,7 @@ function Framework.AddScript(Window, Gui)
 	local stageRoster = {}
 	local lastPadAttempt = 0
 	local buyingActive = false
+	local sellingActive = false
 	local shootOrigin = nil
 	local lastEquipBest = 0
 	local marker = nil
@@ -636,14 +637,15 @@ function Framework.AddScript(Window, Gui)
 		clickDestination = false,
 		selectedTarget = nil,
 		minRarityShoot = RarityOrder[1],
-		minRaritySell = "Epic",
+		minRaritySell = RarityOrder[1],
+		sellThreshold = 20,
 		targetPriority = "Best Value",
 		aimCamera = true,
 		autoFire = true,
 		autoPad = true,
 		shotDelay = 0.4,
 		equipDelay = 6,
-		sellDelay = 0.5,
+		sellDelay = 3,
 		buyDelay = 2,
 		afkDelay = 3,
 		walkSpeed = 16,
@@ -1003,7 +1005,7 @@ function Framework.AddScript(Window, Gui)
 		return ok and result == true
 	end
 
-	local Priority = {ShootPad = 10, ReturnOrigin = 15, BuyGun = 20, MoveToSelected = 30, ManualClick = 100}
+	local Priority = {ShootPad = 10, ReturnOrigin = 15, BuyGun = 20, SellPets = 25, MoveToSelected = 30, ManualClick = 100}
 	local scheduler = {queue = {}, current = nil, origin = nil, lastOwner = nil, skipRestore = false}
 
 	local function removeJobs(owner)
@@ -1309,7 +1311,7 @@ function Framework.AddScript(Window, Gui)
 	end
 
 	local function ensureShootPad()
-		if buyingActive or not state.autoPad or isHunting() or os.clock() - lastPadAttempt < 10 then
+		if buyingActive or sellingActive or not state.autoPad or isHunting() or os.clock() - lastPadAttempt < 10 then
 			return
 		end
 		if not getCharacter() then
@@ -1361,7 +1363,7 @@ function Framework.AddScript(Window, Gui)
 	end
 
 	local function shootOnce(ignoreRarity)
-		if buyingActive then
+		if buyingActive or sellingActive then
 			aimTarget = nil
 			return
 		end
@@ -1545,7 +1547,7 @@ function Framework.AddScript(Window, Gui)
 	end
 
 	local function equipGunTick()
-		if buyingActive then
+		if buyingActive or sellingActive then
 			return
 		end
 		local owned = GameData.Formulas.ownedGuns(LocalPlayer:GetAttribute(GameData.Attributes.OwnedGuns))
@@ -1579,21 +1581,57 @@ function Framework.AddScript(Window, Gui)
 	end
 
 	local function equipPetsTick()
-		if buyingActive then
+		if buyingActive or sellingActive then
 			return
 		end
 		equipBestPets()
 	end
 
+	local function sellableList()
+		local inventoryState = getInventoryState()
+		if not inventoryState or type(inventoryState.MaxEquipped) ~= "number" then
+			return nil, nil
+		end
+		local list = {}
+		for _, pet in ipairs(inventoryState.Pets) do
+			if pet.Equipped ~= true and pet.Limited ~= true and type(pet.Id) == "number" then
+				table.insert(list, pet)
+			end
+		end
+		return list, inventoryState
+	end
+
+	local function belowKeepRarity(pet, minRank)
+		if minRank <= 1 then
+			return true
+		end
+		local info = GameData.Creatures[pet.Animal]
+		local rank = info and GameData.TierRank[info.tier]
+		return rank ~= nil and rank < minRank
+	end
+
+	local function nearestSellPad()
+		local bestPad, bestDistance = nil, math.huge
+		for _, pad in ipairs(CollectionService:GetTagged(GameData.Tags.SellPad)) do
+			if pad:IsA("BasePart") and pad:IsDescendantOf(Workspace) then
+				local distance = distanceTo(pad.Position)
+				if distance < bestDistance then
+					bestPad, bestDistance = pad, distance
+				end
+			end
+		end
+		return bestPad
+	end
+
 	local function sellPetsTick()
-		if buyingActive then
+		if buyingActive or sellingActive then
 			return
 		end
 		if equipBestPets() then
 			task.wait(0.6)
 		end
-		local inventoryState = getInventoryState()
-		if not inventoryState or type(inventoryState.MaxEquipped) ~= "number" then
+		local list, inventoryState = sellableList()
+		if not list then
 			return
 		end
 		local equippedCount = type(inventoryState.Equipped) == "table" and #inventoryState.Equipped or 0
@@ -1601,13 +1639,63 @@ function Framework.AddScript(Window, Gui)
 			return
 		end
 		local minRank = GameData.TierRank[state.minRaritySell] or 1
-		for _, pet in ipairs(inventoryState.Pets) do
-			local info = GameData.Creatures[pet.Animal]
-			local rank = info and GameData.TierRank[info.tier]
-			if pet.Equipped ~= true and pet.Limited ~= true and type(pet.Id) == "number" and rank and rank < minRank then
-				send("EggAction", "Sell", pet.Id)
-				return
+		local count = 0
+		for _, pet in ipairs(list) do
+			if belowKeepRarity(pet, minRank) then
+				count = count + 1
 			end
+		end
+		if count == 0 or count < state.sellThreshold then
+			return
+		end
+		local pad = nearestSellPad()
+		if not pad then
+			notifyOnce("nosellpad", "Sell Pad", "No sell pad was found")
+			return
+		end
+		local queued = submitJob("SellPets", Priority.SellPets, "backpack", function(context)
+			sellingActive = true
+			pcall(function()
+				local stand = pad.Position + Vector3.new(0, pad.Size.Y / 2 + 3, 0)
+				if distanceTo(stand) > 6 then
+					if not moveTo(stand, {isCancelled = context.cancelled}) then
+						return
+					end
+				end
+				task.wait(0.5)
+				if context.cancelled() then
+					return
+				end
+				local keepRank = GameData.TierRank[state.minRaritySell] or 1
+				if keepRank <= 1 then
+					send("EggAction", "SellAll")
+					task.wait(0.8)
+					return
+				end
+				for _ = 1, 80 do
+					if context.cancelled() then
+						return
+					end
+					local fresh = sellableList()
+					local target = nil
+					for _, pet in ipairs(fresh or {}) do
+						if belowKeepRarity(pet, keepRank) then
+							target = pet
+							break
+						end
+					end
+					if not target then
+						return
+					end
+					send("EggAction", "Sell", target.Id)
+					task.wait(0.35)
+				end
+			end)
+			sellingActive = false
+			lastPadAttempt = 0
+		end)
+		if queued then
+			sellingActive = true
 		end
 	end
 
@@ -1617,7 +1705,7 @@ function Framework.AddScript(Window, Gui)
 	end
 
 	local function afkUpgradeTick()
-		if buyingActive then
+		if buyingActive or sellingActive then
 			return
 		end
 		local nextLevel = GameData.AfkStation.Levels[afkLevel() + 1]
@@ -1629,7 +1717,7 @@ function Framework.AddScript(Window, Gui)
 	end
 
 	local function afkBoostTick()
-		if buyingActive then
+		if buyingActive or sellingActive then
 			return
 		end
 		if LocalPlayer:GetAttribute(GameData.Attributes.AfkTraining) ~= true then
@@ -2013,9 +2101,9 @@ function Framework.AddScript(Window, Gui)
 	})
 	local raritySellDropdown = tabs.Shop:CreateDropdown({
 		Name = "Minimum Rarity",
-		Description = "Animals below this rarity are sold by Auto Sell Animals",
+		Description = "Common sells the whole backpack with Sell All, a higher rarity sells only animals below it",
 		Options = table.clone(RarityOrder),
-		CurrentOption = "Epic",
+		CurrentOption = RarityOrder[1],
 		Flag = "SH_MinRaritySell",
 		Callback = function(option)
 			if type(option) == "string" then
@@ -2023,27 +2111,43 @@ function Framework.AddScript(Window, Gui)
 			end
 		end,
 	})
-	state.minRaritySell = raritySellDropdown.State() or "Epic"
+	state.minRaritySell = raritySellDropdown.State() or RarityOrder[1]
 	addToggle(tabs.Shop, "AutoSellPets", {
 		Name = "Auto Sell Animals",
-		Description = "Equips the best animals first, then sells unequipped animals below Minimum Rarity",
+		Description = "Equips the best animals, goes to the sell pad and sells the backpack once enough animals are waiting",
 		CurrentValue = true,
 		Callback = function(on)
 			setLoop("AutoSellPets", on, function()
 				return rateInterval("EggAction", state.sellDelay)
 			end, sellPetsTick)
+			if not on then
+				removeJobs("SellPets")
+				sellingActive = false
+			end
 		end,
 	})
 	tabs.Shop:CreateSlider({
 		Name = "Sell Delay",
-		Description = "Seconds between sells",
-		Range = {0.3, 30},
-		Increment = 0.1,
-		CurrentValue = 0.5,
+		Description = "Seconds between backpack checks",
+		Range = {1, 30},
+		Increment = 1,
+		CurrentValue = 3,
 		Suffix = "s",
 		Flag = "SH_SellDelay",
 		Callback = function(value)
 			state.sellDelay = value
+		end,
+	})
+	tabs.Shop:CreateSlider({
+		Name = "Backpack Threshold",
+		Description = "Sells when this many sellable animals are in the backpack",
+		Range = {1, 200},
+		Increment = 1,
+		CurrentValue = 20,
+		Suffix = " animals",
+		Flag = "SH_SellThreshold",
+		Callback = function(value)
+			state.sellThreshold = value
 		end,
 	})
 	tabs.Shop:CreateButton({
@@ -2457,6 +2561,7 @@ function Framework.AddScript(Window, Gui)
 			applyCharacter()
 			setMarker(nil)
 			buyingActive = false
+			sellingActive = false
 			startCoreLoops()
 			returnToOrigin()
 		end,
