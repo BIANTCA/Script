@@ -45,7 +45,7 @@ end
 local function showVersionDialog(g)
     Gui:ConfirmationAction({
         Title = "Higher version needed",
-        Message = g.Name .. " needs GUI version " .. tostring(g.Version) .. " or higher.\nYour GUI version is " .. tostring(GUI_VERSION) .. ".\nPlease update the GUI to use this script.",
+        Message = g.Name .. "Script Version " .. tostring(g.Version) .. " or higher.\nYour GUI version is " .. tostring(GUI_VERSION) .. ".\nPlease update the GUI to use this script.",
         ConfirmText = "OK",
         Single = true,
     })
