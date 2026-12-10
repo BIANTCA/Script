@@ -20,9 +20,9 @@ function Framework.AddScript(Window, Gui)
 	local idleConn = nil
 
 	local GameData = {}
-	GameData.Buildings={{id="SmallHouse",name="Small House",materials=10,materialsPerStep=0.16666666666666666,reward=750,firmLevel=1},{id="CornerShop",name="Corner Shop",materials=50,materialsPerStep=0.5,reward=1600,firmLevel=1},{id="FamilyHouse",name="Family House",materials=110,materialsPerStep=0.5,reward=3200,firmLevel=1},{id="FireStation",name="Fire Station",materials=220,materialsPerStep=2,reward=6000,firmLevel=1},{id="School",name="School",materials=380,materialsPerStep=2,reward=10500,firmLevel=1},{id="PizzaPlace",name="Pizza Place",materials=650,materialsPerStep=5,reward=13400,firmLevel=1},{id="ApartmentBlock",name="Apartment Block",materials=900,materialsPerStep=5,reward=17000,firmLevel=1},{id="GasStation",name="Gas Station",materials=1100,materialsPerStep=10,reward=21400,firmLevel=1},{id="Hospital",name="Hospital",materials=1300,materialsPerStep=5,reward=27000,firmLevel=1},{id="BowlingAlley",name="Bowling Alley",materials=1600,materialsPerStep=10,reward=33700,firmLevel=1},{id="OfficeTower",name="Office Tower",materials=1850,materialsPerStep=5,reward=42000,firmLevel=1},{id="WaterTower",name="Water Tower",materials=2200,materialsPerStep=10,reward=52200,firmLevel=1},{id="TownHall",name="Town Hall",materials=2600,materialsPerStep=10,reward=65000,firmLevel=1},{id="Carousel",name="Carousel",materials=3100,materialsPerStep=20,reward=80600,firmLevel=1},{id="Skyscraper",name="Skyscraper",materials=3600,materialsPerStep=10,reward=100000,firmLevel=1},{id="ShoppingMall",name="Shopping Mall",materials=4200,materialsPerStep=15,reward=130000,firmLevel=1},{id="PirateShip",name="Pirate Ship",materials=4550,materialsPerStep=25,reward=148000,firmLevel=1},{id="TrainStation",name="Train Station",materials=4900,materialsPerStep=20,reward=168000,firmLevel=1},{id="PoliceHQ",name="Police HQ",materials=5800,materialsPerStep=25,reward=219000,firmLevel=1},{id="RobotStatue",name="Giant Robot Statue",materials=6200,materialsPerStep=40,reward=250000,firmLevel=1},{id="Museum",name="Museum",materials=6700,materialsPerStep=25,reward=286000,firmLevel=1},{id="GrandTheater",name="Grand Theater",materials=7900,materialsPerStep=50,reward=372000,firmLevel=1},{id="VolcanoLab",name="Volcano Lab",materials=8500,materialsPerStep=50,reward=423000,firmLevel=1},{id="Hotel",name="Hotel",materials=9200,materialsPerStep=40,reward=482000,firmLevel=1},{id="DriveInCinema",name="Drive-In Cinema",materials=10000,materialsPerStep=50,reward=554000,firmLevel=1},{id="Bakery",name="Bakery",materials=10530,materialsPerStep=117,reward=603000,firmLevel=1},{id="Lighthouse",name="Lighthouse",materials=10800,materialsPerStep=40,reward=629000,firmLevel=1},{id="IceRink",name="Ice Rink",materials=11700,materialsPerStep=60,reward=709000,firmLevel=1},{id="IceCreamParlour",name="Ice Cream Parlour",materials=11990,materialsPerStep=109,reward=738000,firmLevel=1},{id="TVTower",name="TV Tower",materials=12600,materialsPerStep=50,reward=799000,firmLevel=1},{id="VikingLonghouse",name="Viking Longhouse",materials=13700,materialsPerStep=100,reward=930000,firmLevel=1},{id="FlowerShop",name="Flower Shop",materials=14040,materialsPerStep=90,reward=972000,firmLevel=1},{id="SportsArena",name="Sports Arena",materials=14800,materialsPerStep=80,reward=1070000,firmLevel=1},{id="WaterPark",name="Water Park",materials=16000,materialsPerStep=80,reward=1220000,firmLevel=1},{id="Treehouse",name="Treehouse",materials=16000,materialsPerStep=160,reward=1220000,firmLevel=1},{id="Castle",name="Castle",materials=17300,materialsPerStep=100,reward=1400000,firmLevel=1},{id="PostOffice",name="Post Office",materials=18480,materialsPerStep=154,reward=1520000,firmLevel=1},{id="GreekTemple",name="Greek Temple",materials=18600,materialsPerStep=100,reward=1530000,firmLevel=1},{id="AirportTerminal",name="Airport Terminal",materials=20000,materialsPerStep=80,reward=1680000,firmLevel=1},{id="Library",name="Library",materials=21025,materialsPerStep=145,reward=1780000,firmLevel=1},{id="Cathedral",name="Cathedral",materials=24000,materialsPerStep=100,reward=2080000,firmLevel=1},{id="VetClinic",name="Vet Clinic",materials=24500,materialsPerStep=245,reward=2130000,firmLevel=1},{id="JapanesePagoda",name="Japanese Pagoda",materials=26000,materialsPerStep=125,reward=2290000,firmLevel=1},{id="Arcade",name="Arcade",materials=27960,materialsPerStep=233,reward=2510000,firmLevel=1},{id="Observatory",name="Observatory",materials=28000,materialsPerStep=125,reward=2510000,firmLevel=1},{id="BrickPyramid",name="Brick Pyramid",materials=32000,materialsPerStep=100,reward=2970000,firmLevel=1},{id="BankVault",name="Bank Vault",materials=32490,materialsPerStep=285,reward=3030000,firmLevel=1},{id="RollerCoaster",name="Roller Coaster",materials=35000,materialsPerStep=200,reward=3310000,firmLevel=1},{id="MiniGolfCourse",name="Mini Golf Course",materials=37520,materialsPerStep=280,reward=3600000,firmLevel=1},{id="ClockTower",name="Clock Tower",materials=38000,materialsPerStep=200,reward=3650000,firmLevel=1},{id="Windmill",name="Windmill",materials=43524,materialsPerStep=279,reward=4320000,firmLevel=1},{id="Colosseum",name="Colosseum",materials=44000,materialsPerStep=200,reward=4380000,firmLevel=1},{id="GreatWallGate",name="Great Wall Gate",materials=48000,materialsPerStep=250,reward=4860000,firmLevel=1},{id="Aquarium",name="Aquarium",materials=50032,materialsPerStep=472,reward=5110000,firmLevel=1},{id="SpaceCenter",name="Space Center",materials=52000,materialsPerStep=250,reward=5350000,firmLevel=1},{id="StandingStones",name="Standing Stones Circle",materials=56000,materialsPerStep=250,reward=5860000,firmLevel=1},{id="CircusBigTop",name="Circus Big Top",materials=57962,materialsPerStep=397,reward=6110000,firmLevel=1},{id="SuspensionBridge",name="Suspension Bridge",materials=61000,materialsPerStep=250,reward=6500000,firmLevel=1},{id="DinoPark",name="Dino Park",materials=66000,materialsPerStep=400,reward=7160000,firmLevel=1},{id="MegaTower",name="Mega Tower",materials=71000,materialsPerStep=500,reward=7830000,firmLevel=1},{id="GoldenMegascraper",name="Golden Megascraper",materials=83000,materialsPerStep=500,reward=9470000,firmLevel=1},{id="GlassOfficeTower",name="Glass Office Tower",materials=92000,materialsPerStep=400,reward=10900000,firmLevel=1},{id="WizardAcademy",name="Wizard Academy",materials=97000,materialsPerStep=500,reward=11700000,firmLevel=1},{id="TwinTowers",name="Twin Towers",materials=102000,materialsPerStep=400,reward=12500000,firmLevel=1},{id="SpiralTower",name="Spiral Tower",materials=113000,materialsPerStep=500,reward=14300000,firmLevel=1},{id="SpaceNeedle",name="Space Needle",materials=125000,materialsPerStep=500,reward=16400000,firmLevel=1},{id="NeonTower",name="Neon Tower",materials=139000,materialsPerStep=500,reward=18800000,firmLevel=1},{id="MushroomVillage",name="Mushroom Village",materials=146000,materialsPerStep=1000,reward=20100000,firmLevel=1},{id="LeaningTower",name="Leaning Tower",materials=154000,materialsPerStep=700,reward=21600000,firmLevel=1},{id="SkyBridgeTowers",name="Sky Bridge Towers",materials=171000,materialsPerStep=750,reward=24800000,firmLevel=1},{id="EiffelTower",name="Eiffel Tower",materials=190000,materialsPerStep=1000,reward=28600000,firmLevel=1},{id="CrownTower",name="Crown Tower",materials=211000,materialsPerStep=1000,reward=32800000,firmLevel=1},{id="CandyFactory",name="Candy Factory",materials=222000,materialsPerStep=1000,reward=35100000,firmLevel=1},{id="MarinaSkyHotel",name="Marina Sky Hotel",materials=234000,materialsPerStep=1000,reward=37700000,firmLevel=1},{id="StackedBlockTower",name="Stacked Block Tower",materials=260000,materialsPerStep=1000,reward=43300000,firmLevel=1},{id="GiantFerrisWheel",name="Giant Ferris Wheel",materials=288000,materialsPerStep=1200,reward=49700000,firmLevel=1},{id="IglooVillage",name="Igloo Village",materials=304000,materialsPerStep=2000,reward=53400000,firmLevel=1},{id="BurjMegatower",name="Burj Megatower",materials=320000,materialsPerStep=1250,reward=57100000,firmLevel=1},{id="BuilderRushmore",name="Builder Rushmore",materials=355000,materialsPerStep=1250,reward=65600000,firmLevel=1},{id="RocketLaunchPad",name="Rocket Launch Pad",materials=394000,materialsPerStep=2000,reward=75400000,firmLevel=1},{id="SkyGardenTower",name="Sky Garden Tower",materials=437000,materialsPerStep=1900,reward=86500000,firmLevel=1},{id="FloatingSkyCastle",name="Floating Sky Castle",materials=485000,materialsPerStep=2500,reward=99400000,firmLevel=1},{id="HyperTower",name="Hyper Tower",materials=538000,materialsPerStep=2000,reward=114000000,firmLevel=1},{id="RoyalPalace",name="Royal Palace",materials=600000,materialsPerStep=2500,reward=132000000,firmLevel=1},{id="OrbitalMegaStation",name="Orbital Mega Station",materials=663000,materialsPerStep=3000,reward=151000000,firmLevel=1},{id="MoonBase",name="Moon Base",materials=736000,materialsPerStep=3200,reward=173000000,firmLevel=1},{id="UnderwaterDomeCity",name="Underwater Dome City",materials=817000,materialsPerStep=3800,reward=199000000,firmLevel=1},{id="CrystalPalace",name="Crystal Palace",materials=910000,materialsPerStep=3500,reward=229000000,firmLevel=1},{id="DragonMountainFortress",name="Dragon Mountain Fortress",materials=1010000,materialsPerStep=5000,reward=263000000,firmLevel=1},{id="DiamondSpire",name="Diamond Spire",materials=1120000,materialsPerStep=4000,reward=302000000,firmLevel=1},{id="CloudCitadel",name="Cloud Citadel",materials=1240000,materialsPerStep=5000,reward=347000000,firmLevel=1},{id="TitanMechHangar",name="Titan Mech Hangar",materials=1380000,materialsPerStep=6000,reward=399000000,firmLevel=1},{id="VolcanoThrone",name="Volcano Throne",materials=1530000,materialsPerStep=6000,reward=458000000,firmLevel=1},{id="GalaxyGate",name="Galaxy Gate",materials=1700000,materialsPerStep=6800,reward=527000000,firmLevel=1},{id="CosmicCrownTower",name="Cosmic Crown Tower",materials=1890000,materialsPerStep=7000,reward=606000000,firmLevel=1},{id="SteampunkZeppelinPort",name="Steampunk Zeppelin Port",materials=2100000,materialsPerStep=7000,reward=697000000,firmLevel=1},{id="MarsColony",name="Mars Colony",materials=2330000,materialsPerStep=10000,reward=801000000,firmLevel=1},{id="UFOMothershipDock",name="UFO Mothership Dock",materials=2590000,materialsPerStep=10000,reward=922000000,firmLevel=1},{id="SkyWhaleHarbour",name="Sky Whale Harbour",materials=2870000,materialsPerStep=10000,reward=1060000000,firmLevel=1},{id="BlackHoleStation",name="Black Hole Research Station",materials=3190000,materialsPerStep=10000,reward=1220000000,firmLevel=1},{id="PumpkinCottage",name="Pumpkin Cottage",materials=450,materialsPerStep=5,reward=12200,firmLevel=1,seasonal="Halloween",rarity="Uncommon",halloweenShare=0.45},{id="HauntedHouse",name="Haunted House",materials=1000,materialsPerStep=10,reward=20100,firmLevel=1,seasonal="Halloween",rarity="Rare",halloweenShare=0.3},{id="WitchTower",name="Witch\'s Tower",materials=2000,materialsPerStep=10,reward=48600,firmLevel=1,seasonal="Halloween",rarity="Epic",halloweenShare=0.15},{id="GraveyardChapel",name="Graveyard Chapel",materials=3300,materialsPerStep=20,reward=92600,firmLevel=1,seasonal="Halloween",rarity="Legendary",halloweenShare=0.08},{id="VampireCastle",name="Vampire Castle",materials=6000,materialsPerStep=20,reward=246000,firmLevel=1,seasonal="Halloween",rarity="Mythic",halloweenShare=0.02},{id="TuguYogyakarta",name="Tugu Yogyakarta",materials=650,materialsPerStep=13,reward=14100,firmLevel=1,seasonal="Landmark",rarity="Rare",country="ID"},{id="Alamo",name="The Alamo",materials=1300,materialsPerStep=13,reward=28400,firmLevel=1,seasonal="Landmark",rarity="Rare",country="US"},{id="IndiaGate",name="India Gate",materials=4900,materialsPerStep=98,reward=176000,firmLevel=1,seasonal="Landmark",rarity="Rare",country="IN"},{id="BrandenburgGate",name="Brandenburg Gate",materials=6700,materialsPerStep=67,reward=300000,firmLevel=1,seasonal="Landmark",rarity="Rare",country="DE"},{id="SaintBasils",name="Saint Basil\'s Cathedral",materials=12600,materialsPerStep=126,reward=839000,firmLevel=1,seasonal="Landmark",rarity="Rare",country="RU"},{id="ChichenItza",name="Chich\195\169n Itz\195\161",materials=2600,materialsPerStep=26,reward=68300,firmLevel=1,seasonal="Landmark",rarity="Rare"},{id="TuguYogyakartaStarter",name="Tugu Yogyakarta",materials=50,materialsPerStep=1,reward=2000,firmLevel=1,seasonal="Landmark",starter=true,completesAs="TuguYogyakarta"},{id="AlamoStarter",name="The Alamo",materials=50,materialsPerStep=0.5,reward=2000,firmLevel=1,seasonal="Landmark",starter=true,completesAs="Alamo"},{id="IndiaGateStarter",name="India Gate",materials=50,materialsPerStep=1,reward=2000,firmLevel=1,seasonal="Landmark",starter=true,completesAs="IndiaGate"},{id="BrandenburgGateStarter",name="Brandenburg Gate",materials=50,materialsPerStep=0.5,reward=2000,firmLevel=1,seasonal="Landmark",starter=true,completesAs="BrandenburgGate"},{id="SaintBasilsStarter",name="Saint Basil\'s Cathedral",materials=50,materialsPerStep=0.5,reward=2000,firmLevel=1,seasonal="Landmark",starter=true,completesAs="SaintBasils"},{id="ChichenItzaStarter",name="Chich\195\169n Itz\195\161",materials=50,materialsPerStep=0.5,reward=2000,firmLevel=1,seasonal="Landmark",starter=true,completesAs="ChichenItza",article=""}},
-	GameData.Strength={{carry=2,points=0},{carry=3,points=25},{carry=5,points=200},{carry=8,points=800},{carry=12,points=2500},{carry=20,points=7000},{carry=30,points=20000},{carry=45,points=60000},{carry=70,points=150000},{carry=100,points=400000},{carry=150,points=1000000}},
-	GameData.Speed={{mult=1,points=0},{mult=1.05,points=25},{mult=1.1,points=250},{mult=1.15,points=1000},{mult=1.2,points=3000},{mult=1.25,points=8000},{mult=1.3,points=30000},{mult=1.35,points=100000},{mult=1.4,points=300000}},
+	GameData.Buildings={{id="SmallHouse",name="Small House",materials=10,materialsPerStep=0.16666666666666666,reward=750,firmLevel=1},{id="CornerShop",name="Corner Shop",materials=50,materialsPerStep=0.5,reward=1600,firmLevel=1},{id="FamilyHouse",name="Family House",materials=110,materialsPerStep=0.5,reward=3200,firmLevel=1},{id="FireStation",name="Fire Station",materials=220,materialsPerStep=2,reward=6000,firmLevel=1},{id="School",name="School",materials=380,materialsPerStep=2,reward=10500,firmLevel=1},{id="PizzaPlace",name="Pizza Place",materials=650,materialsPerStep=5,reward=13400,firmLevel=1},{id="ApartmentBlock",name="Apartment Block",materials=900,materialsPerStep=5,reward=17000,firmLevel=1},{id="GasStation",name="Gas Station",materials=1100,materialsPerStep=10,reward=21400,firmLevel=1},{id="Hospital",name="Hospital",materials=1300,materialsPerStep=5,reward=27000,firmLevel=1},{id="BowlingAlley",name="Bowling Alley",materials=1600,materialsPerStep=10,reward=33700,firmLevel=1},{id="OfficeTower",name="Office Tower",materials=1850,materialsPerStep=5,reward=42000,firmLevel=1},{id="WaterTower",name="Water Tower",materials=2200,materialsPerStep=10,reward=52200,firmLevel=1},{id="TownHall",name="Town Hall",materials=2600,materialsPerStep=10,reward=65000,firmLevel=1},{id="Carousel",name="Carousel",materials=3100,materialsPerStep=20,reward=80600,firmLevel=1},{id="Skyscraper",name="Skyscraper",materials=3600,materialsPerStep=10,reward=100000,firmLevel=1},{id="ShoppingMall",name="Shopping Mall",materials=4200,materialsPerStep=15,reward=130000,firmLevel=1},{id="PirateShip",name="Pirate Ship",materials=4550,materialsPerStep=25,reward=148000,firmLevel=1},{id="TrainStation",name="Train Station",materials=4900,materialsPerStep=20,reward=168000,firmLevel=1},{id="PoliceHQ",name="Police HQ",materials=5800,materialsPerStep=25,reward=219000,firmLevel=1},{id="RobotStatue",name="Giant Robot Statue",materials=6200,materialsPerStep=40,reward=250000,firmLevel=1},{id="Museum",name="Museum",materials=6700,materialsPerStep=25,reward=286000,firmLevel=1},{id="GrandTheater",name="Grand Theater",materials=7900,materialsPerStep=50,reward=372000,firmLevel=1},{id="VolcanoLab",name="Volcano Lab",materials=8500,materialsPerStep=50,reward=423000,firmLevel=1},{id="Hotel",name="Hotel",materials=9200,materialsPerStep=40,reward=482000,firmLevel=1},{id="DriveInCinema",name="Drive-In Cinema",materials=10000,materialsPerStep=50,reward=554000,firmLevel=1},{id="Bakery",name="Bakery",materials=10530,materialsPerStep=117,reward=603000,firmLevel=1},{id="Lighthouse",name="Lighthouse",materials=10800,materialsPerStep=40,reward=629000,firmLevel=1},{id="IceRink",name="Ice Rink",materials=11700,materialsPerStep=60,reward=709000,firmLevel=1},{id="IceCreamParlour",name="Ice Cream Parlour",materials=11990,materialsPerStep=109,reward=738000,firmLevel=1},{id="TVTower",name="TV Tower",materials=12600,materialsPerStep=50,reward=799000,firmLevel=1},{id="VikingLonghouse",name="Viking Longhouse",materials=13700,materialsPerStep=100,reward=930000,firmLevel=1},{id="FlowerShop",name="Flower Shop",materials=14040,materialsPerStep=90,reward=972000,firmLevel=1},{id="SportsArena",name="Sports Arena",materials=14800,materialsPerStep=80,reward=1070000,firmLevel=1},{id="WaterPark",name="Water Park",materials=16000,materialsPerStep=80,reward=1220000,firmLevel=1},{id="Treehouse",name="Treehouse",materials=16000,materialsPerStep=160,reward=1220000,firmLevel=1},{id="Castle",name="Castle",materials=17300,materialsPerStep=100,reward=1400000,firmLevel=1},{id="PostOffice",name="Post Office",materials=18480,materialsPerStep=154,reward=1520000,firmLevel=1},{id="GreekTemple",name="Greek Temple",materials=18600,materialsPerStep=100,reward=1530000,firmLevel=1},{id="AirportTerminal",name="Airport Terminal",materials=20000,materialsPerStep=80,reward=1680000,firmLevel=1},{id="Library",name="Library",materials=21025,materialsPerStep=145,reward=1780000,firmLevel=1},{id="Cathedral",name="Cathedral",materials=24000,materialsPerStep=100,reward=2080000,firmLevel=1},{id="VetClinic",name="Vet Clinic",materials=24500,materialsPerStep=245,reward=2130000,firmLevel=1},{id="JapanesePagoda",name="Japanese Pagoda",materials=26000,materialsPerStep=125,reward=2290000,firmLevel=1},{id="Arcade",name="Arcade",materials=27960,materialsPerStep=233,reward=2510000,firmLevel=1},{id="Observatory",name="Observatory",materials=28000,materialsPerStep=125,reward=2510000,firmLevel=1},{id="BrickPyramid",name="Brick Pyramid",materials=32000,materialsPerStep=100,reward=2970000,firmLevel=1},{id="BankVault",name="Bank Vault",materials=32490,materialsPerStep=285,reward=3030000,firmLevel=1},{id="RollerCoaster",name="Roller Coaster",materials=35000,materialsPerStep=200,reward=3310000,firmLevel=1},{id="MiniGolfCourse",name="Mini Golf Course",materials=37520,materialsPerStep=280,reward=3600000,firmLevel=1},{id="ClockTower",name="Clock Tower",materials=38000,materialsPerStep=200,reward=3650000,firmLevel=1},{id="Windmill",name="Windmill",materials=43524,materialsPerStep=279,reward=4320000,firmLevel=1},{id="Colosseum",name="Colosseum",materials=44000,materialsPerStep=200,reward=4380000,firmLevel=1},{id="GreatWallGate",name="Great Wall Gate",materials=48000,materialsPerStep=250,reward=4860000,firmLevel=1},{id="Aquarium",name="Aquarium",materials=50032,materialsPerStep=472,reward=5110000,firmLevel=1},{id="SpaceCenter",name="Space Center",materials=52000,materialsPerStep=250,reward=5350000,firmLevel=1},{id="StandingStones",name="Standing Stones Circle",materials=56000,materialsPerStep=250,reward=5860000,firmLevel=1},{id="CircusBigTop",name="Circus Big Top",materials=57962,materialsPerStep=397,reward=6110000,firmLevel=1},{id="SuspensionBridge",name="Suspension Bridge",materials=61000,materialsPerStep=250,reward=6500000,firmLevel=1},{id="DinoPark",name="Dino Park",materials=66000,materialsPerStep=400,reward=7160000,firmLevel=1},{id="MegaTower",name="Mega Tower",materials=71000,materialsPerStep=500,reward=7830000,firmLevel=1},{id="GoldenMegascraper",name="Golden Megascraper",materials=83000,materialsPerStep=500,reward=9470000,firmLevel=1},{id="GlassOfficeTower",name="Glass Office Tower",materials=92000,materialsPerStep=400,reward=10900000,firmLevel=1},{id="WizardAcademy",name="Wizard Academy",materials=97000,materialsPerStep=500,reward=11700000,firmLevel=1},{id="TwinTowers",name="Twin Towers",materials=102000,materialsPerStep=400,reward=12500000,firmLevel=1},{id="SpiralTower",name="Spiral Tower",materials=113000,materialsPerStep=500,reward=14300000,firmLevel=1},{id="SpaceNeedle",name="Space Needle",materials=125000,materialsPerStep=500,reward=16400000,firmLevel=1},{id="NeonTower",name="Neon Tower",materials=139000,materialsPerStep=500,reward=18800000,firmLevel=1},{id="MushroomVillage",name="Mushroom Village",materials=146000,materialsPerStep=1000,reward=20100000,firmLevel=1},{id="LeaningTower",name="Leaning Tower",materials=154000,materialsPerStep=700,reward=21600000,firmLevel=1},{id="SkyBridgeTowers",name="Sky Bridge Towers",materials=171000,materialsPerStep=750,reward=24800000,firmLevel=1},{id="EiffelTower",name="Eiffel Tower",materials=190000,materialsPerStep=1000,reward=28600000,firmLevel=1},{id="CrownTower",name="Crown Tower",materials=211000,materialsPerStep=1000,reward=32800000,firmLevel=1},{id="CandyFactory",name="Candy Factory",materials=222000,materialsPerStep=1000,reward=35100000,firmLevel=1},{id="MarinaSkyHotel",name="Marina Sky Hotel",materials=234000,materialsPerStep=1000,reward=37700000,firmLevel=1},{id="StackedBlockTower",name="Stacked Block Tower",materials=260000,materialsPerStep=1000,reward=43300000,firmLevel=1},{id="GiantFerrisWheel",name="Giant Ferris Wheel",materials=288000,materialsPerStep=1200,reward=49700000,firmLevel=1},{id="IglooVillage",name="Igloo Village",materials=304000,materialsPerStep=2000,reward=53400000,firmLevel=1},{id="BurjMegatower",name="Burj Megatower",materials=320000,materialsPerStep=1250,reward=57100000,firmLevel=1},{id="BuilderRushmore",name="Builder Rushmore",materials=355000,materialsPerStep=1250,reward=65600000,firmLevel=1},{id="RocketLaunchPad",name="Rocket Launch Pad",materials=394000,materialsPerStep=2000,reward=75400000,firmLevel=1},{id="SkyGardenTower",name="Sky Garden Tower",materials=437000,materialsPerStep=1900,reward=86500000,firmLevel=1},{id="FloatingSkyCastle",name="Floating Sky Castle",materials=485000,materialsPerStep=2500,reward=99400000,firmLevel=1},{id="HyperTower",name="Hyper Tower",materials=538000,materialsPerStep=2000,reward=114000000,firmLevel=1},{id="RoyalPalace",name="Royal Palace",materials=600000,materialsPerStep=2500,reward=132000000,firmLevel=1},{id="OrbitalMegaStation",name="Orbital Mega Station",materials=663000,materialsPerStep=3000,reward=151000000,firmLevel=1},{id="MoonBase",name="Moon Base",materials=736000,materialsPerStep=3200,reward=173000000,firmLevel=1},{id="UnderwaterDomeCity",name="Underwater Dome City",materials=817000,materialsPerStep=3800,reward=199000000,firmLevel=1},{id="CrystalPalace",name="Crystal Palace",materials=910000,materialsPerStep=3500,reward=229000000,firmLevel=1},{id="DragonMountainFortress",name="Dragon Mountain Fortress",materials=1010000,materialsPerStep=5000,reward=263000000,firmLevel=1},{id="DiamondSpire",name="Diamond Spire",materials=1120000,materialsPerStep=4000,reward=302000000,firmLevel=1},{id="CloudCitadel",name="Cloud Citadel",materials=1240000,materialsPerStep=5000,reward=347000000,firmLevel=1},{id="TitanMechHangar",name="Titan Mech Hangar",materials=1380000,materialsPerStep=6000,reward=399000000,firmLevel=1},{id="VolcanoThrone",name="Volcano Throne",materials=1530000,materialsPerStep=6000,reward=458000000,firmLevel=1},{id="GalaxyGate",name="Galaxy Gate",materials=1700000,materialsPerStep=6800,reward=527000000,firmLevel=1},{id="CosmicCrownTower",name="Cosmic Crown Tower",materials=1890000,materialsPerStep=7000,reward=606000000,firmLevel=1},{id="SteampunkZeppelinPort",name="Steampunk Zeppelin Port",materials=2100000,materialsPerStep=7000,reward=697000000,firmLevel=1},{id="MarsColony",name="Mars Colony",materials=2330000,materialsPerStep=10000,reward=801000000,firmLevel=1},{id="UFOMothershipDock",name="UFO Mothership Dock",materials=2590000,materialsPerStep=10000,reward=922000000,firmLevel=1},{id="SkyWhaleHarbour",name="Sky Whale Harbour",materials=2870000,materialsPerStep=10000,reward=1060000000,firmLevel=1},{id="BlackHoleStation",name="Black Hole Research Station",materials=3190000,materialsPerStep=10000,reward=1220000000,firmLevel=1},{id="PumpkinCottage",name="Pumpkin Cottage",materials=450,materialsPerStep=5,reward=12200,firmLevel=1,seasonal="Halloween",rarity="Uncommon",halloweenShare=0.45},{id="HauntedHouse",name="Haunted House",materials=1000,materialsPerStep=10,reward=20100,firmLevel=1,seasonal="Halloween",rarity="Rare",halloweenShare=0.3},{id="WitchTower",name="Witch\'s Tower",materials=2000,materialsPerStep=10,reward=48600,firmLevel=1,seasonal="Halloween",rarity="Epic",halloweenShare=0.15},{id="GraveyardChapel",name="Graveyard Chapel",materials=3300,materialsPerStep=20,reward=92600,firmLevel=1,seasonal="Halloween",rarity="Legendary",halloweenShare=0.08},{id="VampireCastle",name="Vampire Castle",materials=6000,materialsPerStep=20,reward=246000,firmLevel=1,seasonal="Halloween",rarity="Mythic",halloweenShare=0.02},{id="TuguYogyakarta",name="Tugu Yogyakarta",materials=650,materialsPerStep=13,reward=14100,firmLevel=1,seasonal="Landmark",rarity="Rare",country="ID"},{id="Alamo",name="The Alamo",materials=1300,materialsPerStep=13,reward=28400,firmLevel=1,seasonal="Landmark",rarity="Rare",country="US"},{id="IndiaGate",name="India Gate",materials=4900,materialsPerStep=98,reward=176000,firmLevel=1,seasonal="Landmark",rarity="Rare",country="IN"},{id="BrandenburgGate",name="Brandenburg Gate",materials=6700,materialsPerStep=67,reward=300000,firmLevel=1,seasonal="Landmark",rarity="Rare",country="DE"},{id="SaintBasils",name="Saint Basil\'s Cathedral",materials=12600,materialsPerStep=126,reward=839000,firmLevel=1,seasonal="Landmark",rarity="Rare",country="RU"},{id="ChichenItza",name="Chich\195\169n Itz\195\161",materials=2600,materialsPerStep=26,reward=68300,firmLevel=1,seasonal="Landmark",rarity="Rare"},{id="TuguYogyakartaStarter",name="Tugu Yogyakarta",materials=50,materialsPerStep=1,reward=2000,firmLevel=1,seasonal="Landmark",starter=true,completesAs="TuguYogyakarta"},{id="AlamoStarter",name="The Alamo",materials=50,materialsPerStep=0.5,reward=2000,firmLevel=1,seasonal="Landmark",starter=true,completesAs="Alamo"},{id="IndiaGateStarter",name="India Gate",materials=50,materialsPerStep=1,reward=2000,firmLevel=1,seasonal="Landmark",starter=true,completesAs="IndiaGate"},{id="BrandenburgGateStarter",name="Brandenburg Gate",materials=50,materialsPerStep=0.5,reward=2000,firmLevel=1,seasonal="Landmark",starter=true,completesAs="BrandenburgGate"},{id="SaintBasilsStarter",name="Saint Basil\'s Cathedral",materials=50,materialsPerStep=0.5,reward=2000,firmLevel=1,seasonal="Landmark",starter=true,completesAs="SaintBasils"},{id="ChichenItzaStarter",name="Chich\195\169n Itz\195\161",materials=50,materialsPerStep=0.5,reward=2000,firmLevel=1,seasonal="Landmark",starter=true,completesAs="ChichenItza",article=""}}
+	GameData.Strength={{carry=2,points=0},{carry=3,points=25},{carry=5,points=200},{carry=8,points=800},{carry=12,points=2500},{carry=20,points=7000},{carry=30,points=20000},{carry=45,points=60000},{carry=70,points=150000},{carry=100,points=400000},{carry=150,points=1000000}}
+	GameData.Speed={{mult=1,points=0},{mult=1.05,points=25},{mult=1.1,points=250},{mult=1.15,points=1000},{mult=1.2,points=3000},{mult=1.25,points=8000},{mult=1.3,points=30000},{mult=1.35,points=100000},{mult=1.4,points=300000}}
 	GameData.HQ={boardName="BuildersBoard",levels={{teamSize=3,price=0},{teamSize=5,price=1000},{teamSize=10,price=25000},{teamSize=15,price=400000},{teamSize=20,price=2500000},{teamSize=24,price=8000000},{teamSize=28,price=30000000},{teamSize=32,price=100000000},{teamSize=36,price=300000000}}}
 	GameData.RollBoosts={{id="Reroll",name="Free Hire",color=Color3.fromRGB(70, 190, 255)},{id="Luck",name="Luck",color=Color3.fromRGB(70, 215, 110)},{id="DoubleRoll",name="2-for-1 Hire",color=Color3.fromRGB(255, 170, 40)}}
 	GameData.Roll={luckPerStack=0.25,maxLuckStacks=8,luckSpins=20,maxFreeHires=10,maxDoubleHires=3}
@@ -169,6 +169,20 @@ function Framework.AddScript(Window, Gui)
 		toggles = {}
 	}
 
+	-- Modul yang menggerakkan karakter (dipakai scheduler agar tidak bolak-balik ke origin)
+	local MovementModules = {"Grab", "Chests", "Podium"}
+	local function movementModulesActive()
+		if State.master then
+			return true
+		end
+		for _, moduleName in ipairs(MovementModules) do
+			if State.toggles[moduleName] == true then
+				return true
+			end
+		end
+		return false
+	end
+
 	local function notifyOnce(key, title, content)
 		if notified[key] then
 			return
@@ -295,13 +309,18 @@ function Framework.AddScript(Window, Gui)
 		end
 		local sign = value < 0 and "-" or ""
 		local absolute = math.abs(value)
-		local whole = string.format("%.0f", math.floor(absolute))
-		local grouped = whole:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
+		local text
 		if absolute % 1 ~= 0 then
-			local fraction = string.format("%.2f", absolute % 1):sub(2)
-			return sign .. grouped .. fraction
+			text = string.format("%.2f", absolute)
+		else
+			text = string.format("%.0f", absolute)
 		end
-		return sign .. grouped
+		local whole, fraction = text:match("^(%d+)(%.?%d*)$")
+		if not whole then
+			return sign .. text
+		end
+		local grouped = whole:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
+		return sign .. grouped .. fraction
 	end
 
 	local function partPosition(instance)
@@ -575,6 +594,10 @@ function Framework.AddScript(Window, Gui)
 		local job = pickJob()
 		if not job then
 			if Scheduler.busy then
+				-- Jangan kembali ke origin selama modul gerak masih aktif (mencegah bolak-balik tiap siklus)
+				if movementModulesActive() then
+					return
+				end
 				local origin = Scheduler.origin
 				Scheduler.busy = false
 				Scheduler.origin = nil
@@ -598,6 +621,13 @@ function Framework.AddScript(Window, Gui)
 		pcall(job.run, isCancelled)
 		releaseMovement()
 		hideMarker()
+		-- Gerakan manual: posisi tujuan menjadi origin baru (tidak ditarik balik)
+		if job.stay then
+			local _, _, currentRoot = getCharacter()
+			if currentRoot then
+				Scheduler.origin = currentRoot.Position
+			end
+		end
 		Scheduler.current = nil
 		if job.cancelled and job.requeue and not job.requeued and getCharacter() ~= nil and not unloaded then
 			job.requeued = true
@@ -741,6 +771,9 @@ function Framework.AddScript(Window, Gui)
 			return
 		end
 		chestConnection = Remotes.RewardChest.OnClientEvent:Connect(function(...)
+			if not (State.master or State.toggles.Chests == true) then
+				return
+			end
 			for _, argument in ipairs({...}) do
 				collectChestEntries(argument, 0)
 			end
@@ -885,7 +918,7 @@ function Framework.AddScript(Window, Gui)
 	end
 
 	local function upgradeAllowed(name)
-		if next(State.upgradeSelection) == nil then
+		if type(State.upgradeSelection) ~= "table" or next(State.upgradeSelection) == nil then
 			return true
 		end
 		return State.upgradeSelection[name] == true
@@ -1002,6 +1035,7 @@ function Framework.AddScript(Window, Gui)
 			return 0.5
 		end, onStart = connectChests, onStop = function()
 			removeJobs("Chests")
+			PendingChests = {}
 		end},
 		Podium = {step = podiumStep, interval = function()
 			return math.max(State.loopDelay, 1)
@@ -1221,7 +1255,7 @@ function Framework.AddScript(Window, Gui)
 		end
 		local target = result.Position + Vector3.new(0, humanoid.HipHeight + rootPart.Size.Y / 2, 0)
 		showMarker(target)
-		submitJob({owner = "ManualClick", key = "click", priority = Priority.ManualClick, preempts = true, timeout = State.moveTimeout + 5, run = function(isCancelled)
+		submitJob({owner = "ManualClick", key = "click", priority = Priority.ManualClick, preempts = true, stay = true, timeout = State.moveTimeout + 5, run = function(isCancelled)
 			moveTo(target, {isCancelled = isCancelled})
 			hideMarker()
 		end})
@@ -1286,7 +1320,7 @@ function Framework.AddScript(Window, Gui)
 			State.upgradeSelection = selection
 		end
 	})
-	State.upgradeSelection = upgradeDropdown.State()
+	State.upgradeSelection = upgradeDropdown.State() or {}
 	addModuleToggle(ShopTab, "Upgrades", "Auto Upgrade", "Buys one affordable selected upgrade per tick using cash", "AutoUpgrade")
 	ShopTab:CreateSection({Name = "Podium Hiring", Description = "Spin and hire builders at the podium"})
 	local rarityDropdown = ShopTab:CreateDropdown({
@@ -1359,10 +1393,11 @@ function Framework.AddScript(Window, Gui)
 
 	local TeleportTab = Window:CreateTab("Teleport", 4483362458)
 	TeleportTab:CreateSection({Name = "Movement", Description = "Shared by every automation that moves the character"})
-	TeleportTab:CreateDropdown({
+	local movementOptions = {"Teleport", "Tween", "Click To Move"}
+	local movementDropdown = TeleportTab:CreateDropdown({
 		Name = "Movement Method",
 		Description = "How the character travels",
-		Options = {"Teleport", "Tween", "Click To Move"},
+		Options = movementOptions,
 		CurrentOption = "Teleport",
 		MultipleOptions = false,
 		Flag = FlagPrefix .. "MovementMethod",
@@ -1370,6 +1405,13 @@ function Framework.AddScript(Window, Gui)
 			State.movementMethod = option
 		end
 	})
+	-- Terapkan nilai tersimpan (dropdown tidak memanggil callback saat dibuat)
+	do
+		local saved = movementDropdown.State()
+		if type(saved) == "string" and table.find(movementOptions, saved) then
+			State.movementMethod = saved
+		end
+	end
 	TeleportTab:CreateSlider({Name = "Tween Speed", Description = "Studs per second for the Tween method", Range = {8, 80}, Increment = 1, CurrentValue = 20, Suffix = " sps", Flag = FlagPrefix .. "TweenSpeed", Callback = function(value)
 		State.tweenSpeed = value
 	end})
@@ -1397,7 +1439,7 @@ function Framework.AddScript(Window, Gui)
 		end
 	end})
 	TeleportTab:CreateSection({Name = "Locations", Description = "Verified places in the game"})
-	TeleportTab:CreateDropdown({
+	local locationDropdown = TeleportTab:CreateDropdown({
 		Name = "Target Location",
 		Description = "Location used by Move To Selected",
 		Options = LocationNames,
@@ -1408,6 +1450,12 @@ function Framework.AddScript(Window, Gui)
 			State.selectedLocation = option
 		end
 	})
+	do
+		local saved = locationDropdown.State()
+		if type(saved) == "string" and table.find(LocationNames, saved) then
+			State.selectedLocation = saved
+		end
+	end
 	TeleportTab:CreateButton({Name = "Move To Selected", Description = "Moves to the selected location with the selected method", Interact = "Move", Callback = function()
 		local resolver = LocationResolvers[State.selectedLocation]
 		local target = resolver and resolver()
@@ -1417,7 +1465,7 @@ function Framework.AddScript(Window, Gui)
 			return
 		end
 		showMarker(position)
-		submitJob({owner = "MoveToSelected", key = State.selectedLocation, priority = Priority.MoveToSelected, preempts = true, timeout = State.moveTimeout + 5, run = function(isCancelled)
+		submitJob({owner = "MoveToSelected", key = State.selectedLocation, priority = Priority.MoveToSelected, preempts = true, stay = true, timeout = State.moveTimeout + 5, run = function(isCancelled)
 			moveTo(position, {isCancelled = isCancelled})
 			hideMarker()
 		end})
@@ -1465,6 +1513,7 @@ function Framework.AddScript(Window, Gui)
 			generation[name] = generation[name] + 1
 		end
 		clearScheduler()
+		PendingChests = {}
 		restoreCharacter()
 		startInfrastructure()
 		Gui:Notify({Title = "Automation", Content = "All automation stopped", Duration = 2})
@@ -1520,6 +1569,7 @@ function Framework.AddScript(Window, Gui)
 			end)
 		end
 		connections = {}
+		chestConnection = nil
 		for _, connection in ipairs(statConnections) do
 			pcall(function()
 				connection:Disconnect()
