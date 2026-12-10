@@ -721,12 +721,42 @@ function Framework.AddScript(Window, Gui)
 	}
 	local LocationNames = {"Deposit Zone", "Pickup Zone", "Shared Pickup Zone", "Podium Desk"}
 
+	-- Delivery tanpa teleport: picu TouchInterest di Workspace.Plots.PlotN.DepositZone
+	local function touchDeposit(deposit, isCancelled)
+		if type(firetouchinterest) ~= "function" then
+			notifyOnce("nofiretouch", "Auto Deliver", "firetouchinterest tidak tersedia, memakai pergerakan biasa")
+			return false
+		end
+		if typeof(deposit) ~= "Instance" or not deposit:IsA("BasePart") then
+			return false
+		end
+		local touchInterest = deposit:FindFirstChild("TouchInterest") or deposit:FindFirstChildOfClass("TouchTransmitter")
+		if not touchInterest then
+			notifyOnce("notouchinterest", "Auto Deliver", "DepositZone tidak punya TouchInterest, memakai pergerakan biasa")
+			return false
+		end
+		local waitStart = os.clock()
+		while not isCancelled() and readNumber("Carrying", 0) > 0 and os.clock() - waitStart < 4 do
+			local _, _, rootPart = getCharacter()
+			if not rootPart then
+				return false
+			end
+			pcall(firetouchinterest, rootPart, deposit, 0)
+			task.wait(0.05)
+			pcall(firetouchinterest, rootPart, deposit, 1)
+			task.wait(0.25)
+		end
+		return readNumber("Carrying", 0) <= 0
+	end
+
 	local function grabJobRun(isCancelled)
 		local zone = getPickupZone()
 		local plot = getPlot()
 		if not zone or not plot then
 			return
 		end
+
+		-- 1) Ambil brick di pickup zone (tetap perlu berada di sana)
 		local zonePosition = partPosition(zone)
 		if not zonePosition or not moveTo(zonePosition, {isCancelled = isCancelled}) then
 			return
@@ -739,8 +769,24 @@ function Framework.AddScript(Window, Gui)
 		if isCancelled() then
 			return
 		end
+		if readNumber("Carrying", 0) <= 0 then
+			return
+		end
+
+		-- 2) Deliver lewat TouchInterest DepositZone (tanpa teleport)
 		local deposit = plot:FindFirstChild(GameData.Paths.DepositZone)
-		local depositPosition = deposit and partPosition(deposit)
+		if not deposit then
+			return
+		end
+		if touchDeposit(deposit, isCancelled) then
+			return
+		end
+		if isCancelled() then
+			return
+		end
+
+		-- 3) Fallback: jalan/teleport ke DepositZone seperti sebelumnya
+		local depositPosition = partPosition(deposit)
 		if not depositPosition or not moveTo(depositPosition, {isCancelled = isCancelled}) then
 			return
 		end
@@ -1285,7 +1331,7 @@ function Framework.AddScript(Window, Gui)
 	end
 
 	FarmTab:CreateSection({Name = "Bricks", Description = "Carry bricks from the pickup zone to your deposit zone"})
-	addModuleToggle(FarmTab, "Grab", "Auto Grab and Deliver", "Moves to the pickup zone, grabs bricks until full, then walks to your deposit zone. The server checks travel speed, so Tween or Click To Move is safer", "AutoGrab")
+	addModuleToggle(FarmTab, "Grab", "Auto Grab and Deliver", "Moves to the pickup zone, grabs bricks until full, then delivers by touching your deposit zone (no teleport). Falls back to moving there if touch is unavailable", "AutoGrab")
 	FarmTab:CreateSlider({Name = "Grab Tap Delay", Description = "Seconds between grab taps", Range = {0.12, 1}, Increment = 0.01, CurrentValue = 0.15, Suffix = "s", Flag = FlagPrefix .. "GrabDelay", Callback = function(value)
 		State.grabDelay = value
 	end})
