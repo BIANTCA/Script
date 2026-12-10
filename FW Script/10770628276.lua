@@ -1773,12 +1773,13 @@ function Framework.AddScript(Window, Gui)
 
 	local function farmStatusText()
 		return string.format(
-			"Action: %s\nTarget: %s\nLoot parts: %d\nChest parts: %d\nQueued jobs: %d\nLast error: %s",
+			"Action: %s\nTarget: %s\nLoot parts: %d\nChest parts: %d\nQueued jobs: %d\nAuto Buy: %s\nLast error: %s",
 			FarmState.Action,
 			tostring(FarmState.Status.Target or "None"),
 			countSet(Caches.loot),
 			countSet(Caches.chest),
 			#Sequencer.queue,
+			FarmState.Flags.AutoBuy and tostring(FarmState.Status.Buy or "Starting") or "Off",
 			tostring(FarmState.Status.LastError or "None")
 		)
 	end
@@ -1947,7 +1948,7 @@ function Framework.AddScript(Window, Gui)
 		end))
 	end
 
-	local AutoTouch = { entries = {}, known = {}, parts = {}, seen = setmetatable({}, { __mode = "k" }), tab = nil, warned = false }
+	local AutoTouch = { entries = {}, known = {}, parts = {}, seen = setmetatable({}, { __mode = "k" }), tab = nil, warned = false, plot = nil, refresh = nil, refreshAt = {} }
 
 	local function touchFunction()
 		local ok, fn = pcall(function()
@@ -1970,6 +1971,21 @@ function Framework.AddScript(Window, Gui)
 		return chosen
 	end
 
+	local function liveParts(name)
+		local list = AutoTouch.parts[name]
+		if list then
+			for index = #list, 1, -1 do
+				if not list[index].Parent then
+					table.remove(list, index)
+				end
+			end
+		end
+		if (not list or #list == 0) and AutoTouch.refresh then
+			list = AutoTouch.refresh(name)
+		end
+		return list
+	end
+
 	local function autoTouchStep()
 		local fire = touchFunction()
 		if not fire then
@@ -1988,6 +2004,7 @@ function Framework.AddScript(Window, Gui)
 				if part.Parent then
 					pcall(function()
 						fire(root, part, 0)
+						task.wait(0.1)
 						fire(root, part, 1)
 					end)
 				end
@@ -1995,11 +2012,22 @@ function Framework.AddScript(Window, Gui)
 		end
 		for _, entry in ipairs(AutoTouch.entries) do
 			if FarmState.Flags[entry.key] then
-				touchAll(AutoTouch.parts[entry.name])
+				touchAll(liveParts(entry.name))
 			end
 		end
+		if not FarmState.Flags.AutoBuy then
+			FarmState.Status.Buy = "Off"
+		end
 		if FarmState.Flags.AutoBuy then
-			touchAll(AutoTouch.parts[selectedBuyName()])
+			local buyName = selectedBuyName()
+			local list = liveParts(buyName)
+			if list and #list > 0 then
+				FarmState.Status.Buy = buyName .. " (" .. #list .. " parts)"
+				touchAll(list)
+			else
+				FarmState.Status.Buy = buyName .. " not found"
+				notifyOnce("buy_missing_" .. buyName, "Auto Buy", buyName .. " was not found in your plot")
+			end
 		end
 	end
 
@@ -2523,6 +2551,24 @@ function Framework.AddScript(Window, Gui)
 				notify("Auto Farm", "Plot " .. tostring(plotName) .. " not found", 4)
 				return
 			end
+			AutoTouch.plot = plot
+			AutoTouch.refresh = function(name)
+				local now = os.clock()
+				if (AutoTouch.refreshAt[name] or 0) + 3 > now then
+					return AutoTouch.parts[name]
+				end
+				AutoTouch.refreshAt[name] = now
+				for _, candidate in ipairs(plot:GetDescendants()) do
+					if candidate:IsA("TouchTransmitter") then
+						consider(plot, candidate, true)
+					end
+				end
+				return AutoTouch.parts[name]
+			end
+			onCleanup(function()
+				AutoTouch.refresh = nil
+				AutoTouch.plot = nil
+			end)
 			local scanned = 0
 			for _, descendant in ipairs(plot:GetDescendants()) do
 				if descendant:IsA("TouchTransmitter") then
