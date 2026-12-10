@@ -13372,6 +13372,7 @@ function Framework.AddScript(Window, Gui)
 		if settings.loopLast then
 			if winConfirmedAt > R.lastWinJobAt or os.clock() - R.lastWinJobAt > 6 then
 				R.lastWinJobAt = os.clock()
+				R.winStage = stage
 				winJob(stage, P.Stage, "Stage")
 				R.status = note .. " | using win pad"
 			else
@@ -13393,6 +13394,14 @@ function Framework.AddScript(Window, Gui)
 			return
 		end
 		local world = currentWorld()
+		if R.winStage and winConfirmedAt > R.lastWinJobAt then
+			R.current = R.winStage
+			R.winStage = nil
+			R.direct = true
+			R.directAt = os.clock()
+			R.clearTicks = 0
+			R.waitStartAt = nil
+		end
 		if not R.current then
 			R.current = pickStartStage(world)
 		end
@@ -13435,6 +13444,13 @@ function Framework.AddScript(Window, Gui)
 			end
 			R.waitStartAt = R.waitStartAt or os.clock()
 			R.status = "Waiting for stage " .. stage .. " to start"
+			if R.direct and os.clock() - R.directAt > 8 then
+				R.direct = false
+				R.current = Formulas.FirstStage(Formulas.WorldOf(stage))
+				R.waitStartAt = nil
+				R.status = "Direct re-entry refused, restarting from the first stage"
+				return
+			end
 			if os.clock() - R.waitStartAt > GameData.Inferred.StageEnterWaitSeconds then
 				local trigger = positionOf(model:FindFirstChild(S.TriggerChild))
 				if trigger then
@@ -13444,6 +13460,7 @@ function Framework.AddScript(Window, Gui)
 			return
 		end
 		R.waitStartAt = nil
+		R.direct = false
 		if #alive == 0 then
 			R.target = nil
 			R.engaged = nil
@@ -13521,6 +13538,8 @@ function Framework.AddScript(Window, Gui)
 			R.usedStart = false
 			R.engaged = nil
 			R.target = nil
+			R.winStage = nil
+			R.direct = false
 			R.status = "Idle"
 			dropOwner("Stage")
 		end
