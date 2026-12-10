@@ -277,6 +277,17 @@ function Framework.AddScript(Window, Gui)
 			TroughAttribute = "EMP_DeckHand",
 			ClientLootFolder = "ClientLoot",
 		}
+		GameData.Observed = {
+			LootPickup = {
+				TiersSeen = { 1, 2, 3, 5, 6, 7, 8 },
+				ArrayLengthsSeen = { 1, 2, 3, 4 },
+				InsideTroughSeen = false,
+				BatchSize = 2,
+				TierMin = 1,
+				TierMax = 32,
+				Source = "Remote spy log",
+			},
+		}
 		GameData.Names = {
 			PlotsFolder = "Plots",
 			AssignedPlotAttribute = "assignedPlot",
@@ -583,7 +594,7 @@ function Framework.AddScript(Window, Gui)
 				automated = false,
 			}
 		end
-		clientToServer("LootPickup", { { name = "lootTiers", type = "table" }, { name = "insideTrough", type = "boolean" } }, 0.05, "verified", true, "Sent with real loot tiers and false, like the game pickup loop")
+		clientToServer("LootPickup", { { name = "lootTiers", type = "table", element = "number", elementMin = 1, elementMax = 32 }, { name = "insideTrough", type = "boolean" } }, 0.05, "verified", true, "Sent with real loot tiers and false, like the game pickup loop")
 		clientToServer("ChestPickup", { { name = "chestKey", type = "string" } }, 0.9, "verified", false, "Fired by the game pickup loop only")
 		clientToServer("UseAbility", { { name = "abilityId", type = "string", values = abilityIds } }, 1)
 		clientToServer("UnlockChest", {}, 1)
@@ -669,6 +680,19 @@ function Framework.AddScript(Window, Gui)
 			local value = args[index]
 			if param.type ~= "any" and typeof(value) ~= param.type then
 				return false
+			end
+			if param.element then
+				for _, item in ipairs(value) do
+					if typeof(item) ~= param.element then
+						return false
+					end
+					if param.elementMin and item < param.elementMin then
+						return false
+					end
+					if param.elementMax and item > param.elementMax then
+						return false
+					end
+				end
 			end
 			if param.values then
 				local found = false
@@ -1211,6 +1235,11 @@ function Framework.AddScript(Window, Gui)
 		return count
 	end
 
+	local function validTier(tier)
+		local limits = GameData.Observed.LootPickup
+		return type(tier) == "number" and tier % 1 == 0 and tier >= limits.TierMin and tier <= limits.TierMax
+	end
+
 	local function acceptLoot(part)
 		local blockedUntil = Caches.blacklist[part]
 		if blockedUntil and blockedUntil > os.clock() then
@@ -1336,7 +1365,7 @@ function Framework.AddScript(Window, Gui)
 			remote = "LootPickup",
 			canRun = function()
 				for part in pairs(Caches.loot) do
-					if part.Parent and part:IsDescendantOf(Workspace) and acceptLoot(part) and type(part:GetAttribute(GameData.Pickup.LootAttribute)) == "number" then
+					if part.Parent and part:IsDescendantOf(Workspace) and acceptLoot(part) and validTier(part:GetAttribute(GameData.Pickup.LootAttribute)) then
 						return true
 					end
 				end
@@ -1350,7 +1379,7 @@ function Framework.AddScript(Window, Gui)
 						Caches.loot[part] = nil
 					elseif acceptLoot(part) then
 						local tier = part:GetAttribute(GameData.Pickup.LootAttribute)
-						if type(tier) == "number" then
+						if validTier(tier) then
 							table.insert(tiers, tier)
 							table.insert(parts, part)
 						end
@@ -1365,11 +1394,12 @@ function Framework.AddScript(Window, Gui)
 				local index = 1
 				while index <= #tiers do
 					local batch = {}
-					for offset = index, math.min(index + 3, #tiers) do
+					local batchSize = GameData.Observed.LootPickup.BatchSize
+					for offset = index, math.min(index + batchSize - 1, #tiers) do
 						table.insert(batch, tiers[offset])
 					end
-					RemoteGate.send("LootPickup", batch, false)
-					index = index + 4
+					RemoteGate.send("LootPickup", batch, GameData.Observed.LootPickup.InsideTroughSeen)
+					index = index + batchSize
 				end
 			end,
 		})
@@ -1710,12 +1740,36 @@ function Framework.AddScript(Window, Gui)
 		return table.concat(lines, "\n")
 	end
 
+	local function lootTierText()
+		local counts = {}
+		for part in pairs(Caches.loot) do
+			local tier = part.Parent and part:GetAttribute(GameData.Pickup.LootAttribute)
+			if type(tier) == "number" then
+				counts[tier] = (counts[tier] or 0) + 1
+			end
+		end
+		local tiers = {}
+		for tier in pairs(counts) do
+			table.insert(tiers, tier)
+		end
+		table.sort(tiers)
+		local parts = {}
+		for _, tier in ipairs(tiers) do
+			table.insert(parts, tier .. "x" .. counts[tier])
+		end
+		if #parts == 0 then
+			return "None"
+		end
+		return table.concat(parts, " ")
+	end
+
 	local function farmStatusText()
 		return string.format(
-			"Action: %s\nTarget: %s\nLoot parts: %d\nQueued jobs: %d\nAuto Buy: %s\nLast error: %s",
+			"Action: %s\nTarget: %s\nLoot parts: %d\nLoot tiers: %s\nQueued jobs: %d\nAuto Buy: %s\nLast error: %s",
 			FarmState.Action,
 			tostring(FarmState.Status.Target or "None"),
 			countSet(Caches.loot),
+			lootTierText(),
 			#Sequencer.queue,
 			FarmState.Flags.AutoBuy and tostring(FarmState.Status.Buy or "Starting") or "Off",
 			tostring(FarmState.Status.LastError or "None")
