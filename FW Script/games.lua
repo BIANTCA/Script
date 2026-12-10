@@ -12,7 +12,7 @@ local data = {
  {"Throw An Egg Into Space",10775691788,128516664027669,1},
  {"Chop a GIANT Tree!",10771706392,115080437808566,6},
  {"Sell a Million Sushi",10770628276,125866884667103,1}, --Kocak@Yahoo
- {"Hire a Builder! Construction Tycoon",10768894927,103216309503071,1}, --ayh87
+ {"Hire a Builder! Construction Tycoon",10768894927,103216309503071,6}, --ayh87
 }
 
 local games = {}
