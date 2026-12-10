@@ -95,7 +95,6 @@ function Framework.AddScript(Window, Gui)
 			FarmLoopDelay = 0.3,
 			TraderThreshold = 1.3,
 			WalkSpeedValue = 16,
-			TouchDelay = 1,
 		},
 		Selections = {
 			MovementMethod = "Click To Move",
@@ -283,9 +282,6 @@ function Framework.AddScript(Window, Gui)
 			PlotsFolder = "Plots",
 			AssignedPlotAttribute = "assignedPlot",
 			PlotOwnerAttribute = "OwnerUserId",
-			AssignedPlotAttribute = "assignedPlot",
-			TouchClassName = "TouchTransmitter",
-			MaxTouchEntries = 80,
 			PlotChildren = { "TroughPart", "GamePassBoard", "Restaurant", "Employees", "Holders", "Interior", "KitchenIceTray" },
 			PlayerAttributes = { "holdingChest", "NetWorthLog", "OnboardStep", "musicMuted", "KitchenBusy", "KitchenRateLog", "KitchenRemainingLog", "TraderThreshold", "CurrentCount" },
 			AbilityAttributePattern = { Ready = "Ability_%s_Ready", End = "Ability_%s_End" },
@@ -303,6 +299,19 @@ function Framework.AddScript(Window, Gui)
 			{ name = "Plot Game Pass Board", path = { "GamePassBoard" } },
 			{ name = "Plot Kitchen Ice Tray", path = { "Restaurant", "Interior", "KitchenIceTray" } },
 			{ name = "Plot Fish Trader", path = { "Employees", "FishTrader", "Head" } },
+		}
+		GameData.TouchSpecs = {
+			{ name = "DepositButton", title = "Auto Deposit" },
+			{ name = "CollectButton", title = "Auto Collect" },
+			{ name = "OfflineIncome", title = "Auto Offline Income", once = true },
+			{ name = "UpgradeButton", title = "Auto Upgrade" },
+			{ name = "ButtonMerge", title = "Auto Merge" },
+		}
+		GameData.BuyTouches = {
+			{ name = "BuyButton1", amount = 1 },
+			{ name = "BuyButton5", amount = 5 },
+			{ name = "BuyButton25", amount = 25 },
+			{ name = "BuyButton100", amount = 100 },
 		}
 		GameData.ProgressChain = { "CollectLoot", "CollectChest", "UnlockChest", "UseAbilities", "EmployeeSync" }
 		GameData.SushiStyle = {
@@ -1358,77 +1367,7 @@ function Framework.AddScript(Window, Gui)
 		return math.clamp(math.round(raw * 10) / 10, trader.TRADER_MIN, trader.TRADER_MAX)
 	end
 
-	local TouchState = { entries = {}, objects = {}, tab = nil }
-
-	local function scanTouchParts()
-		local entries = {}
-		local plots = Workspace:FindFirstChild(GameData.Names.PlotsFolder)
-		local plotName = LocalPlayer:GetAttribute(GameData.Names.AssignedPlotAttribute)
-		local plot = nil
-		if plots and type(plotName) == "string" then
-			plot = plots:FindFirstChild(plotName)
-		end
-		if plot then
-			local used = {}
-			for _, descendant in ipairs(plot:GetDescendants()) do
-				local part = descendant.Parent
-				if descendant:IsA("TouchTransmitter") and part and part:IsA("BasePart") then
-					used[part.Name] = (used[part.Name] or 0) + 1
-					local title = part.Name
-					if used[part.Name] > 1 then
-						title = part.Name .. " " .. tostring(used[part.Name])
-					end
-					table.insert(entries, { title = title, part = part })
-				end
-			end
-		end
-		return entries
-	end
-
-	local function enabledTouchParts()
-		local parts = {}
-		for _, entry in ipairs(TouchState.entries) do
-			if FarmState.Flags["Touch_" .. entry.title] and entry.part.Parent then
-				table.insert(parts, entry.part)
-			end
-		end
-		return parts
-	end
-
 	local function buildActions()
-		addAction({
-			name = "AutoTouch",
-			flag = "AutoTouch",
-			chain = false,
-			direct = false,
-			resources = { "Character" },
-			isEnabled = function()
-				for _, entry in ipairs(TouchState.entries) do
-					if FarmState.Flags["Touch_" .. entry.title] then
-						return true
-					end
-				end
-				return false
-			end,
-			canRun = function()
-				return getCharacter() ~= nil and typeof(firetouchinterest) == "function" and #enabledTouchParts() > 0
-			end,
-			run = function(alive)
-				local _, _, root = getCharacter()
-				if not root then
-					return
-				end
-				for _, part in ipairs(enabledTouchParts()) do
-					if not alive() then
-						return
-					end
-					pcall(function()
-						firetouchinterest(root, part, 0)
-						firetouchinterest(root, part, 1)
-					end)
-				end
-			end,
-		})
 		addAction({
 			name = "CollectLoot",
 			flag = "CollectLoot",
@@ -1858,7 +1797,6 @@ function Framework.AddScript(Window, Gui)
 		setPanel(Panels.nextGoal, nextGoalText())
 		setPanel(Panels.farmStatus, farmStatusText())
 		setPanel(Panels.employeeStatus, employeeStatusText())
-		setPanel(Panels.touchStatus, string.format("Plot: %s\nTouch parts found: %d\nTouch support: %s", tostring(LocalPlayer:GetAttribute(GameData.Names.AssignedPlotAttribute) or "None"), #TouchState.entries, typeof(firetouchinterest) == "function" and "Available" or "Missing"))
 	end
 
 	local function connectSignals()
@@ -2009,49 +1947,7 @@ function Framework.AddScript(Window, Gui)
 		end))
 	end
 
-	local TouchEntries = {}
-
-	local function getTouchFunction()
-		local ok, touchFn = pcall(function()
-			return firetouchinterest
-		end)
-		if ok and type(touchFn) == "function" then
-			return touchFn
-		end
-		return nil
-	end
-
-	local function anyTouchEnabled()
-		for _, entry in ipairs(TouchEntries) do
-			if FarmState.Flags[entry.flagKey] then
-				return true
-			end
-		end
-		return false
-	end
-
-	local function touchStep()
-		local _, _, root = getCharacter()
-		if not root then
-			return
-		end
-		local touchFn = getTouchFunction()
-		if not touchFn then
-			notifyOnce("no_touch", "Auto", "firetouchinterest is not available in this executor")
-			return
-		end
-		for _, entry in ipairs(TouchEntries) do
-			if FarmState.Flags[entry.flagKey] and entry.part.Parent then
-				pcall(function()
-					touchFn(root, entry.part, 0)
-					task.wait()
-					touchFn(root, entry.part, 1)
-				end)
-			end
-		end
-	end
-
-	local AutoTouch = { entries = {}, known = {}, warned = false }
+	local AutoTouch = { entries = {}, known = {}, parts = {}, paths = {}, tab = nil, warned = false }
 
 	local function touchFunction()
 		local ok, fn = pcall(function()
@@ -2063,12 +1959,23 @@ function Framework.AddScript(Window, Gui)
 		return nil
 	end
 
+	local function selectedBuyName()
+		local amount = FarmState.Numbers.BuyAmount or 1
+		local chosen = GameData.BuyTouches[1].name
+		for _, buy in ipairs(GameData.BuyTouches) do
+			if buy.amount <= amount then
+				chosen = buy.name
+			end
+		end
+		return chosen
+	end
+
 	local function autoTouchStep()
 		local fire = touchFunction()
 		if not fire then
 			if not AutoTouch.warned then
 				AutoTouch.warned = true
-				notify("Auto", "Executor does not support firetouchinterest", 4)
+				notify("Auto Farm", "Executor does not support firetouchinterest", 4)
 			end
 			return
 		end
@@ -2076,20 +1983,32 @@ function Framework.AddScript(Window, Gui)
 		if not root then
 			return
 		end
-		for _, entry in ipairs(AutoTouch.entries) do
-			if FarmState.Flags[entry.key] and entry.part.Parent then
+		local function touch(part)
+			if part and part.Parent then
 				pcall(function()
-					fire(root, entry.part, 0)
+					fire(root, part, 0)
 					task.wait()
-					fire(root, entry.part, 1)
+					fire(root, part, 1)
 				end)
 			end
+		end
+		for _, entry in ipairs(AutoTouch.entries) do
+			if FarmState.Flags[entry.key] and not (entry.once and entry.fired) then
+				entry.fired = true
+				touch(entry.part)
+			end
+		end
+		if FarmState.Flags.AutoBuy then
+			touch(AutoTouch.parts[selectedBuyName()])
 		end
 	end
 
 	local function autoTouchActive()
+		if FarmState.Flags.AutoBuy then
+			return true
+		end
 		for _, entry in ipairs(AutoTouch.entries) do
-			if FarmState.Flags[entry.key] then
+			if FarmState.Flags[entry.key] and not (entry.once and entry.fired) then
 				return true
 			end
 		end
@@ -2112,9 +2031,6 @@ function Framework.AddScript(Window, Gui)
 		setLoop("PanelRefresh", nil, function()
 			return 1
 		end, refreshPanels)
-		setLoop("TouchTrigger", anyTouchEnabled, function()
-			return FarmState.Numbers.TouchDelay + jitter()
-		end, touchStep)
 		setLoop("AutoTouch", autoTouchActive, function()
 			return math.max(FarmState.Numbers.RemoteLoopDelay, 0.1) + jitter()
 		end, autoTouchStep)
@@ -2312,49 +2228,6 @@ function Framework.AddScript(Window, Gui)
 		end
 	end
 
-	local function rebuildTouchControls()
-		for _, entry in ipairs(TouchState.entries) do
-			automationToggles["Touch_" .. entry.title] = nil
-			automationFlags["Touch_" .. entry.title] = nil
-			FarmState.Flags["Touch_" .. entry.title] = false
-		end
-		for _, object in ipairs(TouchState.objects) do
-			pcall(function()
-				object.Frame:Destroy()
-			end)
-		end
-		TouchState.objects = {}
-		TouchState.entries = scanTouchParts()
-		if not TouchState.tab then
-			return
-		end
-		for _, entry in ipairs(TouchState.entries) do
-			local object = addToggle(TouchState.tab, "Touch_" .. entry.title, entry.title, "Path: " .. entry.part:GetFullName(), false, true)
-			table.insert(TouchState.objects, object)
-		end
-	end
-
-	local function buildAutoTab()
-		local tab = addTab("Auto", "Touch parts found in your assigned plot")
-		TouchState.tab = tab
-		Panels.touchStatus = addPanel(tab, "Touch Parts", "Scanning your plot")
-		addButton(tab, "Rescan Plot", "Searches your assigned plot again for touch parts", "Rescan", rebuildTouchControls)
-		task.spawn(function()
-			local waited = 0
-			while waited < 20 and not unloaded and not Workspace:FindFirstChild(GameData.Names.PlotsFolder) do
-				task.wait(0.5)
-				waited = waited + 0.5
-			end
-			while waited < 20 and not unloaded and type(LocalPlayer:GetAttribute(GameData.Names.AssignedPlotAttribute)) ~= "string" do
-				task.wait(0.5)
-				waited = waited + 0.5
-			end
-			if not unloaded then
-				pcall(rebuildTouchControls)
-			end
-		end)
-	end
-
 	local function buildStatisticsTab()
 		local tab = addTab("Statistics", "Live leaderstats and player attributes")
 		Panels.leaderstats = addPanel(tab, "Leaderstats", "No data")
@@ -2363,6 +2236,7 @@ function Framework.AddScript(Window, Gui)
 
 	local function buildFarmTab()
 		local tab = addTab("Auto Farm", "Collect loot and chests on the dock")
+		AutoTouch.tab = tab
 		addToggle(tab, "AutoProgress", "Auto Progress", "Runs every automation in the progress chain: loot, chests, chest unlock, abilities and employees", false, true)
 		addToggle(tab, "CollectLoot", "Collect Loot", "Moves to the nearest fish loot so the game pickup loop collects it", false, true)
 		addToggle(tab, "CollectChest", "Collect Chests", "Moves to the nearest chest at or above the minimum rarity. Skipped while a tool is equipped", false, true)
@@ -2545,73 +2419,6 @@ function Framework.AddScript(Window, Gui)
 		}, syncWalkSpeed)
 	end
 
-	local function populateAuto(tab)
-		for _, entry in ipairs(TouchEntries) do
-			FarmState.Flags[entry.flagKey] = false
-			automationToggles[entry.flagKey] = nil
-			automationFlags[entry.flagKey] = nil
-			pcall(function()
-				entry.object.Frame:Destroy()
-			end)
-		end
-		table.clear(TouchEntries)
-		local plotName = LocalPlayer:GetAttribute(GameData.Names.AssignedPlotAttribute)
-		if type(plotName) ~= "string" or plotName == "" then
-			setPanel(Panels.autoStatus, "Player attribute assignedPlot is not set")
-			return
-		end
-		local plots = Workspace:FindFirstChild(GameData.Names.PlotsFolder)
-		local plot = plots and plots:FindFirstChild(plotName)
-		if not plot then
-			setPanel(Panels.autoStatus, "Plot not found: Workspace." .. GameData.Names.PlotsFolder .. "." .. plotName)
-			return
-		end
-		local found = {}
-		for _, descendant in ipairs(plot:GetDescendants()) do
-			if descendant.ClassName == GameData.Names.TouchClassName and descendant.Parent and descendant.Parent:IsA("BasePart") then
-				table.insert(found, descendant.Parent)
-			end
-		end
-		table.sort(found, function(a, b)
-			return a:GetFullName() < b:GetFullName()
-		end)
-		local limit = math.min(#found, GameData.Names.MaxTouchEntries)
-		for index = 1, limit do
-			local part = found[index]
-			local fullPath = part:GetFullName()
-			local flagKey = "Touch_" .. fullPath:gsub("[^%w]", "_")
-			local object = addToggle(tab, flagKey, part.Name, fullPath .. ".TouchInterest", false, true)
-			table.insert(TouchEntries, { part = part, flagKey = flagKey, object = object })
-		end
-		setPanel(Panels.autoStatus, string.format("Plot: %s\nTouch interests found: %d\nShown: %d", plotName, #found, limit))
-	end
-
-	local function buildAutoTab()
-		local tab = addTab("Auto", "Touch interests found in your assigned plot")
-		Panels.autoStatus = addPanel(tab, "Auto Status", "Searching for your plot")
-		addSlider(tab, "TouchDelay", {
-			Name = "Touch Delay",
-			Description = "Seconds between touch triggers for every enabled entry",
-			Range = { 0.25, 5 },
-			Increment = 0.25,
-			Default = 1,
-			Suffix = "s",
-		})
-		addButton(tab, "Rescan Plot", "Searches Workspace.Plots for touch interests again using the assignedPlot player attribute", "Rescan", function()
-			task.spawn(populateAuto, tab)
-		end)
-		task.spawn(function()
-			local waited = 0
-			while not unloaded and type(LocalPlayer:GetAttribute(GameData.Names.AssignedPlotAttribute)) ~= "string" and waited < 20 do
-				task.wait(0.5)
-				waited = waited + 0.5
-			end
-			if not unloaded then
-				pcall(populateAuto, tab)
-			end
-		end)
-	end
-
 	local function touchFullPath(instance)
 		local names = {}
 		local node = instance
@@ -2622,17 +2429,42 @@ function Framework.AddScript(Window, Gui)
 		return table.concat(names, "/")
 	end
 
-	local function buildAutoTab()
-		local tab = addTab("Auto", "Touch interests inside your assigned plot")
-		local function addTouch(transmitter)
-			if AutoTouch.known[transmitter] or not transmitter.Parent or not transmitter.Parent:IsA("BasePart") then
+	local function buildAutoTouch()
+		local tab = AutoTouch.tab
+		if not tab then
+			return
+		end
+		local specByName = {}
+		for _, spec in ipairs(GameData.TouchSpecs) do
+			specByName[spec.name] = spec
+		end
+		local buyByName = {}
+		for _, buy in ipairs(GameData.BuyTouches) do
+			buyByName[buy.name] = buy
+		end
+		local function consider(plot, transmitter)
+			local part = transmitter.Parent
+			if not part or not part:IsA("BasePart") then
 				return
 			end
-			AutoTouch.known[transmitter] = true
-			local path = touchFullPath(transmitter)
-			local key = "Touch_" .. path
-			table.insert(AutoTouch.entries, { key = key, part = transmitter.Parent })
-			addToggle(tab, key, transmitter.Parent.Name, path, false, true)
+			local node = part
+			while node and node ~= plot do
+				local spec = specByName[node.Name]
+				if (spec or buyByName[node.Name]) and not AutoTouch.known[node.Name] then
+					AutoTouch.known[node.Name] = true
+					local path = touchFullPath(transmitter)
+					if spec then
+						local key = "Touch_" .. spec.name
+						table.insert(AutoTouch.entries, { key = key, part = part, once = spec.once, fired = false })
+						addToggle(tab, key, spec.title, path, false, true)
+					else
+						AutoTouch.parts[node.Name] = part
+						AutoTouch.paths[node.Name] = path
+					end
+					return
+				end
+				node = node.Parent
+			end
 		end
 		task.spawn(function()
 			local plotName = nil
@@ -2646,38 +2478,63 @@ function Framework.AddScript(Window, Gui)
 				waited = waited + 0.5
 			end
 			if unloaded or type(plotName) ~= "string" then
-				notify("Auto", "assignedPlot attribute not found", 4)
+				notify("Auto Farm", "assignedPlot attribute not found", 4)
 				return
 			end
 			local plots = Workspace:WaitForChild(GameData.Names.PlotsFolder, 10)
 			local plot = plots and plots:WaitForChild(plotName, 10)
 			if not plot or unloaded then
-				notify("Auto", "Plot " .. plotName .. " not found", 4)
+				notify("Auto Farm", "Plot " .. tostring(plotName) .. " not found", 4)
 				return
 			end
+			local scanned = 0
 			for _, descendant in ipairs(plot:GetDescendants()) do
 				if descendant:IsA("TouchTransmitter") then
-					pcall(addTouch, descendant)
+					pcall(consider, plot, descendant)
+				end
+				scanned = scanned + 1
+				if scanned % 400 == 0 then
+					task.wait()
 				end
 			end
 			track(plot.DescendantAdded:Connect(function(descendant)
 				if descendant:IsA("TouchTransmitter") then
-					pcall(addTouch, descendant)
+					pcall(consider, plot, descendant)
 				end
 			end))
+			local buyPaths = {}
+			for _, buy in ipairs(GameData.BuyTouches) do
+				table.insert(buyPaths, AutoTouch.paths[buy.name] or (plotName .. "/" .. buy.name .. "/TouchInterest"))
+			end
+			addSlider(tab, "BuyAmount", {
+				Name = "Buy Amount",
+				Description = "Uses the largest of 1, 5, 25 and 100 that does not exceed this value",
+				Range = { 1, 100 },
+				Increment = 1,
+				Default = 1,
+				Suffix = "x",
+			})
+			addToggle(tab, "AutoBuy", "Auto Buy", table.concat(buyPaths, " | "), false, true)
+			local missing = {}
+			for _, spec in ipairs(GameData.TouchSpecs) do
+				if not AutoTouch.known[spec.name] then
+					table.insert(missing, spec.name)
+				end
+			end
+			if #missing > 0 then
+				notify("Auto Farm", "Not found in " .. plotName .. ": " .. table.concat(missing, ", "), 5)
+			end
 		end)
 	end
 
 	local function buildTabs()
 		runSetup("StatisticsTab", buildStatisticsTab)
 		runSetup("FarmTab", buildFarmTab)
-		runSetup("AutoTab", buildAutoTab)
+		runSetup("AutoTouch", buildAutoTouch)
 		runSetup("ProgressTab", buildProgressTab)
-		runSetup("AutoTab", buildAutoTab)
 		runSetup("EmployeesTab", buildEmployeesTab)
 		runSetup("TeleportTab", buildTeleportTab)
 		runSetup("UtilsTab", buildUtilsTab)
-		runSetup("AutoTab", buildAutoTab)
 		runSetup("ExperimentalTab", buildExperimentalTab)
 	end
 
