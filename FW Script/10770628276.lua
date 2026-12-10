@@ -1947,7 +1947,7 @@ function Framework.AddScript(Window, Gui)
 		end))
 	end
 
-	local AutoTouch = { entries = {}, known = {}, parts = {}, paths = {}, tab = nil, warned = false }
+	local AutoTouch = { entries = {}, known = {}, parts = {}, seen = setmetatable({}, { __mode = "k" }), tab = nil, warned = false }
 
 	local function touchFunction()
 		local ok, fn = pcall(function()
@@ -1983,22 +1983,23 @@ function Framework.AddScript(Window, Gui)
 		if not root then
 			return
 		end
-		local function touch(part)
-			if part and part.Parent then
-				pcall(function()
-					fire(root, part, 0)
-					task.wait()
-					fire(root, part, 1)
-				end)
+		local function touchAll(list)
+			for _, part in ipairs(list or {}) do
+				if part.Parent then
+					pcall(function()
+						fire(root, part, 0)
+						fire(root, part, 1)
+					end)
+				end
 			end
 		end
 		for _, entry in ipairs(AutoTouch.entries) do
 			if FarmState.Flags[entry.key] then
-				touch(entry.part)
+				touchAll(AutoTouch.parts[entry.name])
 			end
 		end
 		if FarmState.Flags.AutoBuy then
-			touch(AutoTouch.parts[selectedBuyName()])
+			touchAll(AutoTouch.parts[selectedBuyName()])
 		end
 	end
 
@@ -2418,16 +2419,6 @@ function Framework.AddScript(Window, Gui)
 		}, syncWalkSpeed)
 	end
 
-	local function touchFullPath(instance)
-		local names = {}
-		local node = instance
-		while node and node ~= game do
-			table.insert(names, 1, node.Name)
-			node = node.Parent
-		end
-		return table.concat(names, "/")
-	end
-
 	local function buildAutoTouch()
 		local tab = AutoTouch.tab
 		if not tab then
@@ -2441,7 +2432,7 @@ function Framework.AddScript(Window, Gui)
 		for _, buy in ipairs(GameData.BuyTouches) do
 			buyByName[buy.name] = buy
 		end
-		local function fireOnce(part)
+		local function fireOnce(parts)
 			local fire = touchFunction()
 			if not fire then
 				notifyOnce("no_touch", "Auto Farm", "Executor does not support firetouchinterest")
@@ -2457,16 +2448,42 @@ function Framework.AddScript(Window, Gui)
 					waited = waited + 0.5
 				end
 			end
-			if not root or not part.Parent then
+			if not root then
 				return
 			end
-			pcall(function()
-				fire(root, part, 0)
-				task.wait()
-				fire(root, part, 1)
-			end)
+			for _, part in ipairs(parts) do
+				if part.Parent then
+					pcall(function()
+						fire(root, part, 0)
+						fire(root, part, 1)
+					end)
+				end
+			end
 		end
-		local function consider(plot, transmitter)
+		local function register(name, spec, part, initial)
+			if AutoTouch.seen[part] then
+				return
+			end
+			AutoTouch.seen[part] = true
+			local list = AutoTouch.parts[name]
+			if not list then
+				list = {}
+				AutoTouch.parts[name] = list
+			end
+			table.insert(list, part)
+			if spec and spec.once then
+				if not initial then
+					task.spawn(fireOnce, { part })
+				end
+			elseif spec and not AutoTouch.known[name] then
+				local key = "Touch_" .. name
+				table.insert(AutoTouch.entries, { key = key, name = name })
+				addToggle(tab, key, spec.title, spec.desc, false, true)
+			end
+			AutoTouch.known[name] = true
+		end
+		local scanErrorShown = false
+		local function consider(plot, transmitter, initial)
 			local part = transmitter.Parent
 			if not part or not part:IsA("BasePart") then
 				return
@@ -2474,18 +2491,11 @@ function Framework.AddScript(Window, Gui)
 			local node = part
 			while node and node ~= plot do
 				local spec = specByName[node.Name]
-				if (spec or buyByName[node.Name]) and not AutoTouch.known[node.Name] then
-					AutoTouch.known[node.Name] = true
-					local path = touchFullPath(transmitter)
-					if spec and spec.once then
-						task.spawn(fireOnce, part)
-					elseif spec then
-						local key = "Touch_" .. spec.name
-						table.insert(AutoTouch.entries, { key = key, part = part })
-						addToggle(tab, key, spec.title, spec.desc, false, true)
-					else
-						AutoTouch.parts[node.Name] = part
-						AutoTouch.paths[node.Name] = path
+				if spec or buyByName[node.Name] then
+					local ok, err = pcall(register, node.Name, spec, part, initial)
+					if not ok and not scanErrorShown then
+						scanErrorShown = true
+						notify("Auto Farm", "Setup error: " .. tostring(err), 6)
 					end
 					return
 				end
@@ -2516,7 +2526,7 @@ function Framework.AddScript(Window, Gui)
 			local scanned = 0
 			for _, descendant in ipairs(plot:GetDescendants()) do
 				if descendant:IsA("TouchTransmitter") then
-					pcall(consider, plot, descendant)
+					consider(plot, descendant, true)
 				end
 				scanned = scanned + 1
 				if scanned % 400 == 0 then
@@ -2525,7 +2535,7 @@ function Framework.AddScript(Window, Gui)
 			end
 			track(plot.DescendantAdded:Connect(function(descendant)
 				if descendant:IsA("TouchTransmitter") then
-					pcall(consider, plot, descendant)
+					consider(plot, descendant, false)
 				end
 			end))
 			addDropdown(tab, "BuyAmount", {
@@ -2535,14 +2545,29 @@ function Framework.AddScript(Window, Gui)
 				Default = "1",
 			})
 			addToggle(tab, "AutoBuy", "Auto Buy", "Repeatedly touches the buy button for the selected amount", false, true)
+			local offline = AutoTouch.parts["OfflineIncome"]
+			if offline then
+				task.spawn(fireOnce, table.clone(offline))
+			end
+			local summary = {}
 			local missing = {}
+			local names = {}
 			for _, spec in ipairs(GameData.TouchSpecs) do
-				if not AutoTouch.known[spec.name] then
-					table.insert(missing, spec.name)
+				table.insert(names, spec.name)
+			end
+			for _, buy in ipairs(GameData.BuyTouches) do
+				table.insert(names, buy.name)
+			end
+			for _, name in ipairs(names) do
+				if AutoTouch.parts[name] then
+					table.insert(summary, name .. " " .. #AutoTouch.parts[name])
+				else
+					table.insert(missing, name)
 				end
 			end
+			notify("Auto Farm", plotName .. " found: " .. table.concat(summary, ", "), 6)
 			if #missing > 0 then
-				notify("Auto Farm", "Not found in " .. plotName .. ": " .. table.concat(missing, ", "), 5)
+				notify("Auto Farm", "Not found: " .. table.concat(missing, ", "), 6)
 			end
 		end)
 	end
