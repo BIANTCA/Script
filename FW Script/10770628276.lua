@@ -301,11 +301,11 @@ function Framework.AddScript(Window, Gui)
 			{ name = "Plot Fish Trader", path = { "Employees", "FishTrader", "Head" } },
 		}
 		GameData.TouchSpecs = {
-			{ name = "DepositButton", title = "Auto Deposit" },
-			{ name = "CollectButton", title = "Auto Collect" },
+			{ name = "DepositButton", title = "Auto Deposit", desc = "Repeatedly touches the deposit button in your plot" },
+			{ name = "CollectButton", title = "Auto Collect", desc = "Repeatedly touches the collect button in your plot" },
 			{ name = "OfflineIncome", title = "Auto Offline Income", once = true },
-			{ name = "UpgradeButton", title = "Auto Upgrade" },
-			{ name = "ButtonMerge", title = "Auto Merge" },
+			{ name = "UpgradeButton", title = "Auto Upgrade", desc = "Repeatedly touches the upgrade button in your plot" },
+			{ name = "ButtonMerge", title = "Auto Merge", desc = "Repeatedly touches the merge button in your plot" },
 		}
 		GameData.BuyTouches = {
 			{ name = "BuyButton1", amount = 1 },
@@ -1960,7 +1960,7 @@ function Framework.AddScript(Window, Gui)
 	end
 
 	local function selectedBuyName()
-		local amount = FarmState.Numbers.BuyAmount or 1
+		local amount = tonumber(FarmState.Selections.BuyAmount) or 1
 		local chosen = GameData.BuyTouches[1].name
 		for _, buy in ipairs(GameData.BuyTouches) do
 			if buy.amount <= amount then
@@ -1993,8 +1993,7 @@ function Framework.AddScript(Window, Gui)
 			end
 		end
 		for _, entry in ipairs(AutoTouch.entries) do
-			if FarmState.Flags[entry.key] and not (entry.once and entry.fired) then
-				entry.fired = true
+			if FarmState.Flags[entry.key] then
 				touch(entry.part)
 			end
 		end
@@ -2008,7 +2007,7 @@ function Framework.AddScript(Window, Gui)
 			return true
 		end
 		for _, entry in ipairs(AutoTouch.entries) do
-			if FarmState.Flags[entry.key] and not (entry.once and entry.fired) then
+			if FarmState.Flags[entry.key] then
 				return true
 			end
 		end
@@ -2442,6 +2441,31 @@ function Framework.AddScript(Window, Gui)
 		for _, buy in ipairs(GameData.BuyTouches) do
 			buyByName[buy.name] = buy
 		end
+		local function fireOnce(part)
+			local fire = touchFunction()
+			if not fire then
+				notifyOnce("no_touch", "Auto Farm", "Executor does not support firetouchinterest")
+				return
+			end
+			local root = nil
+			local waited = 0
+			while not unloaded and not root and waited < 15 do
+				local _, _, foundRoot = getCharacter()
+				root = foundRoot
+				if not root then
+					task.wait(0.5)
+					waited = waited + 0.5
+				end
+			end
+			if not root or not part.Parent then
+				return
+			end
+			pcall(function()
+				fire(root, part, 0)
+				task.wait()
+				fire(root, part, 1)
+			end)
+		end
 		local function consider(plot, transmitter)
 			local part = transmitter.Parent
 			if not part or not part:IsA("BasePart") then
@@ -2453,10 +2477,12 @@ function Framework.AddScript(Window, Gui)
 				if (spec or buyByName[node.Name]) and not AutoTouch.known[node.Name] then
 					AutoTouch.known[node.Name] = true
 					local path = touchFullPath(transmitter)
-					if spec then
+					if spec and spec.once then
+						task.spawn(fireOnce, part)
+					elseif spec then
 						local key = "Touch_" .. spec.name
-						table.insert(AutoTouch.entries, { key = key, part = part, once = spec.once, fired = false })
-						addToggle(tab, key, spec.title, path, false, true)
+						table.insert(AutoTouch.entries, { key = key, part = part })
+						addToggle(tab, key, spec.title, spec.desc, false, true)
 					else
 						AutoTouch.parts[node.Name] = part
 						AutoTouch.paths[node.Name] = path
@@ -2502,19 +2528,13 @@ function Framework.AddScript(Window, Gui)
 					pcall(consider, plot, descendant)
 				end
 			end))
-			local buyPaths = {}
-			for _, buy in ipairs(GameData.BuyTouches) do
-				table.insert(buyPaths, AutoTouch.paths[buy.name] or (plotName .. "/" .. buy.name .. "/TouchInterest"))
-			end
-			addSlider(tab, "BuyAmount", {
+			addDropdown(tab, "BuyAmount", {
 				Name = "Buy Amount",
-				Description = "Uses the largest of 1, 5, 25 and 100 that does not exceed this value",
-				Range = { 1, 100 },
-				Increment = 1,
-				Default = 1,
-				Suffix = "x",
+				Description = "Which buy button Auto Buy touches: 1, 5, 25 or 100",
+				Options = { "1", "5", "25", "100" },
+				Default = "1",
 			})
-			addToggle(tab, "AutoBuy", "Auto Buy", table.concat(buyPaths, " | "), false, true)
+			addToggle(tab, "AutoBuy", "Auto Buy", "Repeatedly touches the buy button for the selected amount", false, true)
 			local missing = {}
 			for _, spec in ipairs(GameData.TouchSpecs) do
 				if not AutoTouch.known[spec.name] then
