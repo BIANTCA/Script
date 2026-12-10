@@ -308,10 +308,10 @@ function Framework.AddScript(Window, Gui)
 			{ name = "ButtonMerge", title = "Auto Merge", desc = "Repeatedly touches the merge button in your plot" },
 		}
 		GameData.BuyTouches = {
-			{ name = "BuyButton1", amount = 1 },
-			{ name = "BuyButton5", amount = 5 },
-			{ name = "BuyButton25", amount = 25 },
-			{ name = "BuyButton100", amount = 100 },
+			{ name = "ButtonBuy1", amount = 1 },
+			{ name = "ButtonBuy5", amount = 5 },
+			{ name = "ButtonBuy25", amount = 25 },
+			{ name = "ButtonBuy100", amount = 100 },
 		}
 		GameData.ProgressChain = { "CollectLoot", "CollectChest", "UnlockChest", "UseAbilities", "EmployeeSync" }
 		GameData.SushiStyle = {
