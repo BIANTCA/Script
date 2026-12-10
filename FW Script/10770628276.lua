@@ -99,7 +99,6 @@ function Framework.AddScript(Window, Gui)
 		Selections = {
 			MovementMethod = "Click To Move",
 			TeleportTarget = "Plot Trough",
-			MinRarityCollect = "Basic",
 			MinRarityUnlock = "Basic",
 		},
 		Flags = {
@@ -313,7 +312,7 @@ function Framework.AddScript(Window, Gui)
 			{ name = "ButtonBuy25", amount = 25 },
 			{ name = "ButtonBuy100", amount = 100 },
 		}
-		GameData.ProgressChain = { "CollectLoot", "CollectChest", "UnlockChest", "UseAbilities", "EmployeeSync" }
+		GameData.ProgressChain = { "CollectLoot", "UnlockChest", "UseAbilities", "EmployeeSync" }
 		GameData.SushiStyle = {
 			FontAsset = "rbxassetid://113086061264643",
 			Colors = {
@@ -584,7 +583,7 @@ function Framework.AddScript(Window, Gui)
 				automated = false,
 			}
 		end
-		clientToServer("LootPickup", { { name = "lootTiers", type = "table" }, { name = "insideTrough", type = "boolean" } }, 0.05, "verified", false, "Fired by the game pickup loop only")
+		clientToServer("LootPickup", { { name = "lootTiers", type = "table" }, { name = "insideTrough", type = "boolean" } }, 0.05, "verified", true, "Sent with real loot tiers and false, like the game pickup loop")
 		clientToServer("ChestPickup", { { name = "chestKey", type = "string" } }, 0.9, "verified", false, "Fired by the game pickup loop only")
 		clientToServer("UseAbility", { { name = "abilityId", type = "string", values = abilityIds } }, 1)
 		clientToServer("UnlockChest", {}, 1)
@@ -1190,7 +1189,6 @@ function Framework.AddScript(Window, Gui)
 
 	local Caches = {
 		loot = {},
-		chest = {},
 		blacklist = setmetatable({}, { __mode = "k" }),
 		attempts = setmetatable({}, { __mode = "k" }),
 	}
@@ -1202,26 +1200,7 @@ function Framework.AddScript(Window, Gui)
 		local group = instance.CollisionGroup
 		if group == GameData.Pickup.LootGroup and instance:GetAttribute(GameData.Pickup.LootAttribute) ~= nil then
 			Caches.loot[instance] = true
-		elseif group == GameData.Pickup.ChestGroup and instance:GetAttribute(GameData.Pickup.ChestAttribute) ~= nil then
-			Caches.chest[instance] = true
 		end
-	end
-
-	local function nearestPart(set, origin, accept)
-		local best = nil
-		local bestDistance = nil
-		for part in pairs(set) do
-			if part.Parent == nil or not part:IsDescendantOf(Workspace) then
-				set[part] = nil
-			elseif accept(part) then
-				local distance = (part.Position - origin).Magnitude
-				if not bestDistance or distance < bestDistance then
-					best = part
-					bestDistance = distance
-				end
-			end
-		end
-		return best
 	end
 
 	local function countSet(set)
@@ -1242,27 +1221,6 @@ function Framework.AddScript(Window, Gui)
 
 	local function minRarityIndex(selectionKey)
 		return table.find(GameData.RarityOrder, FarmState.Selections[selectionKey]) or 1
-	end
-
-	local function acceptChest(part)
-		local blockedUntil = Caches.blacklist[part]
-		if blockedUntil and blockedUntil > os.clock() then
-			return false
-		end
-		local tier = GameData.Formulas.rarityIndex(part:GetAttribute(GameData.Pickup.ChestAttribute))
-		if not tier then
-			return false
-		end
-		return tier >= minRarityIndex("MinRarityCollect")
-	end
-
-	local function hasTool(character)
-		for _, child in ipairs(character:GetChildren()) do
-			if child:IsA("Tool") then
-				return true
-			end
-		end
-		return false
 	end
 
 	local function findPlot()
@@ -1372,66 +1330,47 @@ function Framework.AddScript(Window, Gui)
 			name = "CollectLoot",
 			flag = "CollectLoot",
 			chain = true,
-			direct = false,
-			resources = { "Character", "Movement" },
+			direct = true,
+			useFarmDelay = true,
+			resources = {},
+			remote = "LootPickup",
 			canRun = function()
-				local _, _, root = getCharacter()
-				if not root then
-					return false
+				for part in pairs(Caches.loot) do
+					if part.Parent and part:IsDescendantOf(Workspace) and acceptLoot(part) and type(part:GetAttribute(GameData.Pickup.LootAttribute)) == "number" then
+						return true
+					end
 				end
-				return nearestPart(Caches.loot, root.Position, acceptLoot) ~= nil
+				return false
 			end,
-			run = function(alive, job)
-				local _, humanoid, root = getCharacter()
-				if not root then
-					return
+			run = function()
+				local tiers = {}
+				local parts = {}
+				for part in pairs(Caches.loot) do
+					if not part.Parent or not part:IsDescendantOf(Workspace) then
+						Caches.loot[part] = nil
+					elseif acceptLoot(part) then
+						local tier = part:GetAttribute(GameData.Pickup.LootAttribute)
+						if type(tier) == "number" then
+							table.insert(tiers, tier)
+							table.insert(parts, part)
+						end
+					end
 				end
-				local part = nearestPart(Caches.loot, root.Position, acceptLoot)
-				if not part then
-					return
+				for _, part in ipairs(parts) do
+					local attempts = (Caches.attempts[part] or 0) + 1
+					Caches.attempts[part] = attempts
+					Caches.blacklist[part] = os.clock() + (attempts >= 3 and 30 or 3)
 				end
-				local attempts = (Caches.attempts[part] or 0) + 1
-				Caches.attempts[part] = attempts
-				if attempts >= 4 then
-					Caches.blacklist[part] = os.clock() + 30
+				FarmState.Status.Target = "Loot sent: " .. tostring(#tiers)
+				local index = 1
+				while index <= #tiers do
+					local batch = {}
+					for offset = index, math.min(index + 3, #tiers) do
+						table.insert(batch, tiers[offset])
+					end
+					RemoteGate.send("LootPickup", batch, false)
+					index = index + 4
 				end
-				FarmState.Status.Target = "Loot tier " .. tostring(part:GetAttribute(GameData.Pickup.LootAttribute))
-				MovementEngine.moveTo(standPosition(part.Position, humanoid, root), { job = job })
-			end,
-		})
-		addAction({
-			name = "CollectChest",
-			flag = "CollectChest",
-			chain = true,
-			direct = false,
-			resources = { "Character", "Movement" },
-			canRun = function()
-				local character, _, root = getCharacter()
-				if not root or hasTool(character) then
-					return false
-				end
-				if LocalPlayer:GetAttribute("holdingChest") ~= nil then
-					return false
-				end
-				return nearestPart(Caches.chest, root.Position, acceptChest) ~= nil
-			end,
-			run = function(alive, job)
-				local _, humanoid, root = getCharacter()
-				if not root then
-					return
-				end
-				local part = nearestPart(Caches.chest, root.Position, acceptChest)
-				if not part then
-					return
-				end
-				local attempts = (Caches.attempts[part] or 0) + 1
-				Caches.attempts[part] = attempts
-				if attempts >= 4 then
-					Caches.blacklist[part] = os.clock() + 30
-				end
-				local tier = part:GetAttribute(GameData.Pickup.ChestAttribute)
-				FarmState.Status.Target = "Chest " .. tostring(GameData.RarityOrder[tier] or tier)
-				MovementEngine.moveTo(standPosition(part.Position, humanoid, root), { job = job })
 			end,
 		})
 		addAction({
@@ -1773,11 +1712,10 @@ function Framework.AddScript(Window, Gui)
 
 	local function farmStatusText()
 		return string.format(
-			"Action: %s\nTarget: %s\nLoot parts: %d\nChest parts: %d\nQueued jobs: %d\nAuto Buy: %s\nLast error: %s",
+			"Action: %s\nTarget: %s\nLoot parts: %d\nQueued jobs: %d\nAuto Buy: %s\nLast error: %s",
 			FarmState.Action,
 			tostring(FarmState.Status.Target or "None"),
 			countSet(Caches.loot),
-			countSet(Caches.chest),
 			#Sequencer.queue,
 			FarmState.Flags.AutoBuy and tostring(FarmState.Status.Buy or "Starting") or "Off",
 			tostring(FarmState.Status.LastError or "None")
@@ -2069,7 +2007,8 @@ function Framework.AddScript(Window, Gui)
 				end, function()
 					local schema = RemoteSchema[action.remote]
 					local minimum = schema and schema.minInterval or 0.1
-					return math.max(FarmState.Numbers.RemoteLoopDelay, minimum) + jitter()
+					local base = action.useFarmDelay and FarmState.Numbers.FarmLoopDelay or FarmState.Numbers.RemoteLoopDelay
+					return math.max(base, minimum) + jitter()
 				end, function()
 					local ok, runnable = pcall(action.canRun)
 					if ok and runnable then
@@ -2263,17 +2202,10 @@ function Framework.AddScript(Window, Gui)
 	end
 
 	local function buildFarmTab()
-		local tab = addTab("Auto Farm", "Collect loot and chests on the dock")
+		local tab = addTab("Auto Farm", "Collect loot and press plot buttons")
 		AutoTouch.tab = tab
-		addToggle(tab, "AutoProgress", "Auto Progress", "Runs every automation in the progress chain: loot, chests, chest unlock, abilities and employees", false, true)
-		addToggle(tab, "CollectLoot", "Collect Loot", "Moves to the nearest fish loot so the game pickup loop collects it", false, true)
-		addToggle(tab, "CollectChest", "Collect Chests", "Moves to the nearest chest at or above the minimum rarity. Skipped while a tool is equipped", false, true)
-		addDropdown(tab, "MinRarityCollect", {
-			Name = "Minimum Rarity",
-			Description = "Chests below this rarity are ignored when collecting",
-			Options = GameData.RarityOrder,
-			Default = GameData.RarityOrder[1],
-		})
+		addToggle(tab, "AutoProgress", "Auto Progress", "Runs every automation in the progress chain: loot, chest unlock, abilities and employees", false, true)
+		addToggle(tab, "CollectLoot", "Collect Loot", "Sends the pickup remote for every fish loot in the world. No movement. Server may ignore far loot", false, true)
 		addSlider(tab, "FarmLoopDelay", {
 			Name = "Farm Loop Delay",
 			Description = "How often the orchestrator looks for new work",
