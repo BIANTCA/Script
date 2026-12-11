@@ -5,13 +5,11 @@ local BASE_LINK = "https://raw.githubusercontent.com/BIANTCA/Script/refs/heads/m
 local UNIVERSAL_URL = "https://pastebin.com/raw/436invAL"
 local FRAMEWORK_URL = BASE_LINK .. tostring(game.GameId) .. ".lua"
 
--- Cek apakah framework untuk game ini tersedia
 local frameworkSrc = nil
 do
     local ok, src = pcall(function()
         return game:HttpGet(FRAMEWORK_URL)
     end)
-    -- GitHub mengembalikan "404: Not Found" sebagai teks jika file tidak ada
     if ok and type(src) == "string" and src ~= "" and src:sub(1, 3) ~= "404" then
         frameworkSrc = src
     end
@@ -32,7 +30,6 @@ local function notify(title, content, duration)
     Gui:Notify({ Title = title, Content = content, Duration = duration or 3 })
 end
 
--- Jalankan framework game (dipanggil hanya jika file game ditemukan)
 local function runFramework(src)
     local ok, err = pcall(function()
         local fn, compileErr = loadstring(src)
@@ -52,7 +49,6 @@ local function runFramework(src)
     end
 end
 
--- Muat Universal tab (fallback)
 local function loadRemote(url, retries)
     local lastErr = "Unknown error"
     for _ = 1, retries or 1 do
