@@ -32,7 +32,8 @@ local Window = Gui:Init({
     Size = UDim2.new(0, 520, 0, 460),
 })
 
-local GUI_VERSION = tonumber(Gui:GetVersion()) or 0
+-- GetGuiVersion hanya mengembalikan versi GUI (GetVersion mengembalikan 3 nilai)
+local GUI_VERSION = tonumber(Gui:GetGuiVersion()) or 0
 
 local function notify(title, content, duration)
     Gui:Notify({ Title = title, Content = content, Duration = duration or 3 })
@@ -45,7 +46,7 @@ end
 local function showVersionDialog(g)
     Gui:ConfirmationAction({
         Title = "Higher version needed",
-        Message = g.Name .. "Script Version " .. tostring(g.Version) .. " or higher.\nYour GUI version is " .. tostring(GUI_VERSION) .. ".\nPlease update the GUI to use this script.",
+        Message = g.Name .. " requires GUI version " .. tostring(g.Version) .. " or higher.\nYour GUI version is " .. tostring(GUI_VERSION) .. ".\nPlease update the GUI to use this script.",
         ConfirmText = "OK",
         Single = true,
     })
