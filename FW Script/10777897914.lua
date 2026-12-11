@@ -390,29 +390,24 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 		return sign .. whole .. rest
 	end
 
+	local function effectiveTier(speciesKey, rarityAttribute)
+		local pet = rosterByKey[speciesKey]
+		if pet and GameData.Species.RarityRank[pet.tier] then
+			return pet.tier
+		end
+		if GameData.Species.RarityRank[rarityAttribute] then
+			return rarityAttribute
+		end
+		return nil
+	end
+
 	local function rarityAllowed(creature)
 		local chosen = state.pickupRarities
 		if next(chosen) == nil then
 			return true
 		end
-		local pet = rosterByKey[creature:GetAttribute("Species")]
-		local names = {}
-		if pet and GameData.Species.RarityRank[pet.tier] then
-			table.insert(names, pet.tier)
-		end
-		local attribute = creature:GetAttribute("Rarity")
-		if GameData.Species.RarityRank[attribute] then
-			table.insert(names, attribute)
-		end
-		if #names == 0 then
-			return false
-		end
-		for _, name in ipairs(names) do
-			if not chosen[name] then
-				return false
-			end
-		end
-		return true
+		local tier = effectiveTier(creature:GetAttribute("Species"), creature:GetAttribute("Rarity"))
+		return tier ~= nil and chosen[tier] == true
 	end
 
 	local function getOwnPen()
@@ -1102,23 +1097,8 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 		if next(chosen) == nil then
 			return false
 		end
-		local names = {}
-		local rosterPet = rosterByKey[pet.sp]
-		if rosterPet and GameData.Species.RarityRank[rosterPet.tier] then
-			table.insert(names, rosterPet.tier)
-		end
-		if GameData.Species.RarityRank[pet.rar] then
-			table.insert(names, pet.rar)
-		end
-		if #names == 0 then
-			return false
-		end
-		for _, name in ipairs(names) do
-			if not chosen[name] then
-				return false
-			end
-		end
-		return true
+		local tier = effectiveTier(pet.sp, pet.rar)
+		return tier ~= nil and chosen[tier] == true
 	end
 
 	local function collectSellList()
