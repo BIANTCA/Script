@@ -13,7 +13,7 @@ local data = {
  {"Sell a Million Sushi",10770628276,125866884667103,6}, --Kocak@Yahoo
  {"Hire a Builder! Construction Tycoon",10768894927,103216309503071,6}, --ayh87
  {"Steal Divine Eggs",10777897914,81368083719558,1}, --Kocak@Yahoo
- {"+1 Trooper Army",10778934261,115753114777440,1},
+ {"+1 Rock Throwing",10775927607,99651772496388,1},
 }
 
 local games = {}
