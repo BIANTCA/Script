@@ -3,7 +3,7 @@ local TeleportService = game:GetService("TeleportService")
 local HttpService = game:GetService("HttpService")
 local localPlayer = Players.LocalPlayer
 
-local BULB_URL = "https://pastebin.com/raw/2BGUWvbd"
+local BULB_URL = "https://pastebin.com/raw/C9tXbV8h"
 local LOADER_URL = "https://raw.githubusercontent.com/BIANTCA/Script/refs/heads/main/FW%20Script/fwLoader.lua"
 
 local ALL_GAMES = loadstring(game:HttpGet("https://raw.githubusercontent.com/BIANTCA/Script/refs/heads/main/FW%20Script/games.lua"))()
