@@ -213,7 +213,7 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 		moveTimeout = 15,
 		returnToOrigin = false,
 		pickupRarities = {},
-		returnMode = "Base",
+		returnMode = "Original Position",
 		pickupMaxSpeed = true,
 		pickupWalkSpeed = 1000,
 		maxLoose = 3,
@@ -1080,6 +1080,29 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 		end
 	end
 
+	local speedRequests = {}
+	local originalWalkSpeed = nil
+
+	local function speedTick()
+		local _, humanoid = getCharacter()
+		if not humanoid then
+			return
+		end
+		local wanted = nil
+		for _, value in pairs(speedRequests) do
+			wanted = math.max(wanted or 0, value)
+		end
+		if wanted then
+			if not originalWalkSpeed then
+				originalWalkSpeed = humanoid.WalkSpeed
+			end
+			humanoid.WalkSpeed = wanted
+		elseif originalWalkSpeed then
+			humanoid.WalkSpeed = originalWalkSpeed
+			originalWalkSpeed = nil
+		end
+	end
+
 	local function intervalOf(actionName, sliderValue)
 		return function()
 			return math.max(sliderValue(), RemoteSchema.Actions[actionName].minInterval)
@@ -1280,29 +1303,6 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 		})
 	end))
 
-	local speedRequests = {}
-	local originalWalkSpeed = nil
-
-	local function speedTick()
-		local _, humanoid = getCharacter()
-		if not humanoid then
-			return
-		end
-		local wanted = nil
-		for _, value in pairs(speedRequests) do
-			wanted = math.max(wanted or 0, value)
-		end
-		if wanted then
-			if not originalWalkSpeed then
-				originalWalkSpeed = humanoid.WalkSpeed
-			end
-			humanoid.WalkSpeed = wanted
-		elseif originalWalkSpeed then
-			humanoid.WalkSpeed = originalWalkSpeed
-			originalWalkSpeed = nil
-		end
-	end
-
 	local startCoreLoops
 
 	local statsTab = Window:CreateTab("Statistics", 4483362458)
@@ -1350,7 +1350,7 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 		end
 		state.pickupRarities = chosen
 	end})
-	farmTab:CreateDropdown({Name = "Return After Pickup", Description = "Where to go after picking up one egg: your base pen or the position you started from.", Options = {"Base", "Original Position"}, CurrentOption = "Base", Flag = "wb_return_mode", Callback = function(option)
+	farmTab:CreateDropdown({Name = "Return After Pickup", Description = "Where to go after picking up one egg: your base pen or the position you started from.", Options = {"Base", "Original Position"}, CurrentOption = "Original Position", Flag = "wb_return_mode", Callback = function(option)
 		local name = type(option) == "table" and option[1] or option
 		if name == "Base" or name == "Original Position" then
 			state.returnMode = name
