@@ -213,7 +213,7 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 		moveTimeout = 15,
 		returnToOrigin = false,
 		pickupRarities = {},
-		returnMode = "Original Position",
+		awaitingBase = nil,
 		useWalkSpeed = true,
 		maxLoose = 3,
 		trainSeconds = 30,
@@ -385,13 +385,29 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 		return sign .. whole .. rest
 	end
 
-	local function tierNameOf(speciesKey, rarityAttribute)
-		local pet = rosterByKey[speciesKey]
-		local tier = pet and pet.tier or rarityAttribute
-		if GameData.Species.RarityRank[tier] then
-			return tier
+	local function rarityAllowed(creature)
+		local chosen = state.pickupRarities
+		if next(chosen) == nil then
+			return true
 		end
-		return nil
+		local pet = rosterByKey[creature:GetAttribute("Species")]
+		local names = {}
+		if pet and GameData.Species.RarityRank[pet.tier] then
+			table.insert(names, pet.tier)
+		end
+		local attribute = creature:GetAttribute("Rarity")
+		if GameData.Species.RarityRank[attribute] then
+			table.insert(names, attribute)
+		end
+		if #names == 0 then
+			return false
+		end
+		for _, name in ipairs(names) do
+			if not chosen[name] then
+				return false
+			end
+		end
+		return true
 	end
 
 	local function getOwnPen()
@@ -903,9 +919,8 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 			local owner = creature:GetAttribute("Owner")
 			local tutorial = creature:GetAttribute("Tutorial")
 			if creature:GetAttribute("Fetched") ~= true and (owner == nil or owner == LocalPlayer.UserId) and (tutorial == nil or tutorial == LocalPlayer.UserId) and (blacklist[creature.Name] or 0) < os.clock() then
-				local tierName = tierNameOf(creature:GetAttribute("Species"), creature:GetAttribute("Rarity"))
 				local position = creaturePosition(creature)
-				if position and ((next(state.pickupRarities) == nil) or (tierName and state.pickupRarities[tierName])) then
+				if position and rarityAllowed(creature) then
 					local distance = (position - root.Position).Magnitude
 					if distance < bestDistance then
 						best, bestDistance = creature.Name, distance
@@ -940,8 +955,6 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 		if not position then
 			return false
 		end
-		local _, _, startRoot = getCharacter()
-		local startPosition = startRoot and startRoot.Position
 		local stand = position + Vector3.new(0, standOffset(), 0)
 		if not moveTo(stand, {job = job, arrive = Config.PickupStandOffset}) or job.cancelled then
 			blacklist[job.key] = os.clock() + 10
@@ -949,14 +962,13 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 		end
 		local ok = act("PickUp", job.key)
 		blacklist[job.key] = os.clock() + (ok and 3 or 12)
-		if not job.cancelled then
-			local back = nil
-			if state.returnMode == "Base" then
-				back = targetPosition("Own Pen")
-			end
-			back = back or startPosition
+		if ok then
+			local back = targetPosition("Own Pen")
 			if back then
-				moveTo(back, {job = job, arrive = 6})
+				state.awaitingBase = os.clock()
+				if not job.cancelled then
+					moveTo(back, {job = job, arrive = 6})
+				end
 			end
 		end
 		return ok
@@ -986,6 +998,14 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 	end
 
 	local function pickupTick()
+		if state.awaitingBase then
+			local _, area = getOwnPen()
+			if not getCharacter() or os.clock() - state.awaitingBase > 120 or (area and insidePen(area)) then
+				state.awaitingBase = nil
+			else
+				return
+			end
+		end
 		local data, store = getData()
 		if not data then
 			notifyOnce("no_store", "Game Data", "Client store not readable; pickup runs without carry and loose-egg checks")
@@ -1302,7 +1322,7 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 
 	farmTab:CreateSection({Name = "Egg Cycle", Description = "Steal eggs, bring them home, place and hatch them"})
 	local _, _, _, farmParagraph = farmTab:CreateParagraph({Title = "Farm Status", Content = "No data"})
-	addToggle(farmTab, "AutoPickup", {Name = "Auto Pick Up Eggs", Description = "Moves to the nearest allowed egg and picks it up. Guardians may attack you near nests.", Flag = "wb_auto_pickup", CurrentValue = false, Callback = function(value)
+	addToggle(farmTab, "AutoPickup", {Name = "Auto Pick Up Eggs", Description = "Picks up one egg, brings it to your base, and only then picks up the next. Guardians may attack you near nests.", Flag = "wb_auto_pickup", CurrentValue = false, Callback = function(value)
 		applyPickup(value)
 	end})
 	addToggle(farmTab, "AutoPlace", {Name = "Auto Place In Pen", Description = "Carries held eggs and pets to your pen and places them on free spots.", Flag = "wb_auto_place", CurrentValue = false, Callback = function(value)
@@ -1327,12 +1347,6 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 			end
 		end
 		state.pickupRarities = chosen
-	end})
-	farmTab:CreateDropdown({Name = "Return After Pickup", Description = "Where to go after picking up one egg: your base pen or the position you started from.", Options = {"Base", "Original Position"}, CurrentOption = "Original Position", Flag = "wb_return_mode", Callback = function(option)
-		local name = type(option) == "table" and option[1] or option
-		if name == "Base" or name == "Original Position" then
-			state.returnMode = name
-		end
 	end})
 	farmTab:CreateSlider({Name = "Farm Delay", Description = "Seconds between farm decisions.", Range = {0.25, 5}, Increment = 0.25, CurrentValue = 1, Suffix = "s", Flag = "wb_farm_delay", Callback = function(value)
 		state.farmDelay = value
