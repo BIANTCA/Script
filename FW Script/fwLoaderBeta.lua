@@ -6,7 +6,7 @@ local localPlayer = Players.LocalPlayer
 local BULB_URL = "https://pastebin.com/raw/2BGUWvbd"
 local BASE = "https://raw.githubusercontent.com/BIANTCA/Script/refs/heads/main/FW%20Script/"
 local LOADER_URL = BASE .. "fwLoader.lua"
-local GAMES_URL = BASE .. "games.lua?t=" .. os.time() -- anti-cache
+local GAMES_URL = BASE .. "games.lua?t=" .. os.time()
 
 local okGames, ALL_GAMES = pcall(function()
     return loadstring(game:HttpGet(GAMES_URL))()
@@ -19,8 +19,8 @@ end
 local Gui = loadstring(game:HttpGet(BULB_URL))()
 
 local Window = Gui:Init({
-    Name = "Hub Loader",
-    Version = 0,
+    Name = "Majapahit",
+    Version = 6,
     Subtitle = currentGame and ("Detected: " .. currentGame.Name) or "Teleport Hub",
     FolderName = "BulbConfigs",
     FileName = "HubLoader.json",
