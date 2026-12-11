@@ -33,7 +33,7 @@ local Window = Gui:Init({
 })
 
 -- GetGuiVersion hanya mengembalikan versi GUI (GetVersion mengembalikan 3 nilai)
-local GUI_VERSION = tonumber(Gui:GetGuiVersion()) or 0
+local GUI_VERSION = tonumber(Gui:GetGuiVersion()) or 6
 
 local function notify(title, content, duration)
     Gui:Notify({ Title = title, Content = content, Duration = duration or 3 })
