@@ -94,10 +94,16 @@ So "framework" is a fair name for the whole system, with the honest qualifier th
 
 ## Simplest Usage
 
-Paste this single line into your executor and run it. The loader creates the window, detects the current game, and loads the matching framework script automatically:
+Paste this single line into your executor and run it. The loader creates the window, detects the current game, and loads the matching framework script automatically for productiob:
 
 ```lua
 loadstring(game:HttpGet("https://raw.githubusercontent.com/BIANTCA/Script/refs/heads/main/FW%20Script/fwLoader.lua"))()
+```
+
+Beta:
+
+```lua
+loadstring(game:HttpGet("https://raw.githubusercontent.com/BIANTCA/Script/refs/heads/main/FW%20Script/fwLoaderBeta.lua"))()
 ```
 
 If the current game is not supported, the loader shows a notification instead of loading a script.
