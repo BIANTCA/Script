@@ -23,13 +23,14 @@ end
 local Gui = loadstring(game:HttpGet(BULB_URL))()
 local Window = Gui:Init({
     Name = "Hub Loader",
+    Version = 6,
     Subtitle = currentGame and ("Detected: " .. currentGame.Name) or "Hub Loader",
     FolderName = "BulbConfigs",
     FileName = "HubLoader.json",
     Size = UDim2.new(0, 520, 0, 460),
 })
 
-local GUI_VERSION = tonumber(Gui:GetVersion()) or 0
+local GUI_VERSION = tonumber(Gui:GetAvtiveVersion()) or 0
 
 local function notify(title, content, duration)
     Gui:Notify({ Title = title, Content = content, Duration = duration or 3 })
