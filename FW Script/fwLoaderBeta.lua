@@ -3,7 +3,7 @@ local TeleportService = game:GetService("TeleportService")
 local HttpService = game:GetService("HttpService")
 local localPlayer = Players.LocalPlayer
 
-local BULB_URL = "https://pastebin.com/raw/C9tXbV8h"
+local BULB_URL = "https://pastebin.com/raw/2BGUWvbd"
 local BASE = "https://raw.githubusercontent.com/BIANTCA/Script/refs/heads/main/FW%20Script/"
 local LOADER_URL = BASE .. "fwLoader.lua"
 local GAMES_URL = BASE .. "games.lua?t=" .. os.time() -- anti-cache
@@ -49,6 +49,7 @@ end
 
 local Window = Gui:Init({
     Name = "Hub Loader",
+    Version = 0,
     Subtitle = currentGame and ("Detected: " .. currentGame.Name) or "Teleport Hub",
     FolderName = "BulbConfigs",
     FileName = "HubLoader.json",
