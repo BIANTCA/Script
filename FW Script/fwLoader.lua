@@ -5,22 +5,12 @@ local localPlayer = Players.LocalPlayer
 
 local BULB_URL = "https://pastebin.com/raw/2BGUWvbd"
 local LOADER_URL = "https://raw.githubusercontent.com/BIANTCA/Script/refs/heads/main/FW%20Script/fwLoader.lua"
-local GAMES_URL = "https://raw.githubusercontent.com/BIANTCA/Script/refs/heads/main/FW%20Script/games.lua"
 
--- Hanya game dengan Version >= 2 yang ditampilkan dan di-load
-local MIN_VERSION = 2
-
-local okGames, ALL_GAMES = pcall(function()
-    return loadstring(game:HttpGet(GAMES_URL))()
-end)
-if not okGames or type(ALL_GAMES) ~= "table" then
-    warn("[Hub] Failed to load games list: " .. tostring(ALL_GAMES))
-    ALL_GAMES = {}
-end
+local ALL_GAMES = loadstring(game:HttpGet("https://raw.githubusercontent.com/BIANTCA/Script/refs/heads/main/FW%20Script/games.lua"))()
 
 local GAMES = {}
 for _, g in ipairs(ALL_GAMES) do
-    if (tonumber(g.Version) or 0) >= MIN_VERSION then
+    if (tonumber(g.Version) or 0) > 0 then
         table.insert(GAMES, g)
     end
 end
@@ -55,7 +45,7 @@ end
 local function showVersionDialog(g)
     Gui:ConfirmationAction({
         Title = "Higher version needed",
-        Message = g.Name .. " requires GUI version " .. tostring(g.Version) .. " or higher.\nYour GUI version is " .. tostring(GUI_VERSION) .. ".\nPlease update the GUI to use this script.",
+        Message = g.Name .. "Script Version " .. tostring(g.Version) .. " or higher.\nYour GUI version is " .. tostring(GUI_VERSION) .. ".\nPlease update the GUI to use this script.",
         ConfirmText = "OK",
         Single = true,
     })
