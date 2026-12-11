@@ -173,7 +173,7 @@ local Config = {
 	SpotSpacingExtra = 3,
 	PickupStandOffset = 3,
 	JobTimeout = 40,
-	PickupJobTimeout = 25
+	PickupJobTimeout = 45
 }
 
 local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, Pickup = 40, Train = 10}
@@ -204,7 +204,7 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 	local missingRemotes = {}
 
 	local state = {
-		method = "Teleport",
+		method = "Click To Move",
 		clickDestination = false,
 		showMarker = true,
 		pathfinding = false,
@@ -212,7 +212,10 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 		arriveDistance = 4,
 		moveTimeout = 15,
 		returnToOrigin = false,
-		minRarity = 1,
+		pickupRarities = {},
+		returnMode = "Base",
+		pickupMaxSpeed = true,
+		pickupWalkSpeed = 1000,
 		maxLoose = 3,
 		trainSeconds = 30,
 		farmDelay = 1,
@@ -383,10 +386,13 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 		return sign .. whole .. rest
 	end
 
-	local function tierIndexOf(speciesKey, rarityAttribute)
+	local function tierNameOf(speciesKey, rarityAttribute)
 		local pet = rosterByKey[speciesKey]
 		local tier = pet and pet.tier or rarityAttribute
-		return GameData.Species.RarityRank[tier]
+		if GameData.Species.RarityRank[tier] then
+			return tier
+		end
+		return nil
 	end
 
 	local function getOwnPen()
@@ -894,9 +900,9 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 			local tutorial = creature:GetAttribute("Tutorial")
 			local isEgg = creature:GetAttribute("Nest") ~= nil or creature:GetAttribute("Dropped") == true
 			if isEgg and creature:GetAttribute("Fetched") ~= true and (owner == nil or owner == LocalPlayer.UserId) and (tutorial == nil or tutorial == LocalPlayer.UserId) and (blacklist[creature.Name] or 0) < os.clock() then
-				local rank = tierIndexOf(creature:GetAttribute("Species"), creature:GetAttribute("Rarity"))
+				local tierName = tierNameOf(creature:GetAttribute("Species"), creature:GetAttribute("Rarity"))
 				local position = creaturePosition(creature)
-				if rank and rank >= state.minRarity and position then
+				if tierName and (next(state.pickupRarities) == nil or state.pickupRarities[tierName]) and position then
 					local distance = (position - root.Position).Magnitude
 					if distance < bestDistance then
 						best, bestDistance = creature.Name, distance
@@ -905,6 +911,20 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 			end
 		end
 		return best
+	end
+
+	local function targetPosition(name)
+		local plot, area = getOwnPen()
+		if name == "Own Pen" and area then
+			return penTop(area).Position + Vector3.new(0, standOffset(), 0)
+		end
+		if name == "Speed Pad" and plot then
+			local pad = resolve(plot, "SpeedStation", "Pad")
+			if pad and pad:IsA("BasePart") then
+				return pad.Position + Vector3.new(0, pad.Size.Y / 2 + standOffset(), 0)
+			end
+		end
+		return nil
 	end
 
 	local function pickupJobRun(job)
@@ -917,6 +937,8 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 		if not position then
 			return false
 		end
+		local _, _, startRoot = getCharacter()
+		local startPosition = startRoot and startRoot.Position
 		local stand = position + Vector3.new(0, standOffset(), 0)
 		if not moveTo(stand, {job = job, arrive = Config.PickupStandOffset}) or job.cancelled then
 			blacklist[job.key] = os.clock() + 10
@@ -924,6 +946,16 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 		end
 		local ok = act("PickUp", job.key)
 		blacklist[job.key] = os.clock() + (ok and 3 or 12)
+		if not job.cancelled then
+			local back = nil
+			if state.returnMode == "Base" then
+				back = targetPosition("Own Pen")
+			end
+			back = back or startPosition
+			if back then
+				moveTo(back, {job = job, arrive = 6})
+			end
+		end
 		return ok
 	end
 
@@ -960,7 +992,7 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 		end
 		local id = findEggTarget()
 		if id then
-			submitJob({owner = "Pickup", key = id, priority = Priority.Pickup, timeout = Config.PickupJobTimeout, run = pickupJobRun})
+			submitJob({owner = "Pickup", key = id, priority = Priority.Pickup, keepPosition = true, timeout = Config.PickupJobTimeout, run = pickupJobRun})
 		end
 	end
 
@@ -1055,6 +1087,7 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 	end
 
 	local function applyPickup(active)
+		speedRequests.AutoPickup = active and state.pickupMaxSpeed and state.pickupWalkSpeed or nil
 		setLoop("AutoPickup", active, intervalOf("PickUp", function() return state.farmDelay end), pickupTick)
 		if not active then
 			removeJobs("Pickup")
@@ -1247,18 +1280,27 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 		})
 	end))
 
-	local function targetPosition(name)
-		local plot, area = getOwnPen()
-		if name == "Own Pen" and area then
-			return penTop(area).Position + Vector3.new(0, standOffset(), 0)
+	local speedRequests = {}
+	local originalWalkSpeed = nil
+
+	local function speedTick()
+		local _, humanoid = getCharacter()
+		if not humanoid then
+			return
 		end
-		if name == "Speed Pad" and plot then
-			local pad = resolve(plot, "SpeedStation", "Pad")
-			if pad and pad:IsA("BasePart") then
-				return pad.Position + Vector3.new(0, pad.Size.Y / 2 + standOffset(), 0)
+		local wanted = nil
+		for _, value in pairs(speedRequests) do
+			wanted = math.max(wanted or 0, value)
+		end
+		if wanted then
+			if not originalWalkSpeed then
+				originalWalkSpeed = humanoid.WalkSpeed
 			end
+			humanoid.WalkSpeed = wanted
+		elseif originalWalkSpeed then
+			humanoid.WalkSpeed = originalWalkSpeed
+			originalWalkSpeed = nil
 		end
-		return nil
 	end
 
 	local startCoreLoops
@@ -1297,9 +1339,33 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 	farmTab:CreateToggle({Name = "Place Pets Too", Description = "Also places loose hatched pets while the pen has free capacity.", Flag = "wb_place_pets", CurrentValue = true, Callback = function(value)
 		state.placePets = value
 	end})
-	farmTab:CreateDropdown({Name = "Minimum Rarity", Description = "Eggs below this rarity are ignored when choosing a pickup target.", Options = GameData.RarityOrder, CurrentOption = GameData.RarityOrder[1], Flag = "wb_min_rarity", Callback = function(option)
+	farmTab:CreateDropdown({Name = "Pickup Rarity", Description = "Only the selected rarities are picked up. Select none to allow every rarity.", Options = GameData.RarityOrder, CurrentOption = GameData.RarityOrder[1], MultipleOptions = true, Flag = "wb_pickup_rarity", Callback = function(option)
+		local chosen = {}
+		if type(option) == "table" then
+			for name, selected in pairs(option) do
+				if selected == true and GameData.Species.RarityRank[name] then
+					chosen[name] = true
+				end
+			end
+		end
+		state.pickupRarities = chosen
+	end})
+	farmTab:CreateDropdown({Name = "Return After Pickup", Description = "Where to go after picking up one egg: your base pen or the position you started from.", Options = {"Base", "Original Position"}, CurrentOption = "Base", Flag = "wb_return_mode", Callback = function(option)
 		local name = type(option) == "table" and option[1] or option
-		state.minRarity = GameData.Species.RarityRank[name] or 1
+		if name == "Base" or name == "Original Position" then
+			state.returnMode = name
+		end
+	end})
+	farmTab:CreateToggle({Name = "Max Speed On Pickup", Description = "Sets walk speed to the Pickup Walk Speed value while Auto Pick Up Eggs is on. The game may reject extreme speeds.", Flag = "wb_pickup_maxspeed", CurrentValue = true, Callback = function(value)
+		state.pickupMaxSpeed = value
+		local object = toggleObjects.AutoPickup
+		speedRequests.AutoPickup = object and object.State() and value and state.pickupWalkSpeed or nil
+	end})
+	farmTab:CreateSlider({Name = "Pickup Walk Speed", Description = "Walk speed used while picking up eggs.", Range = {16, 1000}, Increment = 10, CurrentValue = 1000, Flag = "wb_pickup_walkspeed", Callback = function(value)
+		state.pickupWalkSpeed = value
+		if speedRequests.AutoPickup then
+			speedRequests.AutoPickup = value
+		end
 	end})
 	farmTab:CreateSlider({Name = "Farm Delay", Description = "Seconds between farm decisions.", Range = {0.25, 5}, Increment = 0.25, CurrentValue = 1, Suffix = "s", Flag = "wb_farm_delay", Callback = function(value)
 		state.farmDelay = value
@@ -1366,7 +1432,7 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 	toggleObjects.AutoProgress = masterToggle
 
 	teleportTab:CreateSection({Name = "Movement", Description = "How the character travels"})
-	teleportTab:CreateDropdown({Name = "Movement Method", Description = "Teleport moves instantly, Tween glides, Click To Move walks.", Options = {"Teleport", "Tween", "Click To Move"}, CurrentOption = "Teleport", Flag = "wb_move_method", Callback = function(option)
+	teleportTab:CreateDropdown({Name = "Movement Method", Description = "Teleport moves instantly, Tween glides, Click To Move walks.", Options = {"Teleport", "Tween", "Click To Move"}, CurrentOption = "Click To Move", Flag = "wb_move_method", Callback = function(option)
 		local name = type(option) == "table" and option[1] or option
 		if name == "Teleport" or name == "Tween" or name == "Click To Move" then
 			state.method = name
@@ -1388,7 +1454,7 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 	teleportTab:CreateToggle({Name = "Use Pathfinding", Description = "Applies to the Click To Move method only.", Flag = "wb_pathfinding", CurrentValue = false, Callback = function(value)
 		state.pathfinding = value
 	end})
-	teleportTab:CreateSlider({Name = "Tween Speed", Description = "Studs per second for the Tween method.", Range = {10, 300}, Increment = 5, CurrentValue = 60, Flag = "wb_tween_speed", Callback = function(value)
+	teleportTab:CreateSlider({Name = "Tween Speed", Description = "Studs per second for the Tween method.", Range = {10, 2000}, Increment = 10, CurrentValue = 60, Flag = "wb_tween_speed", Callback = function(value)
 		state.tweenSpeed = value
 	end})
 	teleportTab:CreateSlider({Name = "Arrival Distance", Description = "How close counts as arrived.", Range = {1, 15}, Increment = 1, CurrentValue = 4, Flag = "wb_arrive", Callback = function(value)
@@ -1438,6 +1504,7 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 			generation[key] += 1
 		end
 		table.clear(masterApplied)
+		table.clear(speedRequests)
 		clearAllJobs()
 		startCoreLoops()
 		Gui:Notify({Title = "Automation", Content = "All automation stopped", Duration = 2})
@@ -1462,6 +1529,9 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 		setLoop("MovementScheduler", true, function()
 			return 0.1
 		end, schedulerTick)
+		setLoop("CharacterController", true, function()
+			return 0.1
+		end, speedTick)
 		setLoop("StatisticsRefresh", true, function()
 			return 0.75
 		end, function()
@@ -1546,6 +1616,8 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 			generation[key] += 1
 		end
 		clearAllJobs()
+		table.clear(speedRequests)
+		speedTick()
 		for _, connection in ipairs(connections) do
 			pcall(function()
 				connection:Disconnect()
