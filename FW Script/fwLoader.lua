@@ -7,8 +7,8 @@ local BULB_URL = "https://pastebin.com/raw/2BGUWvbd"
 local LOADER_URL = "https://raw.githubusercontent.com/BIANTCA/Script/refs/heads/main/FW%20Script/fwLoader.lua"
 local GAMES_URL = "https://raw.githubusercontent.com/BIANTCA/Script/refs/heads/main/FW%20Script/games.lua"
 
--- Game dengan Version <= 1 tidak ditampilkan dan tidak di-load
-local MIN_VERSION = 1
+-- Hanya game dengan Version >= 2 yang ditampilkan dan di-load
+local MIN_VERSION = 2
 
 local okGames, ALL_GAMES = pcall(function()
     return loadstring(game:HttpGet(GAMES_URL))()
@@ -20,7 +20,7 @@ end
 
 local GAMES = {}
 for _, g in ipairs(ALL_GAMES) do
-    if (tonumber(g.Version) or 0) > MIN_VERSION then
+    if (tonumber(g.Version) or 0) >= MIN_VERSION then
         table.insert(GAMES, g)
     end
 end
