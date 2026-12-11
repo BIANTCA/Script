@@ -64,6 +64,7 @@ OfferSlots = {Groups={"A","B","C","D","E"},ROTATE=30,MAX_LOOKS=4,MAX_PARTIES=2,K
 SnowMissions = {KINDS={"bank","level","tier","train","hit","trap"}}
 }
 
+GameData.Economy.TrailsForSale = 11
 GameData.Inferred = {}
 
 GameData.Formulas = {
@@ -162,7 +163,9 @@ local RemoteSchema = {
 		ClaimAll = {params = {}, minInterval = 1, status = "verified"},
 		TrainTap = {params = {{name = "tapId", type = "unknown"}}, minInterval = 0.1, status = "unverified"},
 		Fuse = {params = {{name = "a", type = "unknown"}, {name = "b", type = "unknown"}, {name = "c", type = "unknown"}}, minInterval = 0.5, status = "unverified"},
-		SellMany = {params = {{name = "list", type = "unknown"}}, minInterval = 0.5, status = "unverified"},
+		SellMany = {params = {{name = "uids", type = "table<string>"}}, minInterval = 1, status = "verified"},
+		BuyTrail = {params = {{name = "trailIndex", type = "number"}}, minInterval = 0.5, status = "verified"},
+		EventAsk = {params = {}, minInterval = 1, status = "unverified"},
 		XmasDoor = {params = {{name = "day", type = "number"}}, minInterval = 1, status = "unverified"}
 	}
 }
@@ -213,6 +216,8 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 		moveTimeout = 15,
 		returnToOrigin = false,
 		pickupRarities = {},
+		sellRarities = {},
+		sellOnlyWhenFull = true,
 		awaitingBase = nil,
 		useWalkSpeed = true,
 		maxLoose = 3,
@@ -1055,7 +1060,7 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 		end
 	end
 
-	local upgradeFlags = {Pen = false, SpeedStation = false}
+	local upgradeFlags = {Pen = false, SpeedStation = false, Trail = false}
 
 	local function upgradeTick()
 		local data = getData()
@@ -1071,6 +1076,81 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 					return
 				end
 			end
+		end
+		if upgradeFlags.Trail then
+			local owned = {}
+			for _, index in ipairs(data.stages.trails or {}) do
+				if type(index) == "number" then
+					owned[index] = true
+				end
+			end
+			local limit = math.min(#GameData.Economy.Trails, GameData.Economy.TrailsForSale)
+			for index = 1, limit do
+				if not owned[index] then
+					local trail = GameData.Economy.Trails[index]
+					if trail and data.coins >= trail.cost then
+						act("BuyTrail", index)
+					end
+					return
+				end
+			end
+		end
+	end
+
+	local function sellAllowed(pet)
+		local chosen = state.sellRarities
+		if next(chosen) == nil then
+			return false
+		end
+		local names = {}
+		local rosterPet = rosterByKey[pet.sp]
+		if rosterPet and GameData.Species.RarityRank[rosterPet.tier] then
+			table.insert(names, rosterPet.tier)
+		end
+		if GameData.Species.RarityRank[pet.rar] then
+			table.insert(names, pet.rar)
+		end
+		if #names == 0 then
+			return false
+		end
+		for _, name in ipairs(names) do
+			if not chosen[name] then
+				return false
+			end
+		end
+		return true
+	end
+
+	local function collectSellList()
+		local data = getData()
+		local list = {}
+		if not data or type(data.wildlings) ~= "table" then
+			return list
+		end
+		local _, set = looseCount(data)
+		if state.sellOnlyWhenFull then
+			local inPen = 0
+			for uid in pairs(set) do
+				if data.wildlings[uid] then
+					inPen += 1
+				end
+			end
+			if inPen < (data.stages and data.stages.penCapacity or 0) then
+				return list
+			end
+		end
+		for uid, pet in pairs(data.wildlings) do
+			if #list < 50 and not set[uid] and type(pet) == "table" and type(pet.sp) == "string" and sellAllowed(pet) then
+				table.insert(list, uid)
+			end
+		end
+		return list
+	end
+
+	local function sellTick()
+		local list = collectSellList()
+		if #list > 0 then
+			act("SellMany", list)
 		end
 	end
 
@@ -1140,8 +1220,12 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 		end
 	end
 
+	local function applySell(active)
+		setLoop("AutoSell", active, intervalOf("SellMany", function() return state.claimDelay end), sellTick)
+	end
+
 	local function applyUpgrades()
-		local active = upgradeFlags.Pen or upgradeFlags.SpeedStation
+		local active = upgradeFlags.Pen or upgradeFlags.SpeedStation or upgradeFlags.Trail
 		setLoop("AutoUpgrade", active, intervalOf("Upgrade", function() return state.upgradeDelay end), upgradeTick)
 	end
 
@@ -1380,6 +1464,49 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 	addToggle(progressTab, "AutoClaim", {Name = "Auto Claim Rewards", Description = "Claims the daily reward, session gifts and discovery rewards when available.", Flag = "wb_auto_claim", CurrentValue = false, Callback = function(value)
 		applyClaim(value)
 	end})
+	addToggle(progressTab, "AutoBuyTrail", {Name = "Auto Buy Trails", Description = "Buys the cheapest trail you do not own yet when affordable.", Flag = "wb_up_trail", CurrentValue = false, Callback = function(value)
+		upgradeFlags.Trail = value
+		applyUpgrades()
+	end})
+	progressTab:CreateSection({Name = "Selling", Description = "Irreversible: sells loose pets that are not in your pen"})
+	progressTab:CreateDropdown({Name = "Sell Rarity", Description = "Only loose pets of the selected rarities are sold. Select none to sell nothing.", Options = GameData.RarityOrder, CurrentOption = GameData.RarityOrder[1], MultipleOptions = true, Flag = "wb_sell_rarity", Callback = function(option)
+		local chosen = {}
+		if type(option) == "table" then
+			for name, selected in pairs(option) do
+				if selected == true and GameData.Species.RarityRank[name] then
+					chosen[name] = true
+				end
+			end
+		end
+		state.sellRarities = chosen
+	end})
+	progressTab:CreateToggle({Name = "Only Sell When Pen Full", Description = "Sells only while your pen has no free capacity.", Flag = "wb_sell_full", CurrentValue = true, Callback = function(value)
+		state.sellOnlyWhenFull = value
+	end})
+	local sellToggle
+	sellToggle = addToggle(progressTab, "AutoSell", {Name = "Auto Sell Loose Pets", Description = "Warning: sells pets permanently. Asks for confirmation each time it is turned on.", CurrentValue = false, Callback = function(value)
+		if not value then
+			applySell(false)
+			return
+		end
+		Gui:ConfirmationAction({Title = "Auto Sell", Message = "Sell loose pets of the selected rarities automatically? This cannot be undone.", ConfirmText = "Enable", CancelText = "Cancel", OnConfirm = function()
+			applySell(true)
+		end, OnCancel = function()
+			if sellToggle then
+				pcall(sellToggle.Set, false)
+			end
+		end})
+	end})
+	local sellDebounce = 0
+	progressTab:CreateButton({Name = "Sell Loose Pets Now", Description = "Sells loose pets of the selected rarities once, after confirmation.", Interact = "Sell", Callback = function()
+		if os.clock() - sellDebounce < 2 then
+			return
+		end
+		sellDebounce = os.clock()
+		Gui:ConfirmationAction({Title = "Sell Pets", Message = "Sell loose pets of the selected rarities now? This cannot be undone.", ConfirmText = "Sell", CancelText = "Cancel", OnConfirm = function()
+			sellTick()
+		end})
+	end})
 	progressTab:CreateSlider({Name = "Upgrade Delay", Description = "Seconds between upgrade checks.", Range = {1, 30}, Increment = 1, CurrentValue = 2, Suffix = "s", Flag = "wb_up_delay", Callback = function(value)
 		state.upgradeDelay = value
 	end})
@@ -1387,7 +1514,7 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 		state.claimDelay = value
 	end})
 
-	local moduleOrder = {"AutoClaim", "AutoUpgradePen", "AutoUpgradeSpeed", "AutoHatch", "AutoPlace", "AutoPickup", "AutoEquip", "AutoTrain"}
+	local moduleOrder = {"AutoClaim", "AutoUpgradePen", "AutoUpgradeSpeed", "AutoBuyTrail", "AutoHatch", "AutoPlace", "AutoPickup", "AutoEquip", "AutoTrain"}
 
 	local function applyMaster(active)
 		for _, key in ipairs(moduleOrder) do
@@ -1498,7 +1625,7 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 	for _, entry in ipairs({
 		{"Auto Train Tap", "Needs tap ids from server events; not verified."},
 		{"Auto Fuse", "Fuse arguments are not fully verified."},
-		{"Auto Sell Pets", "SellMany argument shape is not verified."},
+		{"Auto Event Ask", "EventAsk purpose and arguments are not found in the files."},
 		{"Auto Xmas Doors", "Door availability rules are not fully verified."}
 	}) do
 		experimentalTab:CreateToggle({Name = entry[1], Description = "Warning: " .. entry[2] .. " Notify only.", CurrentValue = false, Callback = function(value)
