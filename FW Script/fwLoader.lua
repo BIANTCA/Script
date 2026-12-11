@@ -1,10 +1,7 @@
 local Players = game:GetService("Players")
-local TeleportService = game:GetService("TeleportService")
-local HttpService = game:GetService("HttpService")
 local localPlayer = Players.LocalPlayer
 
 local BULB_URL = "https://pastebin.com/raw/2BGUWvbd"
-local LOADER_URL = "https://raw.githubusercontent.com/BIANTCA/Script/refs/heads/main/FW%20Script/fwLoader.lua"
 
 local ALL_GAMES = loadstring(game:HttpGet("https://raw.githubusercontent.com/BIANTCA/Script/refs/heads/main/FW%20Script/games.lua"))()
 
@@ -26,7 +23,7 @@ end
 local Gui = loadstring(game:HttpGet(BULB_URL))()
 local Window = Gui:Init({
     Name = "Hub Loader",
-    Subtitle = currentGame and ("Detected: " .. currentGame.Name) or "Teleport Hub",
+    Subtitle = currentGame and ("Detected: " .. currentGame.Name) or "Hub Loader",
     FolderName = "BulbConfigs",
     FileName = "HubLoader.json",
     Size = UDim2.new(0, 520, 0, 460),
@@ -45,14 +42,10 @@ end
 local function showVersionDialog(g)
     Gui:ConfirmationAction({
         Title = "Higher version needed",
-        Message = g.Name .. "Script Version " .. tostring(g.Version) .. " or higher.\nYour GUI version is " .. tostring(GUI_VERSION) .. ".\nPlease update the GUI to use this script.",
+        Message = g.Name .. " requires version " .. tostring(g.Version) .. " or higher.\nYour GUI version is " .. tostring(GUI_VERSION) .. ".\nPlease update the GUI to use this script.",
         ConfirmText = "OK",
         Single = true,
     })
-end
-
-local function buildPostTeleportScript()
-    return ("loadstring(game:HttpGet(%q))()"):format(LOADER_URL)
 end
 
 local function loadFramework(g)
@@ -82,108 +75,6 @@ local function loadFramework(g)
         warn("[Hub] " .. tostring(err))
     end
 end
-
-local function teleportTo(g)
-    if needsHigherVersion(g) then
-        showVersionDialog(g)
-        return
-    end
-    local pid = g.PlaceId
-    if not pid then
-        notify("Teleport", "No PlaceId for " .. g.Name, 3)
-        return
-    end
-    if game.PlaceId == pid then
-        notify("Teleport", "You are already in " .. g.Name, 3)
-        return
-    end
-    if LOADER_URL == "" then
-        notify("Teleport", "LOADER_URL is empty. The hub will not reload after teleport.", 5)
-    elseif type(queue_on_teleport) == "function" then
-        pcall(queue_on_teleport, buildPostTeleportScript())
-    end
-    notify("Teleport", "Joining " .. g.Name .. "...", 3)
-    local ok, err = pcall(function()
-        TeleportService:Teleport(pid, localPlayer)
-    end)
-    if not ok then
-        notify("Teleport", "Failed: " .. tostring(err), 5)
-    end
-end
-
-local descCache = {}
-local function fetchAllDescriptions()
-    local ids = {}
-    for _, g in ipairs(GAMES) do
-        if g.GameId and not (g.Description and g.Description ~= "") then
-            table.insert(ids, tostring(g.GameId))
-        end
-    end
-    if #ids == 0 then return end
-    local ok, res = pcall(function()
-        local raw = game:HttpGet("https://games.roblox.com/v1/games?universeIds=" .. table.concat(ids, ","))
-        return HttpService:JSONDecode(raw)
-    end)
-    if ok and res and res.data then
-        for _, d in ipairs(res.data) do
-            descCache[d.id] = d.description
-        end
-    end
-end
-
-local function getDescription(g)
-    if g.Description and g.Description ~= "" then
-        return g.Description
-    end
-    local d = descCache[g.GameId]
-    if d and d ~= "" then
-        return d
-    end
-    return "No description available."
-end
-
-local paragraphs = {}
-
-for _, g in ipairs(GAMES) do
-    local isCurrent = (g == currentGame)
-
-    Gui:CreateSettingsSection({
-        Name = g.Name .. (isCurrent and "  [CURRENT]" or ""),
-        Description = "GameId " .. tostring(g.GameId) .. "  | Script Version " .. tostring(g.Version),
-        Expanded = false,
-    })
-
-    local _, titleLabel, _, para = Gui:CreateSettingsParagraph({
-        Title = "",
-        Content = "Loading description...",
-        NoTranslate = true,
-    })
-    if titleLabel and titleLabel.Parent then
-        titleLabel.Parent.Visible = false
-    end
-    paragraphs[#paragraphs + 1] = { game = g, para = para }
-
-    Gui:CreateSettingsButton({
-        Name = isCurrent and "Run script" or "Teleport and run script",
-        Interact = "Execute",
-        Callback = function()
-            if isCurrent then
-                loadFramework(g)
-            else
-                teleportTo(g)
-            end
-        end,
-    })
-end
-
-Gui:EndSection({ Parent = Gui.SettingsContent })
-
-task.spawn(function()
-    fetchAllDescriptions()
-    for _, p in ipairs(paragraphs) do
-        p.para:SetContent(getDescription(p.game))
-    end
-end)
 
 local function loadRemote(url, retries)
     local lastErr = "Unknown error"
