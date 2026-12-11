@@ -30,7 +30,7 @@ local Window = Gui:Init({
     Size = UDim2.new(0, 520, 0, 460),
 })
 
-local GUI_VERSION = tonumber(Gui:GetAvtiveVersion()) or 0
+local GUI_VERSION = tonumber(Gui:GetActiveVersion()) or 0
 
 local function notify(title, content, duration)
     Gui:Notify({ Title = title, Content = content, Duration = duration or 3 })
