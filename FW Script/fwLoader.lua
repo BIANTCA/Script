@@ -1,4 +1,5 @@
 local Players = game:GetService("Players")
+local MarketplaceService = game:GetService("MarketplaceService")
 
 local BULB_URL = "https://pastebin.com/raw/2BGUWvbd"
 local BASE_LINK = "https://raw.githubusercontent.com/BIANTCA/Script/refs/heads/main/FW%20Script/"
@@ -15,12 +16,24 @@ do
     end
 end
 
+local gameName = "Universal"
+if frameworkSrc then
+    local ok, info = pcall(function()
+        return MarketplaceService:GetProductInfo(game.PlaceId)
+    end)
+    if ok and type(info) == "table" and info.Name then
+        gameName = info.Name
+    else
+        gameName = "Game " .. tostring(game.GameId)
+    end
+end
+
 local Gui = loadstring(game:HttpGet(BULB_URL))()
 
 local Window = Gui:Init({
     Name = "Majapahit",
-    Version = 6,
-    Subtitle = frameworkSrc and ("Detected: " .. tostring(game.GameId)) or "Universal",
+    Version = 0,
+    Subtitle = gameName,
     FolderName = "BulbConfigs",
     FileName = "HubLoader.json",
     Size = UDim2.new(0, 520, 0, 460),
@@ -93,7 +106,6 @@ local function loadUniversalTab()
     end)
 end
 
--- Alur utama
 if frameworkSrc then
     task.spawn(function()
         task.wait(1)
