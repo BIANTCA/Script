@@ -5,12 +5,28 @@ local localPlayer = Players.LocalPlayer
 
 local BULB_URL = "https://pastebin.com/raw/C9tXbV8h"
 local LOADER_URL = "https://raw.githubusercontent.com/BIANTCA/Script/refs/heads/main/FW%20Script/fwLoader.lua"
+local GAMES_URL = "https://raw.githubusercontent.com/BIANTCA/Script/refs/heads/main/FW%20Script/games.lua"
 
-local ALL_GAMES = loadstring(game:HttpGet("https://raw.githubusercontent.com/BIANTCA/Script/refs/heads/main/FW%20Script/games.lua"))()
+local okGames, ALL_GAMES = pcall(function()
+    return loadstring(game:HttpGet(GAMES_URL))()
+end)
+if not okGames or type(ALL_GAMES) ~= "table" then
+    warn("[Hub] Failed to load games list: " .. tostring(ALL_GAMES))
+    ALL_GAMES = {}
+end
+
+local Gui = loadstring(game:HttpGet(BULB_URL))()
+
+-- Versi GUI 0 = mode bebas: semua game dimuat tanpa batasan versi
+local okVer, guiVer = pcall(function()
+    return Gui:GetGuiVersion()
+end)
+local GUI_VERSION = okVer and tonumber(guiVer) or 0
+local UNLIMITED = GUI_VERSION == 0
 
 local GAMES = {}
 for _, g in ipairs(ALL_GAMES) do
-    if (tonumber(g.Version) or 0) > 0 then
+    if UNLIMITED or (tonumber(g.Version) or 0) > 0 then
         table.insert(GAMES, g)
     end
 end
@@ -23,7 +39,6 @@ for _, g in ipairs(GAMES) do
     end
 end
 
-local Gui = loadstring(game:HttpGet(BULB_URL))()
 local Window = Gui:Init({
     Name = "Hub Loader",
     Subtitle = currentGame and ("Detected: " .. currentGame.Name) or "Teleport Hub",
@@ -32,14 +47,12 @@ local Window = Gui:Init({
     Size = UDim2.new(0, 520, 0, 460),
 })
 
--- GetGuiVersion hanya mengembalikan versi GUI (GetVersion mengembalikan 3 nilai)
-local GUI_VERSION = tonumber(Gui:GetGuiVersion()) or 6
-
 local function notify(title, content, duration)
     Gui:Notify({ Title = title, Content = content, Duration = duration or 3 })
 end
 
 local function needsHigherVersion(g)
+    if UNLIMITED then return false end
     return (tonumber(g.Version) or 0) > GUI_VERSION
 end
 
