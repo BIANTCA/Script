@@ -18,6 +18,15 @@ end
 
 local Gui = loadstring(game:HttpGet(BULB_URL))()
 
+local Window = Gui:Init({
+    Name = "Hub Loader",
+    Version = 0,
+    Subtitle = currentGame and ("Detected: " .. currentGame.Name) or "Teleport Hub",
+    FolderName = "BulbConfigs",
+    FileName = "HubLoader.json",
+    Size = UDim2.new(0, 520, 0, 460),
+})
+
 -- Pakai versi script (mis. 6.9), bukan versi GUI
 local okVer, scriptVer = pcall(function()
     return Gui:GetActiveVersion()
@@ -46,15 +55,6 @@ for _, g in ipairs(GAMES) do
         break
     end
 end
-
-local Window = Gui:Init({
-    Name = "Hub Loader",
-    Version = 0,
-    Subtitle = currentGame and ("Detected: " .. currentGame.Name) or "Teleport Hub",
-    FolderName = "BulbConfigs",
-    FileName = "HubLoader.json",
-    Size = UDim2.new(0, 520, 0, 460),
-})
 
 local function notify(title, content, duration)
     Gui:Notify({ Title = title, Content = content, Duration = duration or 3 })
