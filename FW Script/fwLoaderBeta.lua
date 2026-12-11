@@ -20,11 +20,11 @@ local Gui = loadstring(game:HttpGet(BULB_URL))()
 
 -- Pakai versi script (mis. 6.9), bukan versi GUI
 local okVer, scriptVer = pcall(function()
-    return Gui:GetScriptVersion()
+    return Gui:GetActiveVersion()
 end)
 if not okVer then
     okVer, scriptVer = pcall(function()
-        return Gui.GetScriptVersion()
+        return Gui.GetActiveVersion()
     end)
 end
 local SCRIPT_VERSION = okVer and tonumber(scriptVer) or 0
