@@ -10,7 +10,7 @@ local ALL_GAMES = loadstring(game:HttpGet("https://raw.githubusercontent.com/BIA
 
 local GAMES = {}
 for _, g in ipairs(ALL_GAMES) do
-    if (tonumber(g.Version) or 0) > 0 then
+    if (tonumber(g.Version) or 0) > 1 then
         table.insert(GAMES, g)
     end
 end
