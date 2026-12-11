@@ -199,7 +199,6 @@ GameData.Eggs = {
 {index = 25, key = "TridentEgg", name = "Trident", slot = 41, price = 110000000000, world = 5},
 {index = 26, key = "PoseidonEgg", name = "Poseidon", slot = 43, price = 0, world = 5, robux = true}
 }
-
 GameData.Treadmills = {
 {index = 1, boost = 1, rebirths = 0, world = 1},
 {index = 2, boost = 3, rebirths = 1, world = 1},
@@ -458,7 +457,6 @@ else
 return GameData.Formulas.hasBit(owned1 or 0, index)
 end
 end
-
 RemoteSchema = {
 {path = "ReplicatedStorage.RemoteEvents.Analytics", kind = "RemoteEvent", params = {{name = "event", type = "string"}, {name = "value", type = "number", optional = true}}, minInterval = 0.5, status = "verified"},
 {path = "ReplicatedStorage.RemoteEvents.LeaveTreadmill", kind = "RemoteEvent", params = {}, minInterval = 0.5, status = "verified"},
@@ -590,6 +588,12 @@ for _, schema in ipairs(RemoteSchema) do
 local parts = string.split(schema.path, ".")
 local remoteName = parts[#parts]
 local remote = remoteFolder:FindFirstChild(remoteName)
+if not remote then
+local ok, found = pcall(function()
+return remoteFolder:WaitForChild(remoteName, 0.5)
+end)
+if ok then remote = found end
+end
 if remote then
 remotes[remoteName] = remote
 resolvedCount = resolvedCount + 1
@@ -717,9 +721,10 @@ end
 local function nextPlaytimeReward()
 local claimed = getPlaytimeClaimed()
 local sessionStart = getSessionStart()
-local elapsed = os.clock()
+if sessionStart <= 0 then return nil end
 local serverTime = Workspace:GetServerTimeNow()
 local sessionElapsed = serverTime - sessionStart
+if sessionElapsed < 0 then return nil end
 for _, reward in ipairs(GameData.PlaytimeRewards) do
 if GameData.Formulas.hasBit(claimed, reward.slot) then continue end
 if reward.minutes * 60 <= sessionElapsed then
@@ -764,7 +769,6 @@ if ownsPass("hatch16") then return 16 end
 if ownsPass("hatch8") then return 8 end
 return 3
 end
-
 function Framework.AddScript(Window, Gui)
 resolveRemotes()
 local foundMsg = "Remotes: " .. resolvedCount .. " found"
@@ -939,16 +943,22 @@ local egg = bestHatchableEgg()
 if not egg then return end
 local count = getMultiHatchCount()
 local wins = getWins()
-if wins < egg.price * count then return end
+local affordable = math.floor(wins / egg.price)
+if affordable <= 0 then return end
+count = math.min(count, affordable)
 local petsJson = getPlayerAttr("Pets") or "{}"
 local ok, pets = pcall(HttpService.JSONDecode, HttpService, petsJson)
-if not ok or type(pets) ~= "table" then return end
+if ok and type(pets) == "table" then
 local totalPets = 0
 for _, c in pairs(pets) do
 if type(c) == "number" then totalPets = totalPets + c end
 end
 local _, maxPets = GameData.Formulas.petLimits(ownsPass("equip3"), ownsPass("storage100"))
-if totalPets >= maxPets then return end
+local room = maxPets - totalPets
+if room <= 0 then return end
+count = math.min(count, room)
+end
+if count <= 0 then return end
 fire(remotes.Hatch, egg.index, count)
 end)
 end
