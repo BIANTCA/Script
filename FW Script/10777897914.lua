@@ -945,6 +945,23 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 		return nil
 	end
 
+	local function settleOnGround(job)
+		local deadline = os.clock() + 2.5
+		while os.clock() < deadline and not job.cancelled do
+			local _, humanoid, root = getCharacter()
+			if not humanoid then
+				return false
+			end
+			if humanoid.FloorMaterial ~= Enum.Material.Air then
+				task.wait(0.15)
+				return true
+			end
+			root.AssemblyLinearVelocity = Vector3.zero
+			task.wait(0.1)
+		end
+		return false
+	end
+
 	local function pickupJobRun(job)
 		local folder = resolve(ReplicatedStorage, "WildboundState", "Creatures")
 		local creature = folder and folder:FindFirstChild(job.key)
@@ -960,7 +977,15 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 			blacklist[job.key] = os.clock() + 10
 			return false
 		end
-		local ok = act("PickUp", job.key)
+		settleOnGround(job)
+		local ok, result = act("PickUp", job.key)
+		if not ok and result and (result.err == "in_air" or result.err == "too_far") then
+			settleOnGround(job)
+			ok, result = act("PickUp", job.key)
+		end
+		if not ok and result and result.err then
+			notifyOnce("pickup_" .. tostring(result.err), "Pickup Failed", tostring(result.err))
+		end
 		blacklist[job.key] = os.clock() + (ok and 3 or 12)
 		if ok then
 			local back = targetPosition("Own Pen")
