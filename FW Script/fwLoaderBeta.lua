@@ -20,7 +20,7 @@ local Gui = loadstring(game:HttpGet(BULB_URL))()
 
 local Window = Gui:Init({
     Name = "Majapahit",
-    Version = 6,
+    Version = 0,
     Subtitle = currentGame and ("Detected: " .. currentGame.Name) or "Teleport Hub",
     FolderName = "BulbConfigs",
     FileName = "HubLoader.json",
