@@ -8,6 +8,7 @@ function Framework.AddScript(Window, Gui)
 	local UserInputService = game:GetService("UserInputService")
 	local PathfindingService = game:GetService("PathfindingService")
 	local Workspace = game:GetService("Workspace")
+	local RunService = game:GetService("RunService")
 	local LocalPlayer = Players.LocalPlayer
 
 local GameData = {
@@ -179,7 +180,10 @@ SnowMissions = {KINDS={"bank","level","tier","train","hit","trap"}}
 		SpotSpacingExtra = 3,
 		PickupStandOffset = 3,
 		JobTimeout = 40,
-		PickupJobTimeout = 45,
+		PickupJobTimeout = 120,
+		ChaseSeconds = 30,
+		PickupReach = 8,
+		PickupAttempts = 4,
 		MaxMethodSwitches = 5,
 		MinTweenSpeed = 16
 	}
@@ -223,10 +227,11 @@ SnowMissions = {KINDS={"bank","level","tier","train","hit","trap"}}
 		arriveDistance = 4,
 		moveTimeout = 15,
 		returnToOrigin = false,
-		pickupRarities = {},
-		sellRarities = {},
+		pickupRarity = nil,
+		sellRarity = nil,
+		pickupStatus = "Idle",
+		lastPickupError = "None",
 		sellOnlyWhenFull = true,
-		awaitingBase = nil,
 		useWalkSpeed = true,
 		maxLoose = 3,
 		trainSeconds = 30,
@@ -430,61 +435,104 @@ SnowMissions = {KINDS={"bank","level","tier","train","hit","trap"}}
 		return sign .. whole .. rest
 	end
 
-	local function optionList(option)
-		local list = {}
-		if type(option) == "string" then
-			if option ~= "" then
-				table.insert(list, option)
-			end
-		elseif type(option) == "table" then
-			for key, value in pairs(option) do
-				if type(key) == "string" and value == true then
-					table.insert(list, key)
-				elseif type(key) == "number" and type(value) == "string" then
-					table.insert(list, value)
-				end
-			end
-		end
-		return list
+	local tierLookup = {}
+	for _, tier in ipairs(GameData.Species.Tiers) do
+		tierLookup[string.lower(tier)] = tier
+	end
+	for internal, display in pairs(GameData.Species.TierNames) do
+		tierLookup[string.lower(display)] = internal
 	end
 
-	local function firstOption(option, allowed, fallback)
-		for _, name in ipairs(optionList(option)) do
-			if table.find(allowed, name) then
-				return name
-			end
+	local function normalizeTier(value)
+		if type(value) == "number" then
+			return GameData.Species.Tiers[math.floor(value)]
 		end
-		return fallback
-	end
-
-	local function raritySet(option)
-		local chosen = {}
-		for _, name in ipairs(optionList(option)) do
-			if GameData.Species.RarityRank[name] then
-				chosen[name] = true
-			end
-		end
-		return chosen
-	end
-
-	local function effectiveTier(speciesKey, rarityAttribute)
-		local pet = rosterByKey[speciesKey]
-		if pet and GameData.Species.RarityRank[pet.tier] then
-			return pet.tier
-		end
-		if GameData.Species.RarityRank[rarityAttribute] then
-			return rarityAttribute
+		if type(value) == "string" then
+			return tierLookup[string.lower(value)]
 		end
 		return nil
 	end
 
+	local function tierDisplay(tier)
+		if not tier then
+			return "Any"
+		end
+		return GameData.Species.TierNames[tier] or tier
+	end
+
+	local PickupRarityOptions = {"Any"}
+	local SellRarityOptions = {"None"}
+	for _, tier in ipairs(GameData.Species.Tiers) do
+		table.insert(PickupRarityOptions, tierDisplay(tier))
+		table.insert(SellRarityOptions, tierDisplay(tier))
+	end
+
+	local function singleOption(option)
+		if type(option) ~= "table" then
+			return option
+		end
+		if option[1] ~= nil then
+			return option[1]
+		end
+		for key, selected in pairs(option) do
+			if selected == true then
+				return key
+			end
+		end
+		return nil
+	end
+
+	local function firstOption(option, allowed, fallback)
+		local value = singleOption(option)
+		if type(value) == "string" and table.find(allowed, value) then
+			return value
+		end
+		return fallback
+	end
+
+	local function tierFromOption(option)
+		return normalizeTier(singleOption(option))
+	end
+
+	local tierAttributes = {"Rarity", "Tier", "rarity", "tier", "Rar", "rar"}
+
+	local function creatureTier(creature)
+		for _, attribute in ipairs(tierAttributes) do
+			local tier = normalizeTier(creature:GetAttribute(attribute))
+			if tier then
+				return tier
+			end
+		end
+		local species = creature:GetAttribute("Species") or creature:GetAttribute("species") or creature:GetAttribute("Sp")
+		local pet = rosterByKey[species]
+		if pet then
+			return normalizeTier(pet.tier)
+		end
+		return nil
+	end
+
+	local function petTier(pet)
+		local tier = normalizeTier(pet.rar) or normalizeTier(pet.rarity) or normalizeTier(pet.tier)
+		if tier then
+			return tier
+		end
+		local roster = rosterByKey[pet.sp]
+		return roster and normalizeTier(roster.tier) or nil
+	end
+
 	local function rarityAllowed(creature)
-		local chosen = state.pickupRarities
-		if next(chosen) == nil then
+		if not state.pickupRarity then
 			return true
 		end
-		local tier = effectiveTier(creature:GetAttribute("Species"), creature:GetAttribute("Rarity"))
-		return tier ~= nil and chosen[tier] == true
+		return creatureTier(creature) == state.pickupRarity
+	end
+
+	local function travelSpeed(humanoid)
+		local speed = state.tweenSpeed
+		if state.useWalkSpeed and humanoid then
+			speed = humanoid.WalkSpeed
+		end
+		return math.max(Config.MinTweenSpeed, tonumber(speed) or Config.MinTweenSpeed)
 	end
 
 	local function creatureFolder()
@@ -659,11 +707,7 @@ SnowMissions = {KINDS={"bank","level","tier","train","hit","trap"}}
 				return false
 			end
 			local distance = (currentRoot.Position - position).Magnitude
-			local speed = state.tweenSpeed
-			if state.useWalkSpeed and currentHumanoid then
-				speed = currentHumanoid.WalkSpeed
-			end
-			speed = math.max(Config.MinTweenSpeed, tonumber(speed) or Config.MinTweenSpeed)
+			local speed = travelSpeed(currentHumanoid)
 			local duration = math.max(0.05, distance / speed)
 			local orientation = currentRoot.CFrame - currentRoot.CFrame.Position
 			local tween = TweenService:Create(currentRoot, TweenInfo.new(duration, Enum.EasingStyle.Linear), {CFrame = CFrame.new(position) * orientation})
@@ -1111,51 +1155,149 @@ SnowMissions = {KINDS={"bank","level","tier","train","hit","trap"}}
 		return false
 	end
 
+	local function horizontalDistance(a, b)
+		return Vector3.new(a.X - b.X, 0, a.Z - b.Z).Magnitude
+	end
+
+	local function stepToward(root, goal, speed, deltaTime)
+		local offset = goal - root.Position
+		local distance = offset.Magnitude
+		if distance < 0.05 then
+			return
+		end
+		local step = math.min(distance, speed * deltaTime)
+		local orientation = root.CFrame - root.CFrame.Position
+		root.CFrame = CFrame.new(root.Position + offset.Unit * step) * orientation
+		root.AssemblyLinearVelocity = Vector3.zero
+	end
+
+	local function chaseCreature(job, name)
+		stopMovement()
+		local token = movementToken
+		local deadline = os.clock() + Config.ChaseSeconds
+		local lastIssue = 0
+		local lastProgress = os.clock()
+		local bestDistance = math.huge
+		local fallbackTween = false
+		while os.clock() < deadline and not job.cancelled and not unloaded and token == movementToken do
+			local folder = creatureFolder()
+			local creature = folder and folder:FindFirstChild(name)
+			if not creature or creature:GetAttribute("Fetched") == true then
+				return false, "gone"
+			end
+			if not rarityAllowed(creature) then
+				return false, "filtered"
+			end
+			local position = creaturePosition(creature)
+			local _, humanoid, root = getCharacter()
+			if not position or not root then
+				return false, "lost"
+			end
+			local flat = horizontalDistance(root.Position, position)
+			if flat <= Config.PickupReach and math.abs(root.Position.Y - position.Y) <= 12 then
+				pcall(function()
+					humanoid:MoveTo(root.Position)
+				end)
+				return true
+			end
+			if flat < bestDistance - 1 then
+				bestDistance = flat
+				lastProgress = os.clock()
+			end
+			local goal = position + Vector3.new(0, standOffset(), 0)
+			local method = state.method
+			if method == "Teleport" then
+				local orientation = root.CFrame - root.CFrame.Position
+				root.CFrame = CFrame.new(goal) * orientation
+				root.AssemblyLinearVelocity = Vector3.zero
+				task.wait(0.1)
+			elseif method == "Tween" or fallbackTween then
+				local deltaTime = RunService.Heartbeat:Wait()
+				stepToward(root, goal, travelSpeed(humanoid), math.min(deltaTime, 0.1))
+			else
+				if os.clock() - lastIssue >= 0.25 then
+					lastIssue = os.clock()
+					humanoid:MoveTo(position)
+				end
+				if os.clock() - lastProgress > state.moveTimeout then
+					fallbackTween = true
+				end
+				task.wait(0.1)
+			end
+		end
+		return false, "timeout"
+	end
+
+	local function deliverCarried(job)
+		local _, area = getOwnPen()
+		if not area then
+			notifyOnce("no_pen", "Pen Missing", "Your pen area was not found")
+			return false
+		end
+		if not goToPen(job, area) or job.cancelled then
+			return false
+		end
+		local data, store = getData()
+		if data and store and store.carry == false then
+			return true
+		end
+		local placed = tryPlace({kind = "carry"}, area)
+		if not placed then
+			placeFailUntil = os.clock() + 8
+		end
+		return placed
+	end
+
 	local function pickupJobRun(job)
+		job.phase = "chase"
 		if not pickupStillValid(job.key) then
 			return false
 		end
-		local folder = creatureFolder()
-		local creature = folder and folder:FindFirstChild(job.key)
-		local position = creature and creaturePosition(creature)
-		if not position then
-			return false
+		local picked = false
+		local attempts = 0
+		while not picked and not job.cancelled and attempts < Config.PickupAttempts do
+			state.pickupStatus = "Chasing " .. tostring(job.key)
+			local near, reason = chaseCreature(job, job.key)
+			if not near then
+				if reason == "timeout" or reason == "lost" then
+					blacklist[job.key] = os.clock() + 10
+				end
+				state.pickupStatus = "Target " .. tostring(reason)
+				return false
+			end
+			attempts += 1
+			local _, humanoid = getCharacter()
+			if humanoid and humanoid.FloorMaterial == Enum.Material.Air then
+				settleOnGround(job)
+			end
+			if job.cancelled then
+				return false
+			end
+			local ok, result = act("PickUp", job.key)
+			if ok then
+				picked = true
+			else
+				local err = tostring(result and result.err or "unknown")
+				state.lastPickupError = err
+				if err ~= "too_far" and err ~= "in_air" then
+					blacklist[job.key] = os.clock() + 15
+					state.pickupStatus = "Pickup refused"
+					return false
+				end
+				task.wait(0.15)
+			end
 		end
-		local stand = position + Vector3.new(0, standOffset(), 0)
-		local arrived = moveTo(stand, {job = job, arrive = Config.PickupStandOffset})
-		if job.cancelled then
-			return false
-		end
-		if not arrived then
+		if not picked then
 			blacklist[job.key] = os.clock() + 10
 			return false
 		end
-		if not pickupStillValid(job.key) then
-			return false
-		end
-		settleOnGround(job)
-		if job.cancelled then
-			return false
-		end
-		local ok, result = act("PickUp", job.key)
-		if not ok and result and (result.err == "in_air" or result.err == "too_far") then
-			settleOnGround(job)
-			ok, result = act("PickUp", job.key)
-		end
-		if not ok and result and result.err then
-			notifyOnce("pickup_" .. tostring(result.err), "Pickup Failed", tostring(result.err))
-		end
-		blacklist[job.key] = os.clock() + (ok and 3 or 12)
-		if ok then
-			local back = targetPosition("Own Pen")
-			if back then
-				state.awaitingBase = os.clock()
-				if not job.cancelled then
-					moveTo(back, {job = job, arrive = 6})
-				end
-			end
-		end
-		return ok
+		blacklist[job.key] = os.clock() + 5
+		job.phase = "deliver"
+		state.pickupStatus = "Delivering to pen"
+		stopMovement()
+		local delivered = deliverCarried(job)
+		state.pickupStatus = delivered and "Delivered" or "Delivery pending"
+		return true
 	end
 
 	local function trainJobRun(job)
@@ -1188,23 +1330,23 @@ SnowMissions = {KINDS={"bank","level","tier","train","hit","trap"}}
 	end
 
 	local function pickupTick()
-		if state.awaitingBase then
-			local _, area = getOwnPen()
-			if not getCharacter() or os.clock() - state.awaitingBase > 120 or (area and insidePen(area)) then
-				state.awaitingBase = nil
-			else
-				return
-			end
-		end
 		local data, store = getData()
 		if not data then
 			notifyOnce("no_store", "Game Data", "Client store not readable; pickup runs without carry and loose-egg checks")
 		elseif store.carry == true or looseCount(data) >= state.maxLoose then
+			if os.clock() >= placeFailUntil and nextLooseItem() then
+				state.pickupStatus = store.carry == true and "Delivering carried egg" or "Placing loose eggs"
+				submitJob({owner = "Place", key = "place", priority = Priority.Place, run = placeJobRun})
+			else
+				state.pickupStatus = "Waiting: pen full or place failed"
+			end
 			return
 		end
 		local id = findEggTarget()
 		if id then
 			submitJob({owner = "Pickup", key = id, priority = Priority.Pickup, keepPosition = true, timeout = Config.PickupJobTimeout, run = pickupJobRun})
+		elseif not (currentJob and currentJob.owner == "Pickup") then
+			state.pickupStatus = "No egg found for " .. tierDisplay(state.pickupRarity)
 		end
 	end
 
@@ -1283,12 +1425,10 @@ SnowMissions = {KINDS={"bank","level","tier","train","hit","trap"}}
 	end
 
 	local function sellAllowed(pet)
-		local chosen = state.sellRarities
-		if next(chosen) == nil then
+		if not state.sellRarity then
 			return false
 		end
-		local tier = effectiveTier(pet.sp, pet.rar)
-		return tier ~= nil and chosen[tier] == true
+		return petTier(pet) == state.sellRarity
 	end
 
 	local function collectSellList()
@@ -1437,21 +1577,21 @@ SnowMissions = {KINDS={"bank","level","tier","train","hit","trap"}}
 		selectedTarget = firstOption(option, TeleportTargets, "Own Pen")
 	end
 
-	local function applyPickupRarities(option)
-		state.pickupRarities = raritySet(option)
+	local function applyPickupRarity(option)
+		state.pickupRarity = tierFromOption(option)
 		for index = #queue, 1, -1 do
 			local job = queue[index]
 			if job.owner == "Pickup" and not pickupStillValid(job.key) then
 				table.remove(queue, index)
 			end
 		end
-		if currentJob and currentJob.owner == "Pickup" and not currentJob.cancelled and not state.awaitingBase and not pickupStillValid(currentJob.key) then
+		if currentJob and currentJob.owner == "Pickup" and currentJob.phase ~= "deliver" and not currentJob.cancelled and not pickupStillValid(currentJob.key) then
 			currentJob.cancelled = true
 		end
 	end
 
-	local function applySellRarities(option)
-		state.sellRarities = raritySet(option)
+	local function applySellRarity(option)
+		state.sellRarity = tierFromOption(option)
 	end
 
 	local function lineList(entries)
@@ -1611,11 +1751,13 @@ SnowMissions = {KINDS={"bank","level","tier","train","hit","trap"}}
 			local okState, value = pcall(object.State)
 			if okState and value ~= nil then
 				initial = value
-			elseif config.MultipleOptions then
-				initial = {}
 			end
-		elseif config.MultipleOptions then
-			initial = {}
+		end
+		if not table.find(config.Options, singleOption(initial)) then
+			initial = config.CurrentOption
+			if type(object) == "table" and type(object.Set) == "function" then
+				pcall(object.Set, object, initial)
+			end
 		end
 		pcall(apply, initial)
 		return object
@@ -1655,7 +1797,7 @@ SnowMissions = {KINDS={"bank","level","tier","train","hit","trap"}}
 	farmTab:CreateToggle({Name = "Place Pets Too", Description = "Also places loose hatched pets while the pen has free capacity.", Flag = "wb_place_pets", CurrentValue = true, Callback = function(value)
 		state.placePets = value == true
 	end})
-	addDropdown(farmTab, {Name = "Pickup Rarity", Description = "Only the selected rarities are picked up. Select none to allow every rarity.", Options = GameData.RarityOrder, CurrentOption = GameData.RarityOrder[1], MultipleOptions = true, Flag = "wb_pickup_rarity"}, applyPickupRarities)
+	addDropdown(farmTab, {Name = "Pickup Rarity", Description = "Only eggs of this rarity are picked up. Any picks up every rarity.", Options = PickupRarityOptions, CurrentOption = "Any", MultipleOptions = false, Flag = "wb_pickup_rarity_single"}, applyPickupRarity)
 	farmTab:CreateSlider({Name = "Farm Delay", Description = "Seconds between farm decisions.", Range = {0.25, 5}, Increment = 0.25, CurrentValue = 1, Suffix = "s", Flag = "wb_farm_delay", Callback = function(value)
 		state.farmDelay = tonumber(value) or 1
 	end})
@@ -1693,7 +1835,7 @@ SnowMissions = {KINDS={"bank","level","tier","train","hit","trap"}}
 		applyUpgrades()
 	end})
 	progressTab:CreateSection({Name = "Selling", Description = "Irreversible: sells loose pets that are not in your pen"})
-	addDropdown(progressTab, {Name = "Sell Rarity", Description = "Only loose pets of the selected rarities are sold. Select none to sell nothing.", Options = GameData.RarityOrder, CurrentOption = GameData.RarityOrder[1], MultipleOptions = true, Flag = "wb_sell_rarity"}, applySellRarities)
+	addDropdown(progressTab, {Name = "Sell Rarity", Description = "Only loose pets of this rarity are sold. None sells nothing.", Options = SellRarityOptions, CurrentOption = "None", MultipleOptions = false, Flag = "wb_sell_rarity_single"}, applySellRarity)
 	progressTab:CreateToggle({Name = "Only Sell When Pen Full", Description = "Sells only while your pen has no free capacity.", Flag = "wb_sell_full", CurrentValue = true, Callback = function(value)
 		state.sellOnlyWhenFull = value == true
 	end})
@@ -1888,7 +2030,7 @@ SnowMissions = {KINDS={"bank","level","tier","train","hit","trap"}}
 				end
 			end
 			local capacity = type(data.stages) == "table" and data.stages.penCapacity or 0
-			setParagraph(farmParagraph, "Carrying: " .. tostring(store.carry == true) .. "\nLoose eggs: " .. loose .. "\nReady eggs: " .. ready .. "\nPets: " .. pets .. " (in pen " .. penPets .. "/" .. tostring(capacity) .. ")\nMovement: " .. state.method .. "\nQueued jobs: " .. #queue .. "\nCurrent job: " .. (currentJob and currentJob.owner or "Idle"))
+			setParagraph(farmParagraph, "Carrying: " .. tostring(store.carry == true) .. "\nLoose eggs: " .. loose .. "\nReady eggs: " .. ready .. "\nPets: " .. pets .. " (in pen " .. penPets .. "/" .. tostring(capacity) .. ")\nPickup rarity: " .. tierDisplay(state.pickupRarity) .. "\nPickup: " .. state.pickupStatus .. "\nLast pickup error: " .. state.lastPickupError .. "\nMovement: " .. state.method .. "\nQueued jobs: " .. #queue .. "\nCurrent job: " .. (currentJob and currentJob.owner or "Idle"))
 		end)
 		setLoop("NextGoalRefresh", true, function()
 			return 1
