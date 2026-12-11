@@ -26,6 +26,7 @@ end
 local Gui = loadstring(game:HttpGet(BULB_URL))()
 local Window = Gui:Init({
     Name = "Hub Loader",
+    Version = 5,
     Subtitle = currentGame and ("Detected: " .. currentGame.Name) or "Teleport Hub",
     FolderName = "BulbConfigs",
     FileName = "HubLoader.json",
