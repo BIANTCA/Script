@@ -520,11 +520,15 @@ SnowMissions = {KINDS={"bank","level","tier","train","hit","trap"}}
 		return roster and normalizeTier(roster.tier) or nil
 	end
 
+	local function tierRank(tier)
+		return tier and GameData.Species.RarityRank[tier] or 0
+	end
+
 	local function rarityAllowed(creature)
 		if not state.pickupRarity then
 			return true
 		end
-		return creatureTier(creature) == state.pickupRarity
+		return tierRank(creatureTier(creature)) >= tierRank(state.pickupRarity)
 	end
 
 	local function travelSpeed(humanoid)
@@ -657,6 +661,7 @@ SnowMissions = {KINDS={"bank","level","tier","train","hit","trap"}}
 	end
 
 	local movementToken = 0
+	local pickupOrigin = nil
 	local activeTween = nil
 
 	local function stopMovement()
@@ -1105,23 +1110,24 @@ SnowMissions = {KINDS={"bank","level","tier","train","hit","trap"}}
 		local folder = creatureFolder()
 		local _, _, root = getCharacter()
 		if not folder or not root then
-			return nil
+			return nil, 0
 		end
-		local best, bestDistance = nil, math.huge
+		local best, bestRank, bestDistance = nil, -1, math.huge
 		for _, creature in ipairs(folder:GetChildren()) do
 			local owner = creature:GetAttribute("Owner")
 			local tutorial = creature:GetAttribute("Tutorial")
 			if creature:GetAttribute("Fetched") ~= true and (owner == nil or owner == LocalPlayer.UserId) and (tutorial == nil or tutorial == LocalPlayer.UserId) and (blacklist[creature.Name] or 0) < os.clock() then
 				local position = creaturePosition(creature)
 				if position and rarityAllowed(creature) then
+					local rank = tierRank(creatureTier(creature))
 					local distance = (position - root.Position).Magnitude
-					if distance < bestDistance then
-						best, bestDistance = creature.Name, distance
+					if rank > bestRank or (rank == bestRank and distance < bestDistance) then
+						best, bestRank, bestDistance = creature.Name, rank, distance
 					end
 				end
 			end
 		end
-		return best
+		return best, bestRank
 	end
 
 	local function targetPosition(name)
@@ -1179,6 +1185,7 @@ SnowMissions = {KINDS={"bank","level","tier","train","hit","trap"}}
 		local lastProgress = os.clock()
 		local bestDistance = math.huge
 		local fallbackTween = false
+		local lastScan = os.clock()
 		while os.clock() < deadline and not job.cancelled and not unloaded and token == movementToken do
 			local folder = creatureFolder()
 			local creature = folder and folder:FindFirstChild(name)
@@ -1187,6 +1194,13 @@ SnowMissions = {KINDS={"bank","level","tier","train","hit","trap"}}
 			end
 			if not rarityAllowed(creature) then
 				return false, "filtered"
+			end
+			if os.clock() - lastScan >= 0.4 then
+				lastScan = os.clock()
+				local better, betterRank = findEggTarget()
+				if better and better ~= name and betterRank > tierRank(creatureTier(creature)) then
+					return false, "better"
+				end
 			end
 			local position = creaturePosition(creature)
 			local _, humanoid, root = getCharacter()
@@ -1210,19 +1224,19 @@ SnowMissions = {KINDS={"bank","level","tier","train","hit","trap"}}
 				local orientation = root.CFrame - root.CFrame.Position
 				root.CFrame = CFrame.new(goal) * orientation
 				root.AssemblyLinearVelocity = Vector3.zero
-				task.wait(0.1)
+				RunService.Heartbeat:Wait()
 			elseif method == "Tween" or fallbackTween then
 				local deltaTime = RunService.Heartbeat:Wait()
 				stepToward(root, goal, travelSpeed(humanoid), math.min(deltaTime, 0.1))
 			else
-				if os.clock() - lastIssue >= 0.25 then
+				if os.clock() - lastIssue >= 0.2 then
 					lastIssue = os.clock()
 					humanoid:MoveTo(position)
 				end
 				if os.clock() - lastProgress > state.moveTimeout then
 					fallbackTween = true
 				end
-				task.wait(0.1)
+				RunService.Heartbeat:Wait()
 			end
 		end
 		return false, "timeout"
@@ -1248,7 +1262,7 @@ SnowMissions = {KINDS={"bank","level","tier","train","hit","trap"}}
 		return placed
 	end
 
-	local function pickupJobRun(job)
+	local function pickupCycle(job)
 		job.phase = "chase"
 		if not pickupStillValid(job.key) then
 			return false
@@ -1298,6 +1312,21 @@ SnowMissions = {KINDS={"bank","level","tier","train","hit","trap"}}
 		local delivered = deliverCarried(job)
 		state.pickupStatus = delivered and "Delivered" or "Delivery pending"
 		return true
+	end
+
+	local function pickupJobRun(job)
+		if not pickupOrigin then
+			local _, _, root = getCharacter()
+			if root then
+				pickupOrigin = root.Position
+			end
+		end
+		local result = pickupCycle(job)
+		if pickupOrigin and not job.cancelled and not unloaded and not higherJobQueued(job.priority) then
+			state.pickupStatus = "Returning to origin"
+			moveTo(pickupOrigin, {job = job, arrive = 3})
+		end
+		return result
 	end
 
 	local function trainJobRun(job)
@@ -1508,6 +1537,13 @@ SnowMissions = {KINDS={"bank","level","tier","train","hit","trap"}}
 	end
 
 	local function applyPickup(active)
+		pickupOrigin = nil
+		if active then
+			local _, _, root = getCharacter()
+			if root then
+				pickupOrigin = root.Position
+			end
+		end
 		setLoop("AutoPickup", active, intervalOf("PickUp", function() return state.farmDelay end), pickupTick)
 		if not active then
 			removeJobs("Pickup")
@@ -1797,7 +1833,7 @@ SnowMissions = {KINDS={"bank","level","tier","train","hit","trap"}}
 	farmTab:CreateToggle({Name = "Place Pets Too", Description = "Also places loose hatched pets while the pen has free capacity.", Flag = "wb_place_pets", CurrentValue = true, Callback = function(value)
 		state.placePets = value == true
 	end})
-	addDropdown(farmTab, {Name = "Pickup Rarity", Description = "Only eggs of this rarity are picked up. Any picks up every rarity.", Options = PickupRarityOptions, CurrentOption = "Cosmic", MultipleOptions = false, Flag = "wb_pickup_rarity_v2"}, applyPickupRarity)
+	addDropdown(farmTab, {Name = "Minimum Pickup Rarity", Description = "Minimum rarity to pick up. Higher rarities are always picked first. Any picks up every rarity.", Options = PickupRarityOptions, CurrentOption = "Cosmic", MultipleOptions = false, Flag = "wb_pickup_rarity_v2"}, applyPickupRarity)
 	farmTab:CreateSlider({Name = "Farm Delay", Description = "Seconds between farm decisions.", Range = {0.25, 5}, Increment = 0.25, CurrentValue = 1, Suffix = "s", Flag = "wb_farm_delay", Callback = function(value)
 		state.farmDelay = tonumber(value) or 1
 	end})
