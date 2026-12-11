@@ -4,8 +4,9 @@ local HttpService = game:GetService("HttpService")
 local localPlayer = Players.LocalPlayer
 
 local BULB_URL = "https://pastebin.com/raw/C9tXbV8h"
-local LOADER_URL = "https://raw.githubusercontent.com/BIANTCA/Script/refs/heads/main/FW%20Script/fwLoader.lua"
-local GAMES_URL = "https://raw.githubusercontent.com/BIANTCA/Script/refs/heads/main/FW%20Script/games.lua"
+local BASE = "https://raw.githubusercontent.com/BIANTCA/Script/refs/heads/main/FW%20Script/"
+local LOADER_URL = BASE .. "fwLoader.lua"
+local GAMES_URL = BASE .. "games.lua?t=" .. os.time() -- anti-cache
 
 local okGames, ALL_GAMES = pcall(function()
     return loadstring(game:HttpGet(GAMES_URL))()
@@ -17,12 +18,19 @@ end
 
 local Gui = loadstring(game:HttpGet(BULB_URL))()
 
--- Versi GUI 0 = mode bebas: semua game dimuat tanpa batasan versi
-local okVer, guiVer = pcall(function()
-    return Gui:GetGuiVersion()
+-- Pakai versi script (mis. 6.9), bukan versi GUI
+local okVer, scriptVer = pcall(function()
+    return Gui:GetScriptVersion()
 end)
-local GUI_VERSION = okVer and tonumber(guiVer) or 0
-local UNLIMITED = GUI_VERSION == 0
+if not okVer then
+    okVer, scriptVer = pcall(function()
+        return Gui.GetScriptVersion()
+    end)
+end
+local SCRIPT_VERSION = okVer and tonumber(scriptVer) or 0
+local UNLIMITED = SCRIPT_VERSION == 0
+
+print("[Hub] okVer:", okVer, "| scriptVer:", scriptVer, "| SCRIPT_VERSION:", SCRIPT_VERSION, "| UNLIMITED:", UNLIMITED)
 
 local GAMES = {}
 for _, g in ipairs(ALL_GAMES) do
@@ -53,20 +61,20 @@ end
 
 local function needsHigherVersion(g)
     if UNLIMITED then return false end
-    return (tonumber(g.Version) or 0) > GUI_VERSION
+    return (tonumber(g.Version) or 0) > SCRIPT_VERSION
 end
 
 local function showVersionDialog(g)
     Gui:ConfirmationAction({
         Title = "Higher version needed",
-        Message = g.Name .. " requires GUI version " .. tostring(g.Version) .. " or higher.\nYour GUI version is " .. tostring(GUI_VERSION) .. ".\nPlease update the GUI to use this script.",
+        Message = g.Name .. " requires script version " .. tostring(g.Version) .. " or higher.\nYour script version is " .. tostring(SCRIPT_VERSION) .. ".\nPlease update to use this script.",
         ConfirmText = "OK",
         Single = true,
     })
 end
 
 local function buildPostTeleportScript()
-    return ("loadstring(game:HttpGet(%q))()"):format(LOADER_URL)
+    return ("loadstring(game:HttpGet(%q))()"):format(LOADER_URL .. "?t=" .. os.time())
 end
 
 local function loadFramework(g)
@@ -80,9 +88,10 @@ local function loadFramework(g)
     end
     notify("Framework", "Loading " .. g.Name .. "...", 2)
     local ok, err = pcall(function()
-        local fn = loadstring(game:HttpGet(g.FrameworkUrl))
+        local src = game:HttpGet(g.FrameworkUrl)
+        local fn, compileErr = loadstring(src)
         if type(fn) ~= "function" then
-            error("loadstring returned " .. typeof(fn))
+            error("loadstring gagal: " .. tostring(compileErr) .. " | URL: " .. g.FrameworkUrl .. " | Isi: " .. tostring(src):sub(1, 60))
         end
         local result = fn("")
         if type(result) == "table" and type(result.AddScript) == "function" then
@@ -92,7 +101,7 @@ local function loadFramework(g)
     if ok then
         notify("Framework", g.Name .. " loaded", 3)
     else
-        notify("Framework", "Error: " .. tostring(err), 6)
+        notify("Framework", "Error: " .. tostring(err), 8)
         warn("[Hub] " .. tostring(err))
     end
 end
