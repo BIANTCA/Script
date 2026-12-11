@@ -5,12 +5,24 @@ local localPlayer = Players.LocalPlayer
 
 local BULB_URL = "https://pastebin.com/raw/2BGUWvbd"
 local LOADER_URL = "https://raw.githubusercontent.com/BIANTCA/Script/refs/heads/main/FW%20Script/fwLoader.lua"
+local GAMES_URL = "https://raw.githubusercontent.com/BIANTCA/Script/refs/heads/main/FW%20Script/games.lua"
 
-local ALL_GAMES = loadstring(game:HttpGet("https://raw.githubusercontent.com/BIANTCA/Script/refs/heads/main/FW%20Script/games.lua"))()
+local GUI_VERSION = 5   -- versi GUI, game dengan Version di atas ini disembunyikan
+local MIN_VERSION = 2   -- Version di bawah ini hanya muncul saat mode test
+local TEST_MODE = getgenv and getgenv().HUB_TEST == true
+
+local okGames, ALL_GAMES = pcall(function()
+    return loadstring(game:HttpGet(GAMES_URL))()
+end)
+if not okGames or type(ALL_GAMES) ~= "table" then
+    warn("[Hub] Failed to load games list: " .. tostring(ALL_GAMES))
+    ALL_GAMES = {}
+end
 
 local GAMES = {}
 for _, g in ipairs(ALL_GAMES) do
-    if (tonumber(g.Version) or 0) > 0 then
+    local v = tonumber(g.Version) or 0
+    if v <= GUI_VERSION and (TEST_MODE or v >= MIN_VERSION) then
         table.insert(GAMES, g)
     end
 end
@@ -26,41 +38,23 @@ end
 local Gui = loadstring(game:HttpGet(BULB_URL))()
 local Window = Gui:Init({
     Name = "Hub Loader",
-    Version = 5,
+    Version = GUI_VERSION,
     Subtitle = currentGame and ("Detected: " .. currentGame.Name) or "Teleport Hub",
     FolderName = "BulbConfigs",
     FileName = "HubLoader.json",
     Size = UDim2.new(0, 520, 0, 460),
 })
 
-local GUI_VERSION = tonumber(Gui:GetVersion()) or 0
-
 local function notify(title, content, duration)
     Gui:Notify({ Title = title, Content = content, Duration = duration or 3 })
 end
 
-local function needsHigherVersion(g)
-    return (tonumber(g.Version) or 0) > GUI_VERSION
-end
-
-local function showVersionDialog(g)
-    Gui:ConfirmationAction({
-        Title = "Higher version needed",
-        Message = g.Name .. "Script Version " .. tostring(g.Version) .. " or higher.\nYour GUI version is " .. tostring(GUI_VERSION) .. ".\nPlease update the GUI to use this script.",
-        ConfirmText = "OK",
-        Single = true,
-    })
-end
-
 local function buildPostTeleportScript()
-    return ("loadstring(game:HttpGet(%q))()"):format(LOADER_URL)
+    local prefix = TEST_MODE and "getgenv().HUB_TEST=true;" or ""
+    return prefix .. ("loadstring(game:HttpGet(%q))()"):format(LOADER_URL)
 end
 
 local function loadFramework(g)
-    if needsHigherVersion(g) then
-        showVersionDialog(g)
-        return
-    end
     if not g.FrameworkUrl or g.FrameworkUrl == "" then
         notify("Framework", "No URL set for " .. g.Name, 3)
         return
@@ -85,10 +79,6 @@ local function loadFramework(g)
 end
 
 local function teleportTo(g)
-    if needsHigherVersion(g) then
-        showVersionDialog(g)
-        return
-    end
     local pid = g.PlaceId
     if not pid then
         notify("Teleport", "No PlaceId for " .. g.Name, 3)
@@ -230,22 +220,15 @@ local function loadUniversalTab()
     end)
 end
 
-if currentGame and not needsHigherVersion(currentGame) then
+if currentGame then
     task.spawn(function()
         task.wait(1)
         loadFramework(currentGame)
     end)
 else
-    if currentGame then
-        task.spawn(function()
-            task.wait(0.5)
-            showVersionDialog(currentGame)
-        end)
-    else
-        task.spawn(function()
-            task.wait(0.5)
-            notify("Hub Loader", "This game is not supported. Loading the Universal tab.", 5)
-        end)
-    end
+    task.spawn(function()
+        task.wait(0.5)
+        notify("Hub Loader", "This game is not supported. Loading the Universal tab.", 5)
+    end)
     loadUniversalTab()
 end
