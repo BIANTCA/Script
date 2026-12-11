@@ -219,7 +219,7 @@ SnowMissions = {KINDS={"bank","level","tier","train","hit","trap"}}
 	local missingRemotes = {}
 
 	local state = {
-		method = "Click To Move",
+		method = "Teleport",
 		clickDestination = false,
 		showMarker = true,
 		pathfinding = false,
@@ -227,7 +227,7 @@ SnowMissions = {KINDS={"bank","level","tier","train","hit","trap"}}
 		arriveDistance = 4,
 		moveTimeout = 15,
 		returnToOrigin = false,
-		pickupRarity = nil,
+		pickupRarity = "Astral",
 		sellRarity = nil,
 		pickupStatus = "Idle",
 		lastPickupError = "None",
@@ -1570,7 +1570,7 @@ SnowMissions = {KINDS={"bank","level","tier","train","hit","trap"}}
 	end
 
 	local function applyMovementMethod(option)
-		state.method = firstOption(option, MovementMethods, "Click To Move")
+		state.method = firstOption(option, MovementMethods, "Teleport")
 	end
 
 	local function applyTeleportTarget(option)
@@ -1797,7 +1797,7 @@ SnowMissions = {KINDS={"bank","level","tier","train","hit","trap"}}
 	farmTab:CreateToggle({Name = "Place Pets Too", Description = "Also places loose hatched pets while the pen has free capacity.", Flag = "wb_place_pets", CurrentValue = true, Callback = function(value)
 		state.placePets = value == true
 	end})
-	addDropdown(farmTab, {Name = "Pickup Rarity", Description = "Only eggs of this rarity are picked up. Any picks up every rarity.", Options = PickupRarityOptions, CurrentOption = "Any", MultipleOptions = false, Flag = "wb_pickup_rarity_single"}, applyPickupRarity)
+	addDropdown(farmTab, {Name = "Pickup Rarity", Description = "Only eggs of this rarity are picked up. Any picks up every rarity.", Options = PickupRarityOptions, CurrentOption = "Cosmic", MultipleOptions = false, Flag = "wb_pickup_rarity_v2"}, applyPickupRarity)
 	farmTab:CreateSlider({Name = "Farm Delay", Description = "Seconds between farm decisions.", Range = {0.25, 5}, Increment = 0.25, CurrentValue = 1, Suffix = "s", Flag = "wb_farm_delay", Callback = function(value)
 		state.farmDelay = tonumber(value) or 1
 	end})
@@ -1896,7 +1896,7 @@ SnowMissions = {KINDS={"bank","level","tier","train","hit","trap"}}
 	toggleObjects.AutoProgress = masterToggle
 
 	teleportTab:CreateSection({Name = "Movement", Description = "How the character travels"})
-	addDropdown(teleportTab, {Name = "Movement Method", Description = "Teleport moves instantly, Tween glides, Click To Move walks. Changes apply to the move in progress.", Options = MovementMethods, CurrentOption = "Click To Move", Flag = "wb_move_method"}, applyMovementMethod)
+	addDropdown(teleportTab, {Name = "Movement Method", Description = "Teleport moves instantly, Tween glides, Click To Move walks. Changes apply to the move in progress.", Options = MovementMethods, CurrentOption = "Teleport", Flag = "wb_move_method_v2"}, applyMovementMethod)
 	teleportTab:CreateToggle({Name = "Click Destination", Description = "The next screen click or tap sets a destination. Off by default so game clicks are never taken.", Flag = "wb_click_destination", CurrentValue = false, Callback = function(value)
 		state.clickDestination = value == true
 		if not value then
