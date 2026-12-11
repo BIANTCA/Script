@@ -214,8 +214,7 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 		returnToOrigin = false,
 		pickupRarities = {},
 		returnMode = "Original Position",
-		pickupMaxSpeed = true,
-		pickupWalkSpeed = 1000,
+		useWalkSpeed = true,
 		maxLoose = 3,
 		trainSeconds = 30,
 		farmDelay = 1,
@@ -544,7 +543,12 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 				return false
 			end
 			local distance = (currentRoot.Position - position).Magnitude
-			local duration = math.max(0.05, distance / math.max(1, state.tweenSpeed))
+			local speed = state.tweenSpeed
+			if state.useWalkSpeed then
+				local _, currentHumanoid = getCharacter()
+				speed = currentHumanoid and currentHumanoid.WalkSpeed or speed
+			end
+			local duration = math.max(0.05, distance / math.max(1, speed))
 			local orientation = currentRoot.CFrame - currentRoot.CFrame.Position
 			local tween = TweenService:Create(currentRoot, TweenInfo.new(duration, Enum.EasingStyle.Linear), {CFrame = CFrame.new(position) * orientation})
 			activeTween = tween
@@ -898,11 +902,10 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 		for _, creature in ipairs(folder:GetChildren()) do
 			local owner = creature:GetAttribute("Owner")
 			local tutorial = creature:GetAttribute("Tutorial")
-			local isEgg = creature:GetAttribute("Nest") ~= nil or creature:GetAttribute("Dropped") == true
-			if isEgg and creature:GetAttribute("Fetched") ~= true and (owner == nil or owner == LocalPlayer.UserId) and (tutorial == nil or tutorial == LocalPlayer.UserId) and (blacklist[creature.Name] or 0) < os.clock() then
+			if creature:GetAttribute("Fetched") ~= true and (owner == nil or owner == LocalPlayer.UserId) and (tutorial == nil or tutorial == LocalPlayer.UserId) and (blacklist[creature.Name] or 0) < os.clock() then
 				local tierName = tierNameOf(creature:GetAttribute("Species"), creature:GetAttribute("Rarity"))
 				local position = creaturePosition(creature)
-				if tierName and (next(state.pickupRarities) == nil or state.pickupRarities[tierName]) and position then
+				if position and ((next(state.pickupRarities) == nil) or (tierName and state.pickupRarities[tierName])) then
 					local distance = (position - root.Position).Magnitude
 					if distance < bestDistance then
 						best, bestDistance = creature.Name, distance
@@ -984,10 +987,9 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 
 	local function pickupTick()
 		local data, store = getData()
-		if not data or store.carry == true then
-			return
-		end
-		if looseCount(data) >= state.maxLoose then
+		if not data then
+			notifyOnce("no_store", "Game Data", "Client store not readable; pickup runs without carry and loose-egg checks")
+		elseif store.carry == true or looseCount(data) >= state.maxLoose then
 			return
 		end
 		local id = findEggTarget()
@@ -1080,29 +1082,6 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 		end
 	end
 
-	local speedRequests = {}
-	local originalWalkSpeed = nil
-
-	local function speedTick()
-		local _, humanoid = getCharacter()
-		if not humanoid then
-			return
-		end
-		local wanted = nil
-		for _, value in pairs(speedRequests) do
-			wanted = math.max(wanted or 0, value)
-		end
-		if wanted then
-			if not originalWalkSpeed then
-				originalWalkSpeed = humanoid.WalkSpeed
-			end
-			humanoid.WalkSpeed = wanted
-		elseif originalWalkSpeed then
-			humanoid.WalkSpeed = originalWalkSpeed
-			originalWalkSpeed = nil
-		end
-	end
-
 	local function intervalOf(actionName, sliderValue)
 		return function()
 			return math.max(sliderValue(), RemoteSchema.Actions[actionName].minInterval)
@@ -1110,7 +1089,6 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 	end
 
 	local function applyPickup(active)
-		speedRequests.AutoPickup = active and state.pickupMaxSpeed and state.pickupWalkSpeed or nil
 		setLoop("AutoPickup", active, intervalOf("PickUp", function() return state.farmDelay end), pickupTick)
 		if not active then
 			removeJobs("Pickup")
@@ -1356,17 +1334,6 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 			state.returnMode = name
 		end
 	end})
-	farmTab:CreateToggle({Name = "Max Speed On Pickup", Description = "Sets walk speed to the Pickup Walk Speed value while Auto Pick Up Eggs is on. The game may reject extreme speeds.", Flag = "wb_pickup_maxspeed", CurrentValue = true, Callback = function(value)
-		state.pickupMaxSpeed = value
-		local object = toggleObjects.AutoPickup
-		speedRequests.AutoPickup = object and object.State() and value and state.pickupWalkSpeed or nil
-	end})
-	farmTab:CreateSlider({Name = "Pickup Walk Speed", Description = "Walk speed used while picking up eggs.", Range = {16, 1000}, Increment = 10, CurrentValue = 1000, Flag = "wb_pickup_walkspeed", Callback = function(value)
-		state.pickupWalkSpeed = value
-		if speedRequests.AutoPickup then
-			speedRequests.AutoPickup = value
-		end
-	end})
 	farmTab:CreateSlider({Name = "Farm Delay", Description = "Seconds between farm decisions.", Range = {0.25, 5}, Increment = 0.25, CurrentValue = 1, Suffix = "s", Flag = "wb_farm_delay", Callback = function(value)
 		state.farmDelay = value
 	end})
@@ -1454,6 +1421,9 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 	teleportTab:CreateToggle({Name = "Use Pathfinding", Description = "Applies to the Click To Move method only.", Flag = "wb_pathfinding", CurrentValue = false, Callback = function(value)
 		state.pathfinding = value
 	end})
+	teleportTab:CreateToggle({Name = "Use Current Walk Speed", Description = "Tween travels at your character's current walk speed, read fresh on every move. Off uses the Tween Speed slider.", Flag = "wb_use_walkspeed", CurrentValue = true, Callback = function(value)
+		state.useWalkSpeed = value
+	end})
 	teleportTab:CreateSlider({Name = "Tween Speed", Description = "Studs per second for the Tween method.", Range = {10, 2000}, Increment = 10, CurrentValue = 60, Flag = "wb_tween_speed", Callback = function(value)
 		state.tweenSpeed = value
 	end})
@@ -1504,7 +1474,6 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 			generation[key] += 1
 		end
 		table.clear(masterApplied)
-		table.clear(speedRequests)
 		clearAllJobs()
 		startCoreLoops()
 		Gui:Notify({Title = "Automation", Content = "All automation stopped", Duration = 2})
@@ -1529,9 +1498,6 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 		setLoop("MovementScheduler", true, function()
 			return 0.1
 		end, schedulerTick)
-		setLoop("CharacterController", true, function()
-			return 0.1
-		end, speedTick)
 		setLoop("StatisticsRefresh", true, function()
 			return 0.75
 		end, function()
@@ -1616,8 +1582,6 @@ local Priority = {ManualClick = 100, ManualButton = 90, Place = 60, Hatch = 50, 
 			generation[key] += 1
 		end
 		clearAllJobs()
-		table.clear(speedRequests)
-		speedTick()
 		for _, connection in ipairs(connections) do
 			pcall(function()
 				connection:Disconnect()
