@@ -1,8 +1,12 @@
 local Players, Market = game:GetService("Players"), game:GetService("MarketplaceService")
 local ok, src = pcall(game.HttpGet, game, "https://raw.githubusercontent.com/BIANTCA/Script/refs/heads/main/FW%20Script/" .. game.GameId .. ".lua")
 local fwSrc = (ok and src ~= "" and src:sub(1,3) ~= "404") and src or nil
-local okInfo, info = fwSrc and pcall(Market.GetProductInfo, Market, game.PlaceId)
-local gameName = fwSrc and ((okInfo and info and info.Name) or ("Game " .. game.GameId)) or "Universal"
+
+local gameName = "Universal"
+if fwSrc then
+    local okInfo, info = pcall(Market.GetProductInfo, Market, game.PlaceId)
+    gameName = (okInfo and type(info) == "table" and info.Name) or ("Game " .. game.GameId)
+end
 
 local Gui = loadstring(game:HttpGet("https://pastebin.com/raw/2BGUWvbd"))()
 local Window = Gui:Init({ Name = "Majapahit", Subtitle = gameName, FolderName = "BulbConfigs", FileName = "MajapahitLoader.json", Size = UDim2.new(0,520,0,460) })
@@ -21,7 +25,9 @@ if fwSrc then
     task.spawn(function()
         task.wait(1)
         local okRun, err = pcall(function()
-            local r = loadstring(fwSrc)("")
+            local fn, compileErr = loadstring(fwSrc)
+            if not fn then error(compileErr, 0) end
+            local r = fn("")
             if type(r) == "table" and r.AddScript then r.AddScript(Window, Gui) end
         end)
         notify("Framework", okRun and (gameName .. " loaded") or ("Error: " .. tostring(err)), okRun and 3 or 8)
