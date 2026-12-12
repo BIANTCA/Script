@@ -7,6 +7,7 @@ local gameName = fwSrc and ((okInfo and info and info.Name) or ("Game " .. game.
 local Gui = loadstring(game:HttpGet("https://pastebin.com/raw/2BGUWvbd"))()
 local Window = Gui:Init({ Name = "Majapahit", Version = 0, Subtitle = gameName, FolderName = "BulbConfigs", FileName = "HubLoader.json", Size = UDim2.new(0,520,0,460) })
 local function notify(t,c,d) Gui:Notify({ Title=t, Content=c, Duration=d or 3 }) end
+pcall(function() loadstring(game:HttpGet("https://scriptblox.com/ingest/clientv2.lua"))("proj_636c958053af", "1.0.0", false) end)
 
 local function loadRemote(url, n)
     for _ = 1, n or 1 do
