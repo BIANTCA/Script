@@ -1,120 +1,34 @@
-local Players = game:GetService("Players")
-local MarketplaceService = game:GetService("MarketplaceService")
+local Players, Market = game:GetService("Players"), game:GetService("MarketplaceService")
+local ok, src = pcall(game.HttpGet, game, "https://raw.githubusercontent.com/BIANTCA/Script/refs/heads/main/FW%20Script/" .. game.GameId .. ".lua")
+local fwSrc = (ok and src ~= "" and src:sub(1,3) ~= "404") and src or nil
+local okInfo, info = fwSrc and pcall(Market.GetProductInfo, Market, game.PlaceId)
+local gameName = fwSrc and ((okInfo and info and info.Name) or ("Game " .. game.GameId)) or "Universal"
 
-local BULB_URL = "https://pastebin.com/raw/2BGUWvbd"
-local BASE_LINK = "https://raw.githubusercontent.com/BIANTCA/Script/refs/heads/main/FW%20Script/"
-local UNIVERSAL_URL = "https://pastebin.com/raw/436invAL"
-local FRAMEWORK_URL = BASE_LINK .. tostring(game.GameId) .. ".lua"
+local Gui = loadstring(game:HttpGet("https://pastebin.com/raw/2BGUWvbd"))()
+local Window = Gui:Init({ Name = "Majapahit", Version = 0, Subtitle = gameName, FolderName = "BulbConfigs", FileName = "HubLoader.json", Size = UDim2.new(0,520,0,460) })
+local function notify(t,c,d) Gui:Notify({ Title=t, Content=c, Duration=d or 3 }) end
 
-local frameworkSrc = nil
-do
-    local ok, src = pcall(function()
-        return game:HttpGet(FRAMEWORK_URL)
-    end)
-    if ok and type(src) == "string" and src ~= "" and src:sub(1, 3) ~= "404" then
-        frameworkSrc = src
-    end
-end
-
-local gameName = "Universal"
-if frameworkSrc then
-    local ok, info = pcall(function()
-        return MarketplaceService:GetProductInfo(game.PlaceId)
-    end)
-    if ok and type(info) == "table" and info.Name then
-        gameName = info.Name
-    else
-        gameName = "Game " .. tostring(game.GameId)
-    end
-end
-
-local Gui = loadstring(game:HttpGet(BULB_URL))()
-
-local Window = Gui:Init({
-    Name = "Majapahit",
-    Version = 0,
-    Subtitle = gameName,
-    FolderName = "BulbConfigs",
-    FileName = "HubLoader.json",
-    Size = UDim2.new(0, 520, 0, 460),
-})
-
-local function notify(title, content, duration)
-    Gui:Notify({ Title = title, Content = content, Duration = duration or 3 })
-end
-
-local function runFramework(src)
-    local ok, err = pcall(function()
-        local fn, compileErr = loadstring(src)
-        if type(fn) ~= "function" then
-            error("loadstring gagal: " .. tostring(compileErr))
-        end
-        local result = fn("")
-        if type(result) == "table" and type(result.AddScript) == "function" then
-            result.AddScript(Window, Gui)
-        end
-    end)
-    if ok then
-        notify("Framework", "Game " .. tostring(game.GameId) .. " loaded", 3)
-    else
-        notify("Framework", "Error: " .. tostring(err), 8)
-        warn("[Hub] " .. tostring(err))
-    end
-end
-
-local function loadRemote(url, retries)
-    local lastErr = "Unknown error"
-    for _ = 1, retries or 1 do
-        local ok, result = pcall(function()
-            local fn = loadstring(game:HttpGet(url))
-            if type(fn) ~= "function" then
-                error("loadstring returned " .. typeof(fn))
-            end
-            return fn()
-        end)
-        if ok and result then
-            return result
-        end
-        lastErr = tostring(result)
+local function loadRemote(url, n)
+    for _ = 1, n or 1 do
+        local okL, res = pcall(function() return loadstring(game:HttpGet(url))() end)
+        if okL then return res end
         task.wait(1)
     end
-    return nil, lastErr
 end
 
-local function loadUniversalTab()
-    task.spawn(function()
-        local Universal, uniErr = loadRemote(UNIVERSAL_URL, 3)
-        if not Universal then
-            warn("[ScriptLoader] Failed to load Universal tab: " .. tostring(uniErr))
-            notify("Universal Tab Error", tostring(uniErr), 5)
-            return
-        end
-
-        local okUni, errUni = pcall(function()
-            Universal.CreateUniversalTab(
-                Window,
-                Gui,
-                Players,
-                game:GetService("RunService")
-            )
-        end)
-
-        if not okUni then
-            warn("[ScriptLoader] Universal tab error: " .. tostring(errUni))
-            notify("Universal Tab Error", tostring(errUni), 5)
-        end
-    end)
-end
-
-if frameworkSrc then
+if fwSrc then
     task.spawn(function()
         task.wait(1)
-        runFramework(frameworkSrc)
+        local okRun, err = pcall(function()
+            local r = loadstring(fwSrc)("")
+            if type(r) == "table" and r.AddScript then r.AddScript(Window, Gui) end
+        end)
+        notify("Framework", okRun and (gameName .. " loaded") or ("Error: " .. tostring(err)), okRun and 3 or 8)
     end)
 else
+    task.spawn(function() task.wait(0.5) notify("Hub Loader", "Game " .. game.GameId .. " tidak ditemukan. Memuat Universal tab.", 5) end)
     task.spawn(function()
-        task.wait(0.5)
-        notify("Hub Loader", "Game " .. tostring(game.GameId) .. " tidak ditemukan. Memuat Universal tab.", 5)
+        local Universal = loadRemote("https://pastebin.com/raw/436invAL", 3)
+        if Universal then pcall(Universal.CreateUniversalTab, Window, Gui, Players, game:GetService("RunService")) end
     end)
-    loadUniversalTab()
 end
