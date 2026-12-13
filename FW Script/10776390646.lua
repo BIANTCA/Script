@@ -1,4 +1,423 @@
- local function resolve(root, ...)
+local Framework = {}
+
+function Framework.AddScript(Window, Gui)
+ local Players = game:GetService("Players")
+ local ReplicatedStorage = game:GetService("ReplicatedStorage")
+ local RunService = game:GetService("RunService")
+ local UserInputService = game:GetService("UserInputService")
+ local TweenService = game:GetService("TweenService")
+ local PathfindingService = game:GetService("PathfindingService")
+ local Workspace = game:GetService("Workspace")
+ local LocalPlayer = Players.LocalPlayer
+
+ local connections = {}
+ local statConnections = {}
+ local generation = {}
+ local loopActive = {}
+ local automationToggles = {}
+ local notifiedAt = {}
+ local lastFireClock = {}
+ local remotes = {}
+ local statsLeaderController = nil
+ local statsAttributeController = nil
+ local nextGoalController = nil
+ local leaderstatsFolder = nil
+
+ local GameData = {}
+ GameData.Inferred = {}
+ GameData.Areas = {
+  AreaCount = 15,
+  ThrowLineX = 152,
+  EndX = 4040,
+  CannonsPerArea = 4,
+  CrackLevels = 3,
+  Folders = {"Area1_Plains", "Area2_Savanna", "Area3_Desert", "Area4_Jungle", "Area5_Ocean", "Area6_Taiga", "Area7_Snow", "Area8_Mountains", "Area9_CherryGrove", "Area10_Mushroom", "Area11_Volcano", "Area12_CloudKingdom", "Area13_ParadiseIsles", "Area14_NeonCyberCity", "Area15_StarfallGalaxy"},
+  Short = {"Plains", "Savanna", "Desert", "Jungle", "Ocean", "Taiga", "Snow", "Mountains", "CherryGrove", "Mushroom", "Volcano", "CloudKingdom", "ParadiseIsles", "NeonCyberCity", "StarfallGalaxy"},
+  BallsPerArea = {3, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4},
+  CannonsInArea = {4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5},
+  StartX = {152, 392, 632, 872, 1112, 1352, 1592, 1832, 2072, 2312, 2600, 2888, 3176, 3464, 3752},
+  SectionLength = {80, 80, 80, 80, 80, 80, 80, 80, 80, 96, 96, 96, 96, 96, 96},
+  ShaftFloors = {3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 6, 6, 6, 6},
+  FloorCuts = {{0.15, 0.55}},
+ }
+ GameData.Power = {
+  From = {1, 50, 250, 750, 1750, 3500, 6000, 10000, 15000, 22000, 33000, 48000, 68000, 96000, 136000},
+  To = {50, 250, 750, 1750, 3500, 6000, 10000, 15000, 22000, 33000, 48000, 68000, 96000, 136000, 192000},
+  Steps = {{Level = 1, Power = 1, Step = 1}, {Level = 50, Power = 50, Step = 2}, {Level = 150, Power = 250, Step = 5}},
+  PerLevel = 5,
+  OldMaxLevel = 38400,
+  LevelOffset = 100,
+  MeterMax = 0.2,
+  VoidMeterMax = 0.3,
+ }
+ GameData.XP = {
+  Base = 12,
+  AreaGrowth = 1.2,
+  Old = {Base = 8, AreaGrowth = 1},
+  RampFrom = 1,
+  RampTo = 4,
+  Knots = {{1, 1}, {10, 4}, {50, 8}, {150, 12}, {350, 16}, {700, 20}, {1200, 24}, {2000, 28}, {3000, 32}, {4400, 36}, {6600, 40}, {9600, 40}, {13600, 44}, {19200, 48}, {27200, 52}, {38400, 56}},
+  GainsPerSecondCap = 4,
+  EarlyGrowth = 1.3,
+  Shape = {{0, 8}, {1, 7}, {1.5, 2.452}, {2.5, 0.3592}, {3.5, 0.1407}, {4.5, 0.2049}, {5.5, 0.2683}, {6.5, 0.166}, {7.5, 0.2616}, {8.5, 0.2124}, {9.5, 0.1162}, {10.5, 0.2957}, {11.5, 3.406}, {12.5, 0.718}, {13, 0.718}, {13.5, 1.11}, {14, 1.11}, {14.5, 1.36}, {15, 1.36}},
+  CostMult = 0.75,
+  SavannaMult = 0.95,
+  TrainingPassMult = 2,
+  EarlyXPSteps = {{5, 9}, {10, 10}, {15, 10}, {20, 10}, {30, 10}},
+ }
+ GameData.Economy = {
+  CannonPriceStart = 30.7,
+  PriceAreaGrowth = 1.5,
+  SteepCannonAreas = {13, 14, 15},
+  LastAreaCannonStep = 6,
+  BallPriceStart3 = 29.4,
+  BallPriceStart4 = 30.7,
+  BallLuckPerIndex = 0.02,
+  FixedCannonPrices = {[2] = 1, [3] = 150, [4] = 500},
+  FixedBallPrices = {[2] = 10, [3] = 200},
+  AreaBaseGrowth = 51,
+  TierSteps = {[4] = {1, 2, 6, 24}, [5] = {1, 2, 4, 8, 24}},
+  SellSeconds = 60,
+  CashPassMult = 2,
+  OfflineRate = 1,
+  OfflineCapHours = 24,
+  OfflineMinSeconds = 60,
+  BoostSeconds = 1,
+  TrainingAdCooldown = 180,
+  XPLockSum = 2.678151532710855e22,
+  XPLockMaxLevel = 38500,
+ }
+ GameData.Plot = {
+  BaseSlots = 10,
+  SlotsPerUpgrade = 2,
+  MaxUpgrades = 5,
+  MaxAnimalsOwned = 300,
+  UpgradePrices = {14000000, 38000000000, 190000000000000, 1.2e18, 5.7e21},
+ }
+ GameData.RarityOrder = {"Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Divine", "Celestial", "Demonic", "Exotic", "Cosmic", "Eternal", "Secret"}
+ GameData.BallTier = {"Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Divine", "Divine", "Celestial", "Celestial", "Demonic", "Demonic", "Exotic", "Exotic", "Cosmic"}
+ GameData.RarityColors = {
+  Common = {Top = Color3.fromRGB(214, 218, 226), Bottom = Color3.fromRGB(133, 139, 149), Text = Color3.fromRGB(235, 244, 255)},
+  Uncommon = {Top = Color3.fromRGB(142, 255, 162), Bottom = Color3.fromRGB(66, 209, 92), Text = Color3.fromRGB(81, 255, 112)},
+  Rare = {Top = Color3.fromRGB(108, 233, 255), Bottom = Color3.fromRGB(24, 181, 209), Text = Color3.fromRGB(29, 221, 255)},
+  Epic = {Top = Color3.fromRGB(241, 157, 255), Bottom = Color3.fromRGB(191, 85, 209), Text = Color3.fromRGB(233, 104, 255)},
+  Legendary = {Top = Color3.fromRGB(255, 242, 132), Bottom = Color3.fromRGB(209, 193, 54), Text = Color3.fromRGB(255, 235, 66)},
+  Mythic = {Top = Color3.fromRGB(255, 89, 89), Bottom = Color3.fromRGB(209, 0, 0), Text = Color3.fromRGB(255, 0, 0)},
+  Divine = {Top = Color3.fromRGB(255, 240, 175), Bottom = Color3.fromRGB(255, 196, 40), Text = Color3.fromRGB(255, 240, 175)},
+  Celestial = {Top = Color3.fromRGB(215, 240, 255), Bottom = Color3.fromRGB(120, 165, 255), Text = Color3.fromRGB(215, 240, 255)},
+  Demonic = {Top = Color3.fromRGB(255, 80, 30), Bottom = Color3.fromRGB(70, 0, 12), Text = Color3.fromRGB(255, 80, 30)},
+  Exotic = {Top = Color3.fromRGB(255, 60, 210), Bottom = Color3.fromRGB(0, 228, 200), Text = Color3.fromRGB(255, 60, 210)},
+  Cosmic = {Top = Color3.fromRGB(110, 95, 255), Bottom = Color3.fromRGB(80, 235, 255), Text = Color3.fromRGB(110, 95, 255)},
+  Eternal = {Top = Color3.fromRGB(255, 170, 60), Bottom = Color3.fromRGB(255, 70, 120), Text = Color3.fromRGB(255, 170, 60)},
+  Secret = {Top = Color3.fromRGB(255, 255, 255), Bottom = Color3.fromRGB(28, 28, 40), Text = Color3.fromRGB(255, 255, 255)},
+ }
+ GameData.AreaAnimals = {
+  {Name = "Plains", Animals = {{"Sheep", "Common"}, {"Chicken", "Common"}, {"Rabbit", "Common"}, {"Pig", "Uncommon"}, {"Cow", "Uncommon"}, {"Horse", "Rare"}, {"Fox", "Rare"}, {"Bison", "Epic"}}},
+  {Name = "Savanna", Animals = {{"Meerkat", "Common"}, {"Warthog", "Common"}, {"Ostrich", "Uncommon"}, {"Zebra", "Uncommon"}, {"Hyena", "Rare"}, {"Giraffe", "Rare"}, {"Elephant", "Epic"}, {"Lion", "Epic"}}},
+  {Name = "Desert", Animals = {{"Lizard", "Common"}, {"Scorpion", "Common"}, {"Jerboa", "Uncommon"}, {"Armadillo", "Uncommon"}, {"Tortoise", "Rare"}, {"Rattlesnake", "Rare"}, {"Coyote", "Epic"}, {"Camel", "Legendary"}}},
+  {Name = "Jungle", Animals = {{"PoisonDartFrog", "Common"}, {"Toucan", "Uncommon"}, {"Monkey", "Uncommon"}, {"Sloth", "Rare"}, {"Chameleon", "Rare"}, {"Jaguar", "Epic"}, {"Gorilla", "Legendary"}, {"TRex", "Legendary"}}},
+  {Name = "Ocean", Animals = {{"Clownfish", "Uncommon"}, {"Crab", "Uncommon"}, {"Jellyfish", "Rare"}, {"SeaTurtle", "Rare"}, {"Octopus", "Epic"}, {"Dolphin", "Epic"}, {"Shark", "Legendary"}, {"Megalodon", "Mythic"}}},
+  {Name = "Taiga", Animals = {{"Squirrel", "Uncommon"}, {"Beaver", "Rare"}, {"Owl", "Rare"}, {"Lynx", "Epic"}, {"Wolf", "Epic"}, {"Moose", "Legendary"}, {"BrownBear", "Mythic"}, {"SabreTooth", "Mythic"}}},
+  {Name = "Snow", Animals = {{"Penguin", "Rare"}, {"ArcticHare", "Rare"}, {"ArcticFox", "Epic"}, {"Reindeer", "Epic"}, {"Seal", "Legendary"}, {"Walrus", "Legendary"}, {"PolarBear", "Mythic"}, {"WoollyMammoth", "Divine"}}},
+  {Name = "Mountains", Animals = {{"MountainGoat", "Rare"}, {"Marmot", "Epic"}, {"Llama", "Epic"}, {"Yak", "Legendary"}, {"SnowLeopard", "Legendary"}, {"GoldenEagle", "Mythic"}, {"Yeti", "Divine"}, {"Griffin", "Divine"}}},
+  {Name = "Cherry Grove", Animals = {{"Koi", "Epic"}, {"RedPanda", "Epic"}, {"Tanuki", "Legendary"}, {"Crane", "Legendary"}, {"GiantPanda", "Mythic"}, {"SnowMonkey", "Mythic"}, {"Kitsune", "Divine"}, {"Dragon", "Celestial"}}},
+  {Name = "Mushroom", Animals = {{"Toad", "Epic"}, {"Hedgehog", "Legendary"}, {"MushroomCow", "Legendary"}, {"GlowMoth", "Mythic"}, {"StagBeetle", "Mythic"}, {"Axolotl", "Divine"}, {"Unicorn", "Celestial"}, {"Phoenix", "Celestial"}}},
+  {Name = "Volcano", Animals = {{"EmberBat", "Legendary"}, {"LavaSnail", "Legendary"}, {"AshVulture", "Mythic"}, {"MagmaTarantula", "Mythic"}, {"EmberCrocodile", "Divine"}, {"LavaTriceratops", "Divine"}, {"MagmaStegosaurus", "Celestial"}, {"Hydra", "Demonic"}}},
+  {Name = "Cloud Kingdom", Animals = {{"CloudOwl", "Mythic"}, {"BalloonPuffer", "Mythic"}, {"StormRam", "Divine"}, {"Pegasus", "Divine"}, {"SkyKoi", "Celestial"}, {"WindSerpent", "Celestial"}, {"Thunderbird", "Demonic"}, {"SkyWhale", "Demonic"}}},
+  {Name = "Paradise Isles", Animals = {{"Flamingo", "Divine"}, {"Macaw", "Divine"}, {"Pangolin", "Celestial"}, {"Peacock", "Celestial"}, {"Orangutan", "Demonic"}, {"KomodoDragon", "Demonic"}, {"WhiteTiger", "Exotic"}, {"IslandTurtle", "Exotic"}}},
+  {Name = "Neon Cyber City", Animals = {{"ScrapBot", "Celestial"}, {"DeliveryDrone", "Celestial"}, {"SpiderBot", "Demonic"}, {"ArcadeBot", "Demonic"}, {"HoloGhost", "Exotic"}, {"CyberSamurai", "Exotic"}, {"BattleMech", "Exotic"}, {"MechaDragon", "Cosmic"}}},
+  {Name = "Starfall Galaxy", Animals = {{"MoonRabbit", "Demonic"}, {"AstroPup", "Demonic"}, {"NebulaJellyfish", "Exotic"}, {"CometFox", "Exotic"}, {"MeteorRhino", "Cosmic"}, {"SaturnBull", "Cosmic"}, {"VoidPanther", "Eternal"}, {"SupernovaLion", "Eternal"}}},
+ }
+ GameData.Odds = {
+  BaseOdds = {[4] = {55, 30, 14.5, 0.5}, [5] = {52, 27, 13, 7.5, 0.5}},
+  WithinTier = {[2] = {Shares = {60, 40}, Mults = {1, 1.65}}, [3] = {Shares = {45, 33, 22}, Mults = {1, 1.3, 1.65}}},
+  TierRank = {Chicken = 1, Rabbit = 2, Sheep = 3, Fox = 1, Horse = 2, ArcticHare = 1, Penguin = 2, SnowMonkey = 1, GiantPanda = 2, LavaSnail = 1, EmberBat = 2},
+  FloorT4Bonus = 1.5,
+  MaxRolls = 100,
+  RollHardCap = 250,
+  LuckPassMult = 2,
+  Luck100Mult = 100,
+  Luck100AutoUse = true,
+  TutorialLuckMult = 2,
+  TutorialLuckSeconds = 600,
+  FallTapTimes = {1, 3, 5},
+  FallTapLuck = 0.05,
+  PityEvery = 10,
+  PityLuck = 10,
+  EarlyPityGaps = {2, 3, 4},
+  FirstLuckFloor = {TierFromTop = 1, Size = 5, Mutation = 5},
+  Staircase = {{Tier = 1, Size = 1, Mutation = 1}, {Tier = 3, Pick = 2, Size = 1, Mutation = 2}, {Tier = 3, Pick = 1, Size = 2, Mutation = 3}},
+  NewAnimalAreas = 3,
+  NewAnimalEvery = 3,
+  NewAreaFloor = {Tier = 2},
+  TutorialStopLevel = 10,
+  XPCurveStop = 3,
+  EggLuck = 3,
+  RainbowEggMutation = 6,
+  RainbowEggSizeMin = 4,
+  CounterMin = 99.5,
+  BroadcastMin = 1000,
+  BroadcastAllMin = 10000,
+  FavoritePromptOneIn = 1000,
+  Callouts = {{30, "LUCKY!"}, {50, "SUPER LUCKY!"}, {100, "INSANE LUCK!"}, {500, "LEGENDARY LUCK!!"}, {5000, "GODLY LUCK!!!"}, {50000, "IMPOSSIBLE!!!"}},
+  SecretLuckCap = 100,
+  SecretLuckPassMult = 3,
+ }
+ GameData.Sizes = {
+  {Name = "Normal", Chance = 59.99, Mult = 1}, {Name = "Big", Chance = 25, Mult = 2}, {Name = "Large", Chance = 10, Mult = 3},
+  {Name = "Huge", Chance = 4, Mult = 5}, {Name = "Giant", Chance = 0.8, Mult = 7}, {Name = "Colossal", Chance = 0.15, Mult = 10},
+  {Name = "Titanic", Chance = 0.05, Mult = 15}, {Name = "Gargantuan", Chance = 0.01, Mult = 20},
+ }
+ GameData.Mutations = {
+  {Name = "None", Chance = 75.3, Mult = 1}, {Name = "Gold", Chance = 15, Mult = 2, Color = Color3.fromRGB(255, 200, 40)},
+  {Name = "Diamond", Chance = 5.5, Mult = 3, Color = Color3.fromRGB(120, 225, 255)}, {Name = "Ruby", Chance = 2.5, Mult = 5, Color = Color3.fromRGB(230, 30, 70)},
+  {Name = "Emerald", Chance = 1.1, Mult = 7, Color = Color3.fromRGB(40, 205, 95)}, {Name = "Rainbow", Chance = 0.5, Mult = 10, Color = Color3.fromRGB(255, 90, 200)},
+  {Name = "Galaxy", Chance = 0.1, Mult = 15, Color = Color3.fromRGB(78, 40, 160)},
+ }
+ GameData.AdminMutation = {Index = 100, Name = "Admin", Mult = 50, Color = Color3.fromRGB(255, 35, 35), Color2 = Color3.fromRGB(255, 225, 0)}
+ GameData.Passes = {
+  Cash2x = {Id = 2088503661, Robux = 199, Gift = "GiftCash2x", Name = "x2 Cash"},
+  Training2x = {Id = 2089685663, Robux = 199, Gift = "GiftTraining2x", Name = "x2 Training Power"},
+  Luck2x = {Id = 2092286258, Robux = 299, Gift = "GiftLuck2x", Name = "x2 Luck"},
+  SecretLuck = {Id = 2113252884, Robux = 1999, Gift = "GiftSecretLuck", Name = "Secret Luck"},
+  VoidRayGun = {Id = 2118254069, Robux = 799, Gift = "GiftVoidRayGun", Name = "Void Ray Gun", Skin = "Skin_VoidRayGun"},
+  LuckyCannon = {Id = 2117827997, Robux = 499, Gift = "GiftLuckyCannon", Name = "Lucky Cannon", Skin = "Skin_LuckyCannon"},
+ }
+ GameData.Products = {
+  Luck100 = {Id = 3732540050, Robux = 9, Kind = "Luck", Throws = 1},
+  LuckPack1 = {Id = 3732540083, Robux = 25, Kind = "Luck", Throws = 3},
+  LuckPack2 = {Id = 3732540135, Robux = 69, Kind = "Luck", Throws = 10},
+  LuckPack3 = {Id = 3732540152, Robux = 149, Kind = "Luck", Throws = 25},
+  LuckPack4 = {Id = 3732540169, Robux = 499, Kind = "Luck", Throws = 100},
+  CashPack1 = {Id = 3732540185, Robux = 24, Kind = "Cash", Minutes = 20},
+  CashPack2 = {Id = 3732540232, Robux = 39, Kind = "Cash", Minutes = 50},
+  CashPack3 = {Id = 3732540252, Robux = 79, Kind = "Cash", Minutes = 150},
+  CashPack4 = {Id = 3732540264, Robux = 199, Kind = "Cash", Minutes = 600},
+  PowerPack1 = {Id = 3732540282, Robux = 79, Kind = "Power", Areas = 1},
+  PowerPack2 = {Id = 3732540320, Robux = 139, Kind = "Power", Areas = 2},
+  PowerPack3 = {Id = 3732540333, Robux = 179, Kind = "Power", Areas = 3},
+  PowerPack1B = {Id = 3741000471, Robux = 99, Kind = "Power", Areas = 1, Tier = 2},
+  PowerPack2B = {Id = 3741000621, Robux = 179, Kind = "Power", Areas = 2, Tier = 2},
+  PowerPack3B = {Id = 3741000645, Robux = 229, Kind = "Power", Areas = 3, Tier = 2},
+  PowerPack1C = {Id = 3741000675, Robux = 149, Kind = "Power", Areas = 1, Tier = 3},
+  PowerPack2C = {Id = 3741000701, Robux = 249, Kind = "Power", Areas = 2, Tier = 3},
+  PowerPack3C = {Id = 3741000724, Robux = 329, Kind = "Power", Areas = 3, Tier = 3},
+  GiftCash2x = {Id = 3732540386, Robux = 199, Kind = "GiftPass", Pass = "Cash2x"},
+  GiftTraining2x = {Id = 3732540424, Robux = 199, Kind = "GiftPass", Pass = "Training2x"},
+  GiftLuck2x = {Id = 3732651608, Robux = 299, Kind = "GiftPass", Pass = "Luck2x"},
+  AbyssEgg1 = {Id = 3732580030, Robux = 99, Kind = "Egg", Egg = "Abyss", Count = 1},
+  AbyssEgg3 = {Id = 3732580057, Robux = 249, Kind = "Egg", Egg = "Abyss", Count = 3},
+  AbyssEgg10 = {Id = 3732580079, Robux = 799, Kind = "Egg", Egg = "Abyss", Count = 10},
+  ChristmasEgg1 = {Id = 3738893989, Robux = 99, Kind = "Egg", Egg = "Christmas", Count = 1},
+  ChristmasEgg3 = {Id = 3738894002, Robux = 249, Kind = "Egg", Egg = "Christmas", Count = 3},
+  ChristmasEgg10 = {Id = 3738894018, Robux = 799, Kind = "Egg", Egg = "Christmas", Count = 10},
+  RainbowEgg1 = {Id = 3732580098, Robux = 99, Kind = "Egg", Egg = "Rainbow", Count = 1},
+  RainbowEgg3 = {Id = 3732580125, Robux = 249, Kind = "Egg", Egg = "Rainbow", Count = 3},
+  OfflineX2 = {Id = 3735863717, Robux = 29, Kind = "OfflineX2"},
+  FusionSkip1 = {Id = 3738483991, Robux = 9, Kind = "FusionSkip"},
+  FusionSkip2 = {Id = 3738484052, Robux = 25, Kind = "FusionSkip"},
+  FusionSkip3 = {Id = 3738484076, Robux = 49, Kind = "FusionSkip"},
+  FusionSkip4 = {Id = 3738484095, Robux = 99, Kind = "FusionSkip"},
+  GiftSecretLuck = {Id = 3741581975, Robux = 1999, Kind = "GiftPass", Pass = "SecretLuck"},
+  GiftVoidRayGun = {Id = 3743043782, Robux = 799, Kind = "GiftPass", Pass = "VoidRayGun"},
+  GiftLuckyCannon = {Id = 3743043793, Robux = 499, Kind = "GiftPass", Pass = "LuckyCannon"},
+  TrainingAd3 = {Id = 3743014017, Robux = 5, Kind = "XBoost", Boost = "Power", Mult = 3, Seconds = 30},
+  BoostCash3 = {Id = 3743364232, Robux = 49, Kind = "XBoost", Boost = "Cash", Mult = 3, Seconds = 600},
+  BoostPower3 = {Id = 3743364287, Robux = 49, Kind = "XBoost", Boost = "Power", Mult = 3, Seconds = 600},
+  BoostLuck3 = {Id = 3743364294, Robux = 49, Kind = "XBoost", Boost = "Luck", Mult = 3, Seconds = 600},
+ }
+ GameData.Skins = {Order = {"VoidRayGun", "LuckyCannon"}, VoidTrainMult = 2, LuckyCannonLuck = 1}
+ GameData.BoostShopOrder = {"BoostCash3", "BoostPower3", "BoostLuck3"}
+ GameData.AutoDrop = {UnlockArea = 3, BonusMin = 5, BonusMax = 10, Sweeps = 2}
+ GameData.CannonTraining = {
+  HitInterval = 0.36,
+  DashTime = 0.12,
+  SwingTime = 0.12,
+  MinAngleApart = 70,
+  ArcBulge = 2.5,
+  HeadOffset = Vector3.new(1.4, 1.1, -4.6),
+  WindUpAngle = 165,
+  ImpactAngle = 55,
+  BarrelKick = 7,
+  CameraMinZoom = 16,
+  HammerMinLength = 6.5,
+  Sparks = 12,
+  SwingTrailAfter = 0.04,
+ }
+ GameData.AssetStore = {
+  Kinds = {"Animals", "Cannons", "Balls", "Menus"},
+  LazyMenus = {"Shop", "Gift", "FreeGift", "LuckPassOffer", "BallShop", "Index"},
+ }
+ GameData.FeatureFlags = {LazyAssetsEnabled = true, Update1_5Enabled = true}
+ GameData.FriendBoost = {PerFriendPct = 10, MaxFriends = 3, Attr = "FriendBoostPct"}
+ GameData.Boosts = {Kinds = {"Luck", "Cash", "Power"}, Tiers = {3, 4, 8}, X2Attr = {Luck = "LuckBoost", Cash = "CashBoost", Power = "PowerBoost"}}
+ GameData.CommunityGift = {RewardId = "LikeGroupGoldBigGiraffe", GroupId = 451714827, Animal = "Tortoise", Size = 2, Mutation = 6, ScaleTier = 3, ScaleMinArea = 3}
+ GameData.Gifts = {
+  Playtime = {
+   {At = 30, Kind = "Cash", Seconds = 30}, {At = 60, Kind = "Boost", Boost = "power", Seconds = 180}, {At = 120, Kind = "Cash", Seconds = 60},
+   {At = 300, Kind = "Boost", Boost = "cash", Seconds = 300}, {At = 600, Kind = "Cash", Seconds = 120}, {At = 900, Kind = "Boost", Boost = "luck", Seconds = 300},
+   {At = 1200, Kind = "Cash", Seconds = 180}, {At = 1800, Kind = "Pity"},
+  },
+ }
+ GameData.Plinko = {
+  CenterX = -3000, PlaneZ = -800, TopY = 3000, FinishY = 470, Width = 140, BallSize = 11, BallElasticity = 0.8,
+  CountdownSeconds = 10, IntroSeconds = 4, MaxSeconds = 240, EndLingerSeconds = 8, LateJoinSeconds = 15,
+  Holes = {"Left", "Middle", "Right"},
+  Prizes = {Left = {Kind = "Luck100", Count = 2}, Middle = {Kind = "Animal"}, Right = {Kind = "Pies", Count = 10}},
+  AnimalName = "PlinkoPeacock",
+  Sections = {"Plains", "Savanna", "Desert", "Jungle", "Ocean", "Taiga", "Snow", "Mountains", "Cherry Grove", "Mushroom", "Volcano", "Cloud Kingdom"},
+ }
+ GameData.PlayerAttributes = {
+  "Cash", "Level", "XP", "XPNeed", "CannonPower", "PowerCap", "PowerCapView", "Passes", "Training", "Launching", "HeldAnimal",
+  "EquippedBall", "AutoDropUnlocked", "AutoDropOn", "AutoDropSeen", "DataLoaded", "UIReady", "TutorialDone", "OfflinePerDay",
+  "Luck100", "Luck100Off", "CannonSkin", "RevealOpen", "Pies", "ClientReady", "EggsRestricted", "FusionEggAutoHold", "FriendBoostPct",
+ }
+ GameData.WorldPaths = {
+  Plots = {"Map", "Plots"},
+  PlotOwnerAttribute = "OwnerUserId",
+  PlotPrivate = "Private",
+  TrainingCircle = "TrainingCircle",
+  TrainingZone = "Zone",
+  TrainingCannon = "TrainingCannon",
+  PlotSpawn = "PlotSpawn",
+  PenZone = "PenZone",
+  PlotUpgradeSign = "PlotUpgradeSign",
+  InRingVerticalLimit = 6,
+  BalanceModule = {"Shared", "Balance"},
+ }
+ GameData.ProgressChain = {
+  Order = {"Train", "Boost", "CannonUpgrade", "BallBuy", "PlotUpgrade", "EquipBall", "EquipBest"},
+  Spend = {
+   {name = "CannonUpgrade", flag = "autoCannon"},
+   {name = "BallBuy", flag = "autoBall"},
+   {name = "PlotUpgrade", flag = "autoPlot"},
+  },
+  MovementPriority = {AutoTrain = 20, ManualMove = 90, ManualClick = 100},
+ }
+
+ GameData.AutoDrop.UnlockPower = GameData.Power.From[GameData.AutoDrop.UnlockArea]
+ GameData.RarityRank = {}
+ for index, rarityName in ipairs(GameData.RarityOrder) do
+  GameData.RarityRank[rarityName] = index
+ end
+ GameData.AnimalRarity = {}
+ for _, area in ipairs(GameData.AreaAnimals) do
+  for _, entry in ipairs(area.Animals) do
+   GameData.AnimalRarity[entry[1]] = entry[2]
+  end
+ end
+ function GameData.NextAreaIndex(power)
+  for index, required in ipairs(GameData.Power.From) do
+   if required > power then
+    return index
+   end
+  end
+  return nil
+ end
+ function GameData.PlotSlots(upgrades)
+  return GameData.Plot.BaseSlots + GameData.Plot.SlotsPerUpgrade * math.clamp(upgrades, 0, GameData.Plot.MaxUpgrades)
+ end
+ function GameData.PlotUpgradePrice(upgradeNumber)
+  local prices = GameData.Plot.UpgradePrices
+  return prices[math.clamp(upgradeNumber, 1, #prices)]
+ end
+ function GameData.CashMultiplier(passes)
+  if type(passes) == "string" and string.find("," .. passes .. ",", ",Cash2x,", 1, true) then
+   return GameData.Economy.CashPassMult
+  end
+  return 1
+ end
+ function GameData.OfflinePerDay(incomePerSecond)
+  local rate = (incomePerSecond or 0) * GameData.Economy.OfflineRate
+  local cap = GameData.Economy.OfflineCapHours * 3600
+  return rate * math.min(86400, cap)
+ end
+
+ local RemoteSchema = {
+  TrainHit = {path = {"Remotes", "TrainHit"}, kind = "RemoteEvent", direction = "Client>Server", params = {}, minInterval = 0.36, status = "verified"},
+  AssetRequest = {path = {"Remotes", "AssetRequest"}, kind = "RemoteEvent", direction = "Client>Server", params = {{name = "kind", type = "string", values = GameData.AssetStore.Kinds}, {name = "folderName", type = "string"}, {name = "high", type = "boolean"}}, minInterval = 0.1, status = "verified"},
+  GameRequest = {path = {"Remotes", "GameRequest"}, kind = "RemoteFunction", direction = "Client>Server", params = {{name = "action", type = "string"}}, minInterval = 0.1, status = "verified"},
+  GameSync = {path = {"Remotes", "GameSync"}, kind = "RemoteEvent", direction = "Server>Client", params = {{name = "snapshot", type = "table"}}, minInterval = 0.1, status = "verified"},
+  GameNotify = {path = {"Remotes", "GameNotify"}, kind = "RemoteEvent", direction = "Server>Client", params = {{name = "event", type = "string", values = {"Toast", "Banner", "Broadcast", "Train", "BoostOffer"}}, {name = "payload", type = "any"}, {name = "extra", type = "any"}}, minInterval = 0.1, status = "verified"},
+  HarvestRequest = {path = {"Remotes", "HarvestRequest"}, kind = "RemoteFunction", direction = "Client>Server", params = {{name = "action", type = "string"}, {name = "argument", type = "any"}}, minInterval = 0.5, status = "partially verified"},
+  ChristmasRequest = {path = {"Remotes", "ChristmasRequest"}, kind = "RemoteFunction", direction = "Client>Server", params = {{name = "action", type = "string"}, {name = "argument", type = "any"}}, minInterval = 0.5, status = "partially verified"},
+  GiftsRequest = {path = {"Remotes", "GiftsRequest"}, kind = "RemoteFunction", direction = "Client>Server", params = {{name = "action", type = "any"}, {name = "argument", type = "any"}}, minInterval = 0.5, status = "unverified"},
+  Plinko = {path = {"Remotes", "Plinko"}, kind = "RemoteEvent", direction = "Client>Server", params = {{name = "action", type = "string", values = {"Leave"}}}, minInterval = 0.5, status = "partially verified"},
+  JoinTiming = {path = {"Remotes", "JoinTiming"}, kind = "RemoteEvent", direction = "Client>Server", params = {}, minInterval = 1, status = "unverified"},
+ }
+ RemoteSchema.GameRequest.actions = {
+  Training = {params = {{name = "active", type = "boolean"}}, minInterval = 0.5, status = "verified"},
+  AutoDropSet = {params = {{name = "enabled", type = "boolean"}}, minInterval = 1, status = "verified"},
+  UpgradeCannon = {params = {}, minInterval = 1, status = "verified"},
+  BuyBall = {params = {{name = "ballName", type = "string"}}, minInterval = 0.5, status = "verified"},
+  EquipBall = {params = {{name = "ballName", type = "string"}}, minInterval = 0.5, status = "verified"},
+  BuyPlotUpgrade = {params = {}, minInterval = 1, status = "verified"},
+  EquipBest = {params = {}, minInterval = 1, status = "verified"},
+  SellAll = {params = {}, minInterval = 1, status = "verified"},
+  Sell = {params = {{name = "animalId", type = "any"}, {name = "isSecret", type = "boolean"}}, minInterval = 0.3, status = "verified"},
+  TrainBoost = {params = {{name = "boostId", type = "any"}}, minInterval = 1, status = "verified"},
+  ClaimOffline = {params = {}, minInterval = 1, status = "verified"},
+  RedeemCode = {params = {{name = "code", type = "string"}}, minInterval = 2, status = "verified"},
+  Snapshot = {params = {}, minInterval = 2, status = "verified"},
+  SetPower = {params = {{name = "power", type = "number"}}, minInterval = 0.5, status = "verified"},
+  Throw = {params = {{name = "meterValue", type = "number"}, {name = "auto", type = "boolean"}, {name = "use100", type = "boolean"}}, minInterval = 1, status = "partially verified"},
+  ThrowDone = {params = {}, minInterval = 0.5, status = "partially verified"},
+  Land = {params = {{name = "taps", type = "number"}}, minInterval = 0.5, status = "partially verified"},
+  HatchEgg = {params = {{name = "eggName", type = "string"}, {name = "position", type = "Vector3"}}, minInterval = 1.5, status = "partially verified"},
+  HoldEgg = {params = {{name = "eggName", type = "string"}}, minInterval = 0.5, status = "partially verified"},
+  Hold = {params = {{name = "animalId", type = "any"}}, minInterval = 0.5, status = "partially verified"},
+  Unhold = {params = {}, minInterval = 0.5, status = "partially verified"},
+  PickUp = {params = {{name = "animalId", type = "any"}}, minInterval = 0.5, status = "partially verified"},
+  Favourite = {params = {{name = "animalId", type = "any"}}, minInterval = 0.5, status = "partially verified"},
+  Place = {params = {{name = "animalId", type = "any"}, {name = "position", type = "Vector3"}}, minInterval = 0.5, status = "partially verified"},
+  ClaimIndex = {params = {{name = "key", type = "any"}}, minInterval = 0.5, status = "unverified"},
+  EquipSkin = {params = {{name = "skin", type = "string"}}, minInterval = 0.5, status = "partially verified"},
+  FusionStart = {params = {{name = "argument", type = "any"}}, minInterval = 1, status = "unverified"},
+  FusionCollect = {params = {}, minInterval = 1, status = "partially verified"},
+  FusionEggHatch = {params = {{name = "id", type = "any"}}, minInterval = 1, status = "partially verified"},
+  FusionEggSkip = {params = {{name = "id", type = "any"}}, minInterval = 1, status = "partially verified"},
+  EggPrompt = {params = {{name = "argument", type = "any"}}, minInterval = 1, status = "unverified"},
+  SaveSettings = {params = {{name = "settings", type = "table"}}, minInterval = 1, status = "partially verified"},
+  TrainingAd = {params = {}, minInterval = 1, status = "partially verified"},
+ }
+
+ local state = {
+  unloaded = false,
+  snapshot = nil,
+  balance = nil,
+  master = false,
+  autoTrain = false,
+  autoDrop = false,
+  autoDropOwned = false,
+  autoBoost = false,
+  autoEquipBall = false,
+  autoEquipBest = false,
+  autoCannon = false,
+  autoBall = false,
+  autoPlot = false,
+  autoSell = false,
+  antiAfk = false,
+  spendDelay = 2,
+  equipBestDelay = 15,
+  trainSession = 40,
+  minimumRarity = GameData.RarityOrder[1],
+  movementMethod = "Teleport",
+  clickDestination = false,
+  showMarker = true,
+  usePathfinding = false,
+  returnToOrigin = true,
+  tweenSpeed = 60,
+  arrivalDistance = 4,
+  moveTimeout = 10,
+  selectedTarget = "Training Circle",
+  redeemCode = "",
+  boostId = nil,
+  statsDirty = true,
+  lastNoDestinationAt = 0,
+  manualBusy = false,
+ }
+
+local function resolve(root, ...)
   local node = root
   for _, name in ipairs({...}) do
    if typeof(node) ~= "Instance" then
