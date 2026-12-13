@@ -22,7 +22,7 @@ local Window = Gui:Init({
     Version = 0,
     Subtitle = frameworkSrc and ("Detected: " .. tostring(game.GameId)) or "Universal",
     FolderName = "BulbConfigs",
-    FileName = "HubLoader.json",
+    FileName = "BetaLoader.json",
     Size = UDim2.new(0, 520, 0, 460),
 })
 
