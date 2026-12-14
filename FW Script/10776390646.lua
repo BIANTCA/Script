@@ -284,6 +284,8 @@ function Framework.AddScript(Window, Gui)
   PlotUpgradeSign = "PlotUpgradeSign",
   InRingVerticalLimit = 6,
   BalanceModule = {"Shared", "Balance"},
+ ThrowUIModule = {"PlayerScripts", "UI", "ThrowUI"},
+ ForcePerfectField = "ForcePerfect",
  }
  GameData.ProgressChain = {
   Order = {"Train", "Boost", "CannonUpgrade", "BallBuy", "PlotUpgrade", "EquipBall", "EquipBest"},
@@ -305,6 +307,10 @@ function Framework.AddScript(Window, Gui)
   for _, entry in ipairs(area.Animals) do
    GameData.AnimalRarity[entry[1]] = entry[2]
   end
+ end
+ function GameData.MeterCap(isVoidSkin)
+  local meterMax = isVoidSkin and GameData.Power.VoidMeterMax or GameData.Power.MeterMax
+  return math.floor(meterMax * 100 + 0.5)
  end
  function GameData.NextAreaIndex(power)
   for index, required in ipairs(GameData.Power.From) do
@@ -397,6 +403,9 @@ function Framework.AddScript(Window, Gui)
   autoPlot = false,
   autoSell = false,
   antiAfk = false,
+  perfectDrop = true,
+  perfectOwned = false,
+  throwUi = nil,
   spendDelay = 2,
   equipBestDelay = 15,
   trainSession = 40,
@@ -1135,6 +1144,43 @@ function Framework.AddScript(Window, Gui)
   end
  end
 
+ local function getThrowUi()
+  if state.throwUi then
+   return state.throwUi
+  end
+  local moduleScript = resolve(LocalPlayer, table.unpack(GameData.WorldPaths.ThrowUIModule))
+  if not moduleScript or not moduleScript:IsA("ModuleScript") then
+   return nil
+  end
+  local ok, result = pcall(require, moduleScript)
+  if ok and type(result) == "table" and type(result[GameData.WorldPaths.ForcePerfectField]) == "boolean" then
+   state.throwUi = result
+   return result
+  end
+  return nil
+ end
+
+ local function releasePerfect()
+  local throwUi = state.throwUi
+  if state.perfectOwned and throwUi then
+   throwUi[GameData.WorldPaths.ForcePerfectField] = false
+  end
+  state.perfectOwned = false
+ end
+
+ local function perfectDropTick()
+  local throwUi = getThrowUi()
+  if not throwUi then
+   notifyOnce("throwUiMissing", "Perfect Drop", "The throw meter module could not be loaded")
+   return
+  end
+  local field = GameData.WorldPaths.ForcePerfectField
+  if throwUi[field] ~= true then
+   throwUi[field] = true
+  end
+  state.perfectOwned = true
+ end
+
  local function applyLoops()
   syncLoop("AutoTrain", isActive("autoTrain"), function() return 1 end, trainSubmitTick)
   syncLoop("SpendChain", isActive("autoCannon") or isActive("autoBall") or isActive("autoPlot"), function() return jitter(state.spendDelay, RemoteSchema.GameRequest.actions.BuyBall.minInterval) end, spendTick)
@@ -1143,6 +1189,11 @@ function Framework.AddScript(Window, Gui)
   syncLoop("AutoBoost", isActive("autoBoost"), function() return jitter(1, RemoteSchema.GameRequest.actions.TrainBoost.minInterval) end, boostTick)
   syncLoop("AutoDrop", state.autoDrop, function() return jitter(2, RemoteSchema.GameRequest.actions.AutoDropSet.minInterval) end, autoDropTick)
   syncLoop("AutoSell", state.autoSell, function() return jitter(1.5, RemoteSchema.GameRequest.actions.Sell.minInterval) end, autoSellTick)
+  local perfectWanted = state.perfectDrop and state.autoDrop
+  syncLoop("PerfectDrop", perfectWanted, function() return 0.1 end, perfectDropTick)
+  if not perfectWanted then
+   releasePerfect()
+  end
   if not isActive("autoTrain") then
    removeJobs("AutoTrain")
   end
@@ -1474,6 +1525,16 @@ function Framework.AddScript(Window, Gui)
   end,
  })
  addAutomationToggle(farmTab, "Auto Drop", "Turns on the game's Auto Drop once unlocked at power 250 (Desert). Pauses while Auto Train is active.", "AutoDrop", "autoDrop")
+ farmTab:CreateToggle({
+  Name = "Perfect Drop",
+  Description = "While Auto Drop is on, every throw uses the full power meter (maximum bonus) instead of the random 5 to 10 bonus.",
+  Flag = flagPrefix .. "PerfectDrop",
+  CurrentValue = true,
+  Callback = function(value)
+   state.perfectDrop = value and true or false
+   applyLoops()
+  end,
+ })
  addAutomationToggle(farmTab, "Auto Boost", "Accepts the x2 training boost offer when training is active.", "AutoBoost", "autoBoost")
 
  local progressTab = Window:CreateTab("Progress", tabIcon)
@@ -1795,6 +1856,7 @@ function Framework.AddScript(Window, Gui)
   for name in pairs(generation) do
    generation[name] = generation[name] + 1
   end
+  releasePerfect()
   if state.autoDropOwned then
    pcall(request, "AutoDropSet", false)
   end
