@@ -335,7 +335,7 @@ function Framework.AddScript(Window, Gui)
 
  local RemoteSchema = {
   TrainHit = {path = {"Remotes", "TrainHit"}, kind = "RemoteEvent", direction = "Client>Server", params = {}, minInterval = 0.36, status = "verified"},
-  AssetRequest = {path = {"Remotes", "AssetRequest"}, kind = "RemoteEvent", direction = "Client>Server", params = {{name = "kind", type = "string", values = GameData.AssetStore.Kinds}, {name = "folderName", type = "string"}, {name = "high", type = "boolean"}}, minInterval = 0.1, status = "verified"},
+  AssetRequest = {path = {"Remotes", "AssetRequest"}, kind = "RemoteEvent", direction = "Client>Server", params = {{name = "kind", type = "string", values = GameData.AssetStore.Kinds}, {name = "folderName", type = "string", values = GameData.Areas.Folders}, {name = "high", type = "boolean"}}, minInterval = 0.1, status = "verified"},
   GameRequest = {path = {"Remotes", "GameRequest"}, kind = "RemoteFunction", direction = "Client>Server", params = {{name = "action", type = "string"}}, minInterval = 0.1, status = "verified"},
   GameSync = {path = {"Remotes", "GameSync"}, kind = "RemoteEvent", direction = "Server>Client", params = {{name = "snapshot", type = "table"}}, minInterval = 0.1, status = "verified"},
   GameNotify = {path = {"Remotes", "GameNotify"}, kind = "RemoteEvent", direction = "Server>Client", params = {{name = "event", type = "string", values = {"Toast", "Banner", "Broadcast", "Train", "BoostOffer"}}, {name = "payload", type = "any"}, {name = "extra", type = "any"}}, minInterval = 0.1, status = "verified"},
@@ -414,10 +414,9 @@ function Framework.AddScript(Window, Gui)
   boostId = nil,
   statsDirty = true,
   lastNoDestinationAt = 0,
-  manualBusy = false,
  }
 
-local function resolve(root, ...)
+ local function resolve(root, ...)
   local node = root
   for _, name in ipairs({...}) do
    if typeof(node) ~= "Instance" then
