@@ -8,17 +8,17 @@ local PathfindingService = game:GetService("PathfindingService")
 local LocalPlayer = Players.LocalPlayer
 
 local CONST = {
-MASTER_DELAY = 2.0,
 THROW_DELAY = 1.0,
 THROW_T = 1.05,
 THROW_HIT = 0.95,
-EQUIP_INTERVAL = 10,
-SELL_THRESHOLD = 4,
-BENCH_DURATION = 15,
-SELL_ALL_DELAY = 3.0,
+SEQUENCE_LOCK = 15,
+STATS_REFRESH = 0.7,
+MOVE_SCHED = 0.05,
+CHAR_CTRL = 1.0,
 TWEEN_SPEED = 40,
 ARRIVAL_DISTANCE = 3,
 MOVE_TIMEOUT = 10,
+ATTR_LINE_LIMIT = 150,
 }
 
 local connections = {}
@@ -43,11 +43,6 @@ local lsController = nil
 local attrController = nil
 local nextGoalController = nil
 local signalController = nil
-local throwState = {holdingUid = nil}
-local benchState = {active = false, started = 0}
-local healthFlag = false
-local currentHumanoid = nil
-local finishArmed = true
 
 local GameData = {
 Zombies = {
@@ -71,117 +66,16 @@ ZombiePresets = {
 {Title = "Poseidon Group", List = {"-Zombie Poseidon", "-Zombie Ares"}},
 {Title = "Winter Group", List = {"-Zombie Reindeer", "-Zombie Penguin", "-Zombie Walrus", "-Zombie Hockey Player"}},
 },
-Biomes = {ReachPower = "array", StartPower = "number", BiomeAt = "function"},
-Mutations = {Id = "string", Kg = "number", Mut = "string"},
 Products = {
 Offline2x = {Key = "Offline2x"},
 Lucky1 = {Key = "Lucky1"},
 },
-Boosts = {
-Duo = {Set = "cyan", Big = "DUO BRAINS!", What = "DUO BRAIN", Foot = "CATCH 2 ZOMBIES EVERY THROW"},
-Giant = {Set = "pink", Big = "GIANT BRAINS!", What = "GIANT BRAIN", Foot = "BETTER ODDS OF BIGGER ZOMBIES"},
-MoneyRain = {Set = "green", Big = "MONEY RAIN!", What = "MONEY RAIN", Foot = "MONEY RAIN"},
-TokenRain = {K = "TokenRain", Title = "ZOMBIE TOKENS + ADMIN SHOP"},
-},
 BrainTiers = {Observed = {2, 3, 5, 6}},
-Bench = {
-BuyBench = "BuyBench",
-BenchStart = "BenchStart",
-BenchStop = "BenchStop",
-Rep = "Rep",
-X2Tap = "X2Tap",
-AdminBenchHand = "Hand",
-AdminBenchGold = "Gold",
-AdminBenchOn = "AdminBenchOn",
-AdminBenchPos = "AdminBenchPos",
-AdminBenchMultNow = "AdminBenchMultNow",
-AdminBenchBase = "AdminBenchBase",
-AdminBenchCut = "AdminBenchCut",
-AdminHandCut = "AdminHandCut",
-Styles = {"Hand", "Gold"},
-RestockLabel = "RESTOCK TO 100",
-GingerStock = "GingerStock",
-Modes = {Full = "full", Add = "add"},
-AdminHandPos = Vector3.new(0, 0, -28),
-AdminHandYaw = 90,
-AdminHandH = 14.85,
-AdminHandCutVal = 8.5,
-},
-Pen = {
-BuyPen = "BuyPen",
-PenCap = "PenCap",
-PenFull = "YOUR PEN IS FULL!",
-PenFullAlt = "It will go to your hotbar",
-},
 Plot = {
 Place = "Place",
 SellPlot = "SellPlot",
 SellAll = "SellAll",
 PlotAttribute = "Plot",
-PlotsModule = "Plots",
-},
-TutorialSteps = {Observed = {3, 4, 5, 6}},
-GodFragments = {
-ANUBIS = {Attr = "Frag_ANUBIS"},
-ATLAS = {Attr = "Frag_ATLAS"},
-CHRONO = {Attr = "Frag_CHRONO"},
-HADES = {Attr = "Frag_HADES"},
-ZEUS = {Attr = "Frag_ZEUS"},
-GOD = {Attr = "GodFragments"},
-Icon = "rbxassetid://109326478013811",
-AdminCrownIcon = "rbxassetid://117862919592885",
-},
-Shrine = {Attribute = "Shrine", Observed = "Yeti"},
-RushRewards = {
-RushWarlord = "RushWarlord",
-BossBattle = "Undead Rex",
-Cutscene = "Rush.cutscene",
-RushEnd = "RushEnd",
-Timeout = 900,
-FightMusic = "fight",
-HeadY = "RushHeadY",
-CashBurst = "cashBurst",
-Confetti = "Boosts.confetti(100, 3)",
-},
-GiftRaidLocations = {Name = "string", Key = "string"},
-WantedBoard = {
-WB = "WB",
-RexStock = "RexStock",
-WBRexCap = "WBRexCap",
-WantedCommand = "Wanted",
-WantedShop = "WantedShop",
-},
-Baking = {
-Attributes = {
-"BakeBrain", "BakeBrains", "BakeBuys", "BakeCoins", "BakeGBrain",
-"BakeGBrainOn", "BakeGPot", "BakeGinger", "BakeLPot", "BakeLuckEnds",
-"BakeMiles", "BakePet", "BakePets", "BakeQ", "BakeSPot",
-"BakeStyle", "BakeThrow", "BakeThrows", "GingerStock", "GingerCap",
-},
-Quests = {
-{Id = "SELL", Kind = "Sell", Goal = 5, Coins = 10, Text = "Sell %d zombies"},
-{Id = "GINGER", Kind = "Ginger", Goal = 3, Coins = 12, Text = "Catch %d gingerbread zombies"},
-{Id = "PERFECT", Kind = "Perfect", Goal = 10, Coins = 10, Text = "Get %d Perfect throws"},
-{Id = "REPS", Kind = "Rep", Goal = 200, Coins = 8, Text = "Do %d reps on your bench"},
-{Id = "MUT", Kind = "Mut", Goal = 5, Coins = 10, Text = "Catch %d mutated zombies"},
-{Id = "FROST", Kind = "Frost", Goal = 15, Coins = 10, Text = "Catch %d zombies in a frosted zone"},
-{Id = "BAKE", Kind = "Bake", Goal = 1, Coins = 15, Text = "Complete %d bake cycle"},
-},
-},
-AdventDays = {
-Claim = "Claim",
-DayRange = {1, 25},
-StudioAttribute = "TBZ_AdventDay",
-Pages = 5,
-PerPage = 5,
-Title = "ADVENT CALENDAR",
-},
-LuckNames = {Table = "LUCK_NAMES", ShowOdds = "ShowOdds"},
-AdminCommands = {
-"Snipe", "SnipeStop", "GiftRaid", "GiftRaidStop", "Wanted",
-"HordeBreach", "Boss", "BossStop", "Rush", "RushStop",
-"Countdown", "CountdownStop", "Giant", "GiantStop", "Duo", "DuoStop",
-"BenchStop", "Abuse", "AbuseBuy", "Msg", "GingerStock", "Player",
 },
 Attributes = {
 Names = {
@@ -213,551 +107,10 @@ Names = {
 Leaderstats = {"Money", "Money/s", "Throw Power"},
 Workspace = {"TBZ_MetroT", "TBZ_CraftUI", "TBZ_AdventDay", "TBZ_LimFix", "TBZ_OlyT", "TBZ_ForceLowEnd", "TBZ_ForceTouch", "TBZ_DevNeed", "BakeStallOpen", "BakeForceEnds", "AdminBenchEnds", "AbuseShopEnds"},
 },
-ThrowMechanics = {
-TRange = {0.86, 2.53},
-HitRange = {0.88, 0.98},
-ThrowOpen = "ThrowOpen",
-ThrowHome = "ThrowHome",
-Hold = "Hold",
-Magnifier = "ThrowProps",
-ThrowMoves = "ThrowMoves",
-Busy = "busy",
-InEvent = "inEvent",
-},
-PowerReach = {
-Power = "Power",
-PowerUse = "PowerUse",
-StartPower = "StartPower",
-BiomeAt = "BiomeAt",
-SetPowerUse = "SetPowerUse",
-PackPower = "function(power, current)",
-},
-Sounds = {
-Click = "Click",
-TaDa = "TaDa",
-Denied = "Denied",
-Place = "Place",
-Reveal = "Reveal",
-EventStart = "EventStart",
-Bells = "Bells",
-AdminMsg = "AdminMsg",
-Whoosh = "rbxassetid://5789211405",
-Thud = "rbxassetid://9113524242",
-Deposit = "Deposit",
-Snort2 = "snort2",
-BellShort = "bellShort",
-Gallop = "gallop",
-Wind = "rbxassetid://9114221327",
-Thunder = "rbxassetid://72827145254925",
-Sting = "rbxassetid://128526733840627",
-Boom = "rbxassetid://134947109312227",
-Fire = "rbxassetid://9114221327",
-Unlock = "Unlock",
-},
-Craft = {
-Remote = "Craft",
-Frags = "Craft.Frags",
-Godsend = "Craft.Godsend",
-FragTypes = "FragTypes",
-Spin = "spin",
-UIAttribute = "TBZ_CraftUI",
-OpenEvent = "OpenCraft",
-DevEvent = "DevCraft",
-StudioCommands = {"open", "close", "fill", "spin"},
-GodsendFormula = "0.05 + 0.9 * (index - 0.5) / #Godsend",
-WaitTimeout = 30,
-},
-Fuse = {
-Remote = "Fuse",
-Prompt = "FusePrompt",
-DevEvent = "DevFuse",
-UidAttribute = "FuseUid",
-OpenEvent = "OpenFuse",
-StudioCommands = {"pick", "choose", "take", "fuse"},
-Slots = 3,
-WaitTimeout = 30,
-},
-Friends = {
-FriendThrow = "Friend Throw!",
-FriendBot = "FriendBot",
-CarriedBy = "CarriedBy",
-Flying = "Flying",
-InThrow = "InThrow",
-FriendThrown = "FriendThrown",
-Carrying = "Carrying",
-InviteBonus = "+10% Luck per Friend!",
-InviteText = "Invite Friends",
-ReleaseLabel = "RELEASE FRIEND",
-LetGoLabel = "LET GO",
-RopeText = "You are on your friend rope get ready to fly!",
-OpenEvent = "DevOpenFriends",
-CarryAsk = "CarryAsk",
-CarryAnswer = "CarryAnswer",
-Carried = "Carried",
-FriendPath = "FriendPath",
-},
-Trading = {Trade = "Trade", Status = "Status", SetTrades = "SetTrades", TradeMax = "number from Config"},
-TradeEvents = {
-Open = "Open",
-Declined = "Declined",
-Complete = "Complete",
-Ready = "Ready",
-Cancel = "Cancel",
-Confirm = "Confirm",
-Status = "Status",
-},
-Events = {
-RainGot = "RainGot",
-RainCap = "RainCap",
-Notice = "Notice",
-Offline = "Offline",
-OfflineDoubled = "OfflineDoubled",
-Announce = "Announce",
-ServerLuck = "ServerLuck",
-Rebirthed = "Rebirthed",
-CarryAsk = "CarryAsk",
-Carried = "Carried",
-FriendPath = "FriendPath",
-},
-AdminBench = {
-Position = "AdminBenchPos",
-Multiplier = "AdminBenchMultNow",
-Base = "AdminBenchBase",
-Cut = "AdminBenchCut",
-HandCut = "AdminHandCut",
-Styles = {"Hand", "Gold"},
-On = "AdminBenchOn",
-Gui = "TBZ_AdminBenchCut",
-Restock = "RESTOCK TO 100",
-GingerStock = "GingerStock",
-Modes = {Full = "full", Add = "add"},
-DropFunctions = {Hand = "v_u_855", Gold = "v_u_460"},
-DisplayOrder = 60,
-EndsAttr = "AdminBenchEnds",
-},
-Grade = {
-RF = "GradeRF",
-RE = "GradeRE",
-AutoRoll = "Auto",
-GradeLong = "GradeLong",
-GradeText = "GradeText",
-Badge = "badge",
-UI = "GradeUI",
-Fx = "TBZ_GradeFx",
-ScreenGui = "TBZ_Grade",
-DevEvent = "DevGrade",
-Prefixes = {"A", "F", "S", "I"},
-MessageFormat = "[GRADE MACHINE] %s rolled %s %s grade on %s!",
-AutoStop = "BETTER GRADE!AUTO ROLL STOPPED",
-DisplayOrder = 10,
-WaitTimeout = 60,
-GradesOrder = "array from Config.Grades.Order",
-GradesCost = "number from Config.Grades.Cost",
-},
-Horde = {
-SetAFK = "SetAFK",
-HordeYardOpen = "HordeYardOpen",
-HordeAFK = "HordeAFK",
-NewMapsSoon = "NewMapsSoon",
-BreachCine = "HordeBreachCine",
-Outpost = "HordeOutpost",
-Heli = "Heli",
-Sarge = "Sarge",
-WallOpen = "Wall: OPEN (vault + portal reachable)",
-WallSealed = "Wall: SEALED (solid wall)",
-YardOpen = "Horde yard: OPEN",
-YardBlocked = "Horde yard: BLOCKED (wall up)",
-Gui = "TBZ_HordeBreach",
-CardsGui = "TBZ_HordeCards",
-RFGui = "HordeRF",
-REGui = "HordeRE",
-RPG = "HordeRPG",
-Bundle = "HordeBundle",
-InHorde = "InHorde",
-ResumeCheck = "ResumeCheck",
-BreachScene = {
-TOTAL = 42,
-WX = -180,
-Z0 = -36,
-Z1 = 24,
-H = 32,
-TH = 3,
-Timeline = {
-heli = 0,
-flyby = 11,
-crash = 17.2,
-guns = 20.5,
-groan = 28.6,
-tip = 30.3,
-brk = 31.05,
-ground = 31.2,
-sarge = 33.4,
-wave = 36.2,
-crane = 38.2,
-title = 38.5,
-},
-},
-},
-Metro = {
-TimeAttribute = "TBZ_MetroT",
-Cine = "MetroCine",
-Duration = 21.5,
-},
-Cine = {
-OlyCine = "OlyCine",
-IntroCine = "IntroCine",
-VaultIntro = "VaultIntro",
-BossUI = "BossUI",
-Rush = "Rush",
-HordeBreach = "TBZ_HordeBreach",
-OlyCineGui = "TBZ_OlyCine",
-AdminBenchCut = "TBZ_AdminBenchCut",
-CutOn = "cutOn",
-HordeCut = "hordeCut",
-VicOn = "vicOn",
-IsCutscene = "isCutscene",
-Queued = "_queued",
-MusicWhoosh = "whoosh",
-MusicThud = "thud",
-LoadingGui = "TBZ_Loading",
-LoadingTimeout = 40,
-BossTimeout = 1200,
-RushTimeout = 900,
-PreserveGuis = {"Freecam", "TBZ_Boosts"},
-PauseSounds = {"Music", "LineMusic"},
-CineRefGui = "TBZ_CineRef",
-AlertGui = "TBZ_Alert",
-AlertOrder = 500,
-SnipeSafeRef = "TBZ_SnipeSafeRef",
-VaultBreachGui = "TBZ_VaultBreach",
-ScreenRefGui = "TBZ_ScreenRef",
-MetroCineGui = "TBZ_MetroCine",
-},
-SnipeBoss = {
-Gui = "TBZ_SnipeBoss",
-Bar = "Bar",
-CanCine = "canCine",
-CanShake = "canShake",
-ExitScope = "exitScope",
-HudVisible = "hudVisible",
-Letterbox = "letterbox",
-Scoped = "scoped",
-Shooting = "shooting",
-Opening = "opening",
-Busy = "setBusy",
-CineDone = "cineDone",
-Bells = "bells",
-Titles = "titles",
-Module = "SnipeBoss",
-ScopePad = "ScopePad",
-Font = "rbxassetid://11702779517",
-DisplayOrder = 27,
-Config = {
-Title = "DEFEND THE ELVES!",
-Cine = 24,
-Open = 8,
-AutoOpen = 3.5,
-Fight = 268,
-Outro = 3,
-HitAt = 10.2,
-LandAt = 12.6,
-ZombiesAt = 14.2,
-RunAt = 14.9,
-GiftDropAt = 17,
-GiftLandAt = 19.4,
-PaySecs = 120,
-PayMin = 250,
-Rewards = {{"Money", 62}, {"Strength", 30}, {"Potion", 8}},
-StrengthSecs = 30,
-LuckyMax = 10,
-LuckyEndSecs = 25,
-PotionMax = 4,
-PotionKeys = {"Cash", "Luck", "Train"},
-Cooldown = 1.5,
-Reload = 1.05,
-HitR = 3.8,
-Zoom = {32, 15, 7},
-HipFov = 70,
-MaxKills = 400,
-Alive = 7,
-AlivePer = 3,
-AliveMax = 40,
-},
-ShakeRenderStep = "TBZ_BossShake",
-},
-OlyCine = {
-Gui = "TBZ_OlyCine",
-Preserve = {"Freecam", "TBZ_Boosts"},
-PauseSounds = {"Music", "LineMusic"},
-BossHealth = "BossHealth",
-DisplayOrder = 90,
-ResetOnSpawn = false,
-IgnoreGuiInset = true,
-Folder = "_OlyCine",
-OlyTAttr = "TBZ_OlyT",
-},
 Abuse = {
 Vendor = {X = 96, Y = 0, Z = -43},
-LookAt = {X = 96, Y = 0, Z = -30},
-ShopEnds = "AbuseShopEnds",
-ShopOpen = "ShopOpen",
-Tokens = "ZTokens",
-LiveControl = {
-Money = {Name = "EARNINGS", Sub = "Money from every zombie.", Opts = {{Label = "x1", Value = 1}, {Label = "x1.5", Value = 1.5}, {Label = "x2", Value = 2}, {Label = "x3", Value = 3}}},
-},
-Countdown = "Countdown",
-Message = "Msg",
-GingerStock = "GingerStock",
-VendorCF = "CFrame.lookAt(Vector3.new(96, 0, -43), Vector3.new(96, 0, -30))",
-AdminMsgGui = "TBZ_AdminMsg",
-AdminMsgOrder = 60,
-BoostsGui = "TBZ_Boosts",
-BoostsOrder = 62,
-AbuseGui = "TBZ_Abuse",
-AbuseOrder = 30,
-AdminIds = {2708478389},
-EventMult = "function(eventName)",
-},
-Boss = {
-HealthAttribute = "BossHealth",
-StateAttribute = "BossState",
-Name = "Undead Rex",
-Timeout = 1200,
-CutCheck = "BossUI cutOn or hordeCut or vicOn or Rush isCutscene",
-},
-Rush = {
-End = "RushEnd",
-EndsAttr = "RushEnds",
-Warlord = "RushWarlord",
-Timeout = 900,
-Cutscene = "Rush.cutscene",
-FightMusic = "fight",
-HeadY = "RushHeadY",
-CashBurst = "cashBurst",
-Confetti = "Boosts.confetti(100, 3)",
-Slayer = "v_u_632",
-Speed0 = "RushSpeed0 from Config",
-SpeedStep = "RushSpeedStep from Config",
-SpeedMax = "RushSpeedMax from Config",
-Steer = "RushSteer from Config",
-HalfW = "RushHalfW from Config",
-},
-ConfigFunctions = {
-ZombieIncome = "function({Id,Kg,Mut,Inc,Grade})",
-Fmt = "function(number)",
-NameStyle = "function(rarity,mut)",
-Now = "function()",
-ShopOpen = "function()",
-Rise = "number",
-X = "number",
-AbuseVendorCF = "CFrame.lookAt(Vector3.new(96, 0, -43), Vector3.new(96, 0, -30))",
-AdminBenchMultNow = "function()",
-AdminHandCut = "number",
-AdminBenchOn = "function()",
-AdminBenchStyle = "function()",
-EventMult = "function(eventName)",
-BakeCycle = "function(now)",
-BakeState = "function(now)",
-CatchName = "function(id, kg, mut)",
-OddsText = "function(odds, id)",
-DispOdds = "function(odds, id)",
-PackPower = "function(power, current)",
-World = "number (1 or 2)",
-W1Place = 75854363819554,
-W2Place = 117945380261210,
-CLIFF_Z = "number",
-ZONE_DROP = "number",
-LANE_Y = "number",
-ZoneStart = "array",
-ZoneLen = "array",
-Zones = "array of zone definitions",
-HatchTime = 7.5,
-EggArea = {X0 = -29, X1 = 29, Z0 = -19},
-EggItems = {E_M = {Id = "E_M", Name = "Zombie Gingerbread Egg", Model = "Magical Egg", IsEgg = true, Base = 0}},
-LimitedYeti = {Id = "L_YETI", Name = "Zombie Yeti", Model = "Zombie Yeti", Pct = 900, Base = 1, Slot = 6, Biome = 15, Tier = 7, Rarity = 12, ShowMult = 1.8},
-LimitedNutcracker = {Id = "L_NUTCRACKER", ShowMult = 1.8},
-LimStock = {Nutcracker = {Start = 300, Total = 300}, Yeti = {Start = 500, Total = 500}},
-RebirthReady = "function(rebirths, power, zone)",
-RebirthZone = "function(rebirths, zone)",
-RebirthSlotFor = "function",
-ZoneSlotW = "array",
-OlyNeed = "attribute",
-ServerLuckOffer = "function(luck)",
-ServerLuckNow = "function()",
-ServerLuckColor = "array indexed by luck",
-ServerLuckClover = "asset",
-FreeZombie = "id",
-CosById = "table",
-ZombieById = "table",
-BakeEvery = "number from Config.Bake.Every",
-BakeLength = "number from Config.Bake.Length",
-RainCashSecs = "number from Config",
-RainCap = "number from Config",
-ShopAfter = "number from Config",
-GiftRaid = {EvacPerExtra = "number from Config"},
-AdminBenchMult = "number from Config",
-Passes = "table from Config",
-Products = {
-Power50 = {Power = "number from Config"},
-Power150 = {Power = "number from Config"},
-Power300 = {Power = "number from Config"},
-},
-Gamepasses = {
-Pass2072724547 = {Id = 2072724547, Price = 99},
-PassXP = {Id = 2067656760, Price = 150},
-PassRainbow = {Id = 2093745695, Price = 300},
-PassAutoTap = {Id = 2093787745, Price = 80},
-PassHordeSlot = {Id = 2101986151, Price = 99},
-PassAutoRoll = {Id = 2111540729, Price = 200},
-},
-BoostTiers = {{Key = "Boost20x", Mult = 20, Every = 10, First = 4, Art = "rbxassetid://124640102840880"}},
-Boost20xSecs = 0.5,
-Boost20xEvery = 25,
-BoostPaidSecs = 0.5,
-BoostGap = 4.5,
-LUCK_NAMES = "table from Config",
-},
-PreloadAssets = {
-"rbxassetid://82594205662164",
-"rbxassetid://114547003619668",
-"rbxassetid://72495481038190",
-"rbxassetid://122621847851510",
-"rbxassetid://12386386944",
-"rbxassetid://117862919592885",
-"rbxassetid://109326478013811",
-"rbxassetid://94025643768892",
-"rbxassetid://105279089378187",
-"rbxassetid://90215418311272",
-"rbxassetid://81332189300756",
-"rbxassetid://103593734099785",
-"rbxassetid://126136172787650",
-"rbxassetid://132833301070167",
-"rbxassetid://138878497214422",
-},
-Backpack = {
-BagMax = "BagMax",
-Full = "Your backpack is full! Sell some at the SELL booth",
-Hotbar = "hotbar",
-SellMenu = "sellMenu",
-BackpackMenu = "backpackMenu",
-EmptyNote = "No zombies in your backpack. Pick some up from your pen first!",
-},
-MayorKey = {
-Prompt = "MAYOR'S KEY: pick 1 item for FREE!",
-Attribute = "MayorKeys",
-UsedFx = "keyUsedFx",
-Buy = "buy",
-FreeItem = "YOUR ITEM IS FREE!",
-KeyUsed = "KEY USED!",
-},
-Settings = {
-SetMine = "SetMine",
-SetMusic = "SetMusic",
-SetOthers = "SetOthers",
-SetSfx = "SetSfx",
-SetTrades = "SetTrades",
-},
-UI = {
-ZoneFx = "ZoneFx",
-ZoneFx18 = "ZoneFx18",
-LaneFog = "LaneFog",
-Cosmetics = {EquipCos = "EquipCos", Preview = "setPreview"},
-CamClip = "CamClip",
-Trail = "Trail",
-StoreCD = "StoreCD",
-IndexBook = "Zombie Index",
-Rudolph = "Rudolph",
-AdminMsg = "TBZ_AdminMsg",
-GradeScreenGui = "TBZ_Grade",
-CraftScreenGui = "TBZ_Craft",
-OlyCineScreenGui = "TBZ_OlyCine",
-AdminBenchCutGui = "TBZ_AdminBenchCut",
-SnipeBossGui = "TBZ_SnipeBoss",
-LoadingGui = "TBZ_Loading",
-HordeBreachGui = "TBZ_HordeBreach",
-HordeCardsGui = "TBZ_HordeCards",
-CineRefGui = "TBZ_CineRef",
-AlertGui = "TBZ_Alert",
-VaultBreachGui = "TBZ_VaultBreach",
-WelcomeBackGui = "TBZ_WelcomeBack",
-CarryAskGui = "TBZ_CarryAsk",
-SnipeSafeRef = "TBZ_SnipeSafeRef",
-ScreenRefGui = "TBZ_ScreenRef",
-TradeGui = "TBZ_Trade",
-TradeOrder = 30,
-SkinPickerGui = "TBZ_SkinPicker",
-Font = "rbxassetid://11702779517",
-SndClick = "rbxassetid://6895079853",
-SndHover = "rbxassetid://92876108656319",
-},
-AnimationSets = {
-idle = {
-{id = "http://www.roblox.com/asset/?id=507766666", weight = 1},
-{id = "http://www.roblox.com/asset/?id=507766951", weight = 1},
-{id = "http://www.roblox.com/asset/?id=507766388", weight = 9},
-},
-walk = {},
-run = {},
-jump = {},
-fall = {{id = "http://www.roblox.com/asset/?id=507767968", weight = 10}},
-climb = {{id = "http://www.roblox.com/asset/?id=507765644", weight = 10}},
-sit = {{id = "http://www.roblox.com/asset/?id=2506281703", weight = 10}},
-toolnone = {{id = "http://www.roblox.com/asset/?id=507768375", weight = 10}},
-toolslash = {{id = "http://www.roblox.com/asset/?id=522635514", weight = 10}},
-toollunge = {{id = "http://www.roblox.com/asset/?id=522638767", weight = 10}},
-wave = {},
-swim = {{id = "http://www.roblox.com/asset/?id=507765000", weight = 10}},
-},
-CosmeticSets = {
-{Set = "Bucket", Rar = "R", Names = {Eyes = "Bucket Goggles", Head = "Saucepan Helmet", Chest = "Tyre Chestplate", Legs = "Taped Knee Pads"}},
-{Set = "Ranger", Rar = "R", Names = {Eyes = "Scout Binoculars", Head = "Bush Hat", Chest = "Utility Vest", Legs = "Cargo Leg Guards"}},
-{Set = "Cyber", Rar = "E", Names = {Eyes = "Neon Slit Visor", Head = "Pulse Helmet", Chest = "Core Plate Armor", Legs = "Cyber Leg Guards"}},
-},
-GodAuras = {Module = "GodAuras", WaitTimeout = 5},
-RexAnimShared = {Module = "RexAnimShared", RotBetween = "function"},
-ZombieModels = {Module = "ZModels", Get = "function(modelName)", LOW = "boolean"},
-ScaleDampening = {Reference = "ScaleDampeningPercent"},
-BatAnim = {Reset = "function", Queued = "queued", Clip = "clip", W = "w", Chain = "chain"},
-Titles = {Module = "Titles"},
-Superman = {Label = "Superman", BodyTrail = "bodyTrail", FloatGlow = "floatGlow", FloatAura = "floatAura"},
-Tornado = {Label = "Tornado", Tier = "PERFECT", ReleaseAt = 1.24, Len = 1.9},
-SleighSlingshot = {Label = "Sleigh Slingshot", Tier = "EVENT", ReleaseAt = 1.85, Len = 2.75, Swing = 0.65},
-WantedShop = {Module = "WantedShop", Restock = "restock"},
-VaultCutscene = {
-StateAttr = "VBState",
-StartAttr = "VBStart",
-CineValue = "cine",
-Timeout = 34,
-BusyWait = 3,
-},
-PileFx = {
-STEPS = {{1000, 16}, {100000, 26}, {10000000, 40}, {1000000000, 62}, {100000000000, 92}, {10000000000000, 130}},
-countFor = "function(amount)",
-},
-Zones = {
-{Id = "Jungle", Name = "Jungle", Icon = "🦖", Color = Color3.fromRGB(150, 230, 70), Atmo = Color3.fromRGB(255, 190, 110), Tint = Color3.fromRGB(230, 255, 200), Zombies = {"Compy", "Raptor", "Mutated Rex", "Omega Rex"}},
-{Id = "HackerHideout", Name = "Hacker Hideout", Icon = "👻", Color = Color3.fromRGB(60, 255, 170), Atmo = Color3.fromRGB(40, 200, 220), Tint = Color3.fromRGB(190, 255, 235), Zombies = {"Glitch Rat", "Cyber Ninja", "Server Golem", "Zero Day", "Hoodie Hacker"}},
-{Id = "Fungi", Name = "Fungi", Icon = "🍄", Color = Color3.fromRGB(230, 120, 255), Atmo = Color3.fromRGB(226, 180, 240), Tint = Color3.fromRGB(245, 214, 255), Zombies = {"Spore Sniffer", "Toadstool Tom", "Fungus Fred", "Cap Crusher"}},
-{Id = "Volcano", Name = "Volcano", Icon = "🌋", Color = Color3.fromRGB(255, 110, 50), Atmo = Color3.fromRGB(255, 150, 100), Tint = Color3.fromRGB(255, 190, 150), Zombies = {"Ash Eater", "Ember Fiend", "Magma Mauler", "Cinder King"}},
-{Id = "Hero", Name = "Hero Zone", Atmo = Color3.fromRGB(120, 90, 200), Tint = Color3.fromRGB(255, 230, 220), Zombies = {"Sidekick Pup", "Blitz", "Rampage", "Captain Paragon"}},
-},
-WorkspacePaths = {
-Plots = "Workspace.Plots",
-Plot4Stall = "Workspace.Plots.Plot4.Stall",
-Plot4StallCollide = "Workspace.Plots.Plot4.StallCollide",
-Plot4UpPadPrice = "Workspace.Plots.Plot4.UpPad.Price",
-Plot5BenchBar = "Workspace.Plots.Plot5.BenchBar",
-Plot5BenchFrame = "Workspace.Plots.Plot5.BenchFrame",
-Plot5BenchRing = "Workspace.Plots.Plot5.BenchRing",
-SellBooth = "Workspace.SellBooth",
-SellBoothRing = "Workspace.SellBooth.Ring",
-SellBoothRingSpot = "Workspace.SellBooth.RingSpot",
-SellBoothProximityPrompt = "Workspace.SellBooth.RingSpot.ProximityPrompt",
-SellBoothStall = "Workspace.SellBooth.Stall",
-TerrainHBBase = "Workspace.Terrain.HB_Base",
 },
 RemoteCallPatterns = {
-Total = 25,
 RequestActions = {
 "Hold", "Place", "Throw", "ThrowOpen", "ThrowHome", "GetState",
 "BuyBrain", "BuyPen", "BuyBench", "BenchStart", "BenchStop",
@@ -766,24 +119,6 @@ RequestActions = {
 "CarryAnswer", "Rebirth", "AbuseBuy", "Fuse",
 },
 OtherRemotes = {"ZMNeed", "Trade", "Event", "Advent", "Admin", "Craft", "Fuse", "GradeRF", "GradeRE", "Gift", "Horde"},
-},
-Inferred = {
-BrainCosts = "missing from files",
-ProductPrices = "missing from files",
-BiomeNames = "referenced in Config but full array not extracted",
-MutationList = "referenced in Config but full table not extracted",
-RushRewardValues = "missing from files",
-AdventCurrentDay = "computed by Config not present",
-CraftCosts = "missing from files",
-ServerValidation = "no server handlers provided",
-GradeParams = "GradeRF and GradeRE invoke params not traced",
-AdminParams = "Admin remote opts table structure not fully traced",
-GiftRemotePath = "Gift remote exact InvokeServer params not traced",
-HordeRemotePath = "Horde remote exact InvokeServer params not traced",
-FuseParams = "Fuse remote invoke params not traced beyond Uids table",
-CraftParams = "Craft remote invoke params not traced",
-RarityOrder = "cosmetic sets show R and E tiers but full ordering not defined in files",
-WalkAndRunAnimIds = "animation sets walk run jump referenced but ids not fully listed",
 },
 }
 
@@ -842,18 +177,13 @@ local state = {
 autoThrow = false,
 autoEquip = false,
 autoSellAll = false,
-autoPlace = false,
-autoSell = false,
-autoBench = false,
-masterProgress = false,
-autoFinish = false,
 brainTier = 2,
+selectedProduct = "Lucky1",
+equipUid = nil,
+sellPlotIndex = 1,
 placeUid = nil,
 placeX = 0,
 placeZ = 20,
-equipUid = nil,
-sellPlotIndex = 1,
-selectedProduct = "Lucky1",
 zmPresetTitle = "Yeti Group",
 moveMethod = "Teleport",
 clickDest = false,
@@ -861,10 +191,7 @@ showMarker = true,
 usePathfinding = false,
 targetX = 0,
 targetZ = 20,
-healthLossTrigger = 20,
-finishAction = "Return To Lobby",
-resumeAfterFinish = true,
-resumeHealthPercent = 100,
+attrSearch = "",
 }
 
 local function resolve(root, ...)
@@ -998,6 +325,7 @@ local tbzFolder = ReplicatedStorage:FindFirstChild("TBZ")
 if not tbzFolder then
 tbzFolder = ReplicatedStorage:WaitForChild("TBZ", 15)
 end
+
 local remotesFolder = nil
 if tbzFolder then
 remotesFolder = tbzFolder:FindFirstChild("Remotes")
@@ -1008,6 +336,7 @@ end
 
 local remotes = {}
 local remoteNames = {"Request", "ZMNeed", "Trade", "Event", "Advent", "Admin", "Craft", "Fuse", "GradeRF", "GradeRE", "Gift", "Horde"}
+
 if remotesFolder then
 for _, nm in ipairs(remoteNames) do
 remotes[nm] = remotesFolder:FindFirstChild(nm)
@@ -1028,6 +357,7 @@ else
 missingRemotes[#missingRemotes + 1] = nm
 end
 end
+
 local missingText = ""
 for i = 1, math.min(#missingRemotes, 3) do
 missingText = missingText .. (i > 1 and ", " or "") .. missingRemotes[i]
@@ -1035,6 +365,7 @@ end
 if #missingRemotes > 3 then
 missingText = missingText .. " +" .. (#missingRemotes - 3) .. " more"
 end
+
 Gui:Notify({
 Title = "TBZ Health Check",
 Content = foundRemotes .. " remotes found, " .. #missingRemotes .. " missing" .. (#missingRemotes > 0 and (": " .. missingText) or ""),
@@ -1284,20 +615,15 @@ latest = z.Uid
 end
 end
 if latest then
-throwState.holdingUid = latest
 requestRemote("Hold", latest)
 task.wait(0.1)
-if state.autoPlace then
-requestRemote("Place", {Uid = latest, X = state.placeX, Z = state.placeZ})
-throwState.holdingUid = nil
-end
 end
 end
 requestRemote("LineHide", false)
 end
 
 local function autoSequence()
-if not tryLock("AutoSequence", "Sequence", 15) then
+if not tryLock("AutoSequence", "Sequence", CONST.SEQUENCE_LOCK) then
 return
 end
 if isCutsceneActive() then
@@ -1316,56 +642,6 @@ requestRemote("SellAll")
 end
 end)
 unlock("AutoSequence", "Sequence")
-end
-
-local function benchTick(owner)
-if not tryLock("BenchTick", owner, 5) then
-return
-end
-pcall(function()
-local bench = LocalPlayer:GetAttribute("Bench") or 0
-if bench > 0 then
-if not benchState.active then
-local ok = requestRemote("BenchStart")
-if ok then
-benchState.active = true
-benchState.started = os.clock()
-end
-elseif os.clock() - benchState.started >= CONST.BENCH_DURATION then
-requestRemote("BenchStop")
-benchState.active = false
-end
-end
-end)
-unlock("BenchTick", owner)
-end
-
-local function sellCheckAction(owner)
-if not tryLock("SellCheck", owner, 5) then
-return
-end
-pcall(function()
-local ok, result = requestRemote("GetState")
-if ok and type(result) == "table" and result.Zombies then
-local count = 0
-for _ in ipairs(result.Zombies) do
-count = count + 1
-end
-if count >= CONST.SELL_THRESHOLD then
-local plot = LocalPlayer:GetAttribute("Plot") or 1
-requestRemote("SellPlot", plot)
-end
-end
-end)
-unlock("SellCheck", owner)
-end
-
-local function masterTick()
-if isCutsceneActive() then
-return
-end
-autoSequence()
-benchTick("Master")
 end
 
 local function updateNextGoal()
@@ -1420,8 +696,10 @@ if not attrs or next(attrs) == nil then
 attrController:SetContent("No data")
 return
 end
+local needle = string.lower(state.attrSearch or "")
 local lines = {}
 for name, val in pairs(attrs) do
+if needle == "" or string.find(string.lower(name), needle, 1, true) then
 local display = val
 if typeof(val) == "number" then
 display = formatNumber(val)
@@ -1432,10 +710,23 @@ display = "table"
 elseif typeof(val) == "Instance" then
 display = "Instance"
 end
-lines[#lines + 1] = name .. ": " .. tostring(display)
+lines[#lines + 1] = name .. " = " .. tostring(display)
+end
 end
 table.sort(lines)
+if #lines > CONST.ATTR_LINE_LIMIT then
+local truncated = {}
+for i = 1, CONST.ATTR_LINE_LIMIT do
+truncated[i] = lines[i]
+end
+truncated[CONST.ATTR_LINE_LIMIT + 1] = "... " .. (#lines - CONST.ATTR_LINE_LIMIT) .. " more"
+lines = truncated
+end
+if #lines == 0 then
+attrController:SetContent("No matching attributes")
+else
 attrController:SetContent(table.concat(lines, "\n"))
+end
 end
 
 local function setDestinationMarker(position)
@@ -1530,59 +821,47 @@ end)
 end
 end
 
-local function attachHealthWatcher()
-task.spawn(function()
-while true do
-local char, hum, _ = getCharacter()
-if hum and hum ~= currentHumanoid then
-currentHumanoid = hum
-local hc = hum.HealthChanged:Connect(function(h)
-local maxH = hum.MaxHealth
-if maxH > 0 and h <= maxH * (1 - state.healthLossTrigger / 100) then
-healthFlag = true
-end
-end)
-connections[#connections + 1] = hc
-elseif not hum then
-currentHumanoid = nil
-healthFlag = false
-finishArmed = true
-end
-task.wait(1)
-end
-end)
-end
-
 local statTab = Window:CreateTab("Statistics", "rbxassetid://7799250894")
 tabs[#tabs + 1] = statTab
-statTab:CreateSection({Name = "Live Data", Description = "Read only player statistics updated in real time"})
+statTab:CreateSection({Name = "Live Data", Description = "Read only player statistics and attributes"})
+
 local _, _, _, lsCtrl = statTab:CreateParagraph({Title = "Leaderstats", Content = "No data"})
 lsController = lsCtrl
-local _, _, _, attrCtrl = statTab:CreateParagraph({Title = "Player Attributes", Content = "No data"})
-attrController = attrCtrl
 
-local farmTab = Window:CreateTab("Auto Farm", "rbxassetid://7799250894")
-tabs[#tabs + 1] = farmTab
-farmTab:CreateSection({Name = "Core Sequence", Description = "Throw to completion then Equip Best then Sell All in one fixed order"})
-
-toggleObjects.master = farmTab:CreateToggle({
-Name = "Auto Progress",
-Description = "Master loop that runs the full throw equip sell sequence plus bench training",
-Flag = "TBZ_MasterProgress",
-CurrentValue = false,
-Callback = function(on)
-state.masterProgress = on
-if on then
-setLoop("MasterProgress", function() return state.masterProgress end, function() return CONST.MASTER_DELAY end, masterTick)
-else
-generation.MasterProgress = (generation.MasterProgress or 0) + 1
-end
+statTab:CreateInput({
+Name = "Attribute Search",
+Description = "Filter attribute names, case insensitive",
+PlaceholderText = "example Pass or Money or Bench",
+CurrentValue = "",
+RemoveTextAfterFocusLost = false,
+Flag = "TBZ_AttrSearch",
+Callback = function(text)
+state.attrSearch = text or ""
+markDirty()
 end,
 })
 
+local _, _, _, attrCtrl = statTab:CreateParagraph({Title = "Player Attributes", Content = "No data"})
+attrController = attrCtrl
+
+statTab:CreateButton({
+Name = "Refresh Attributes",
+Description = "Forces attribute monitor rebuild now",
+Interact = "Refresh",
+Callback = function()
+markDirty()
+rebuildAttributes()
+Gui:Notify({Title = "TBZ", Content = "Attributes refreshed", Duration = 2})
+end,
+})
+
+local farmTab = Window:CreateTab("Auto Farm", "rbxassetid://7799250894")
+tabs[#tabs + 1] = farmTab
+farmTab:CreateSection({Name = "Core Sequence", Description = "Throw to completion then optional Equip Best then optional Sell All"})
+
 toggleObjects.autoThrow = farmTab:CreateToggle({
 Name = "Auto Throw Cycle",
-Description = "Runs the full throw to completion every cycle and triggers Equip Best and Sell All when those toggles are on",
+Description = "Runs the full throw sequence repeatedly",
 Flag = "TBZ_AutoThrow",
 CurrentValue = false,
 Callback = function(on)
@@ -1597,7 +876,7 @@ end,
 
 toggleObjects.autoEquip = farmTab:CreateToggle({
 Name = "Auto Equip Best",
-Description = "Fires EquipBest right after each completed throw while Auto Throw Cycle is on",
+Description = "Fires EquipBest after each completed throw while Auto Throw Cycle is active",
 Flag = "TBZ_AutoEquip",
 CurrentValue = false,
 Callback = function(on)
@@ -1607,52 +886,11 @@ end,
 
 toggleObjects.autoSellAll = farmTab:CreateToggle({
 Name = "Auto Sell All",
-Description = "Fires SellAll right after EquipBest at the end of each throw cycle while Auto Throw Cycle is on",
+Description = "Fires SellAll after EquipBest at the end of each throw cycle while Auto Throw Cycle is active",
 Flag = "TBZ_AutoSellAll",
 CurrentValue = false,
 Callback = function(on)
 state.autoSellAll = on
-end,
-})
-
-toggleObjects.autoPlace = farmTab:CreateToggle({
-Name = "Auto Place",
-Description = "Places the held zombie at the configured X and Z after each throw",
-Flag = "TBZ_AutoPlace",
-CurrentValue = false,
-Callback = function(on)
-state.autoPlace = on
-end,
-})
-
-toggleObjects.autoSell = farmTab:CreateToggle({
-Name = "Auto Sell Plot",
-Description = "Sells a single plot when the zombie count reaches the fixed threshold",
-Flag = "TBZ_AutoSell",
-CurrentValue = false,
-Callback = function(on)
-state.autoSell = on
-if on then
-setLoop("AutoSell", function() return state.autoSell end, function() return 2.0 end, function() sellCheckAction("AutoSell") end)
-else
-generation.AutoSell = (generation.AutoSell or 0) + 1
-end
-end,
-})
-
-toggleObjects.autoBench = farmTab:CreateToggle({
-Name = "Auto Bench",
-Description = "Starts and stops bench training when the Bench attribute is positive",
-Flag = "TBZ_AutoBench",
-CurrentValue = false,
-Callback = function(on)
-state.autoBench = on
-if on then
-setLoop("AutoBench", function() return state.autoBench end, function() return 1.0 end, function() benchTick("AutoBench") end)
-else
-generation.AutoBench = (generation.AutoBench or 0) + 1
-benchState.active = false
-end
 end,
 })
 
@@ -1672,7 +910,9 @@ Options = brainOptions,
 CurrentOption = "2",
 MultipleOptions = false,
 Flag = "TBZ_BrainTier",
-Callback = function(option) state.brainTier = tonumber(option) or 2 end,
+Callback = function(option)
+state.brainTier = tonumber(option) or 2
+end,
 })
 
 upgradeTab:CreateButton({
@@ -1756,7 +996,9 @@ Options = productOptions,
 CurrentOption = productOptions[1] or "Lucky1",
 MultipleOptions = false,
 Flag = "TBZ_ProductKey",
-Callback = function(option) state.selectedProduct = option end,
+Callback = function(option)
+state.selectedProduct = option
+end,
 })
 
 upgradeTab:CreateButton({
@@ -1783,7 +1025,7 @@ end,
 
 local plotTab = Window:CreateTab("Plot Management", "rbxassetid://7799250894")
 tabs[#tabs + 1] = plotTab
-plotTab:CreateSection({Name = "State and Equipment", Description = "Manual verified actions for state equip sell sell all place and throw"})
+plotTab:CreateSection({Name = "Manual Verified Actions", Description = "Manual state equip sell sell all place and throw actions"})
 
 plotTab:CreateButton({
 Name = "Get State",
@@ -1828,7 +1070,9 @@ PlaceholderText = "6",
 CurrentValue = "",
 RemoveTextAfterFocusLost = false,
 Flag = "TBZ_EquipUid",
-Callback = function(text) state.equipUid = tonumber(text) end,
+Callback = function(text)
+state.equipUid = tonumber(text)
+end,
 })
 
 plotTab:CreateButton({
@@ -1855,7 +1099,9 @@ PlaceholderText = "1",
 CurrentValue = "1",
 RemoveTextAfterFocusLost = false,
 Flag = "TBZ_SellPlotIndex",
-Callback = function(text) state.sellPlotIndex = tonumber(text) or 1 end,
+Callback = function(text)
+state.sellPlotIndex = tonumber(text) or 1
+end,
 })
 
 plotTab:CreateButton({
@@ -1909,7 +1155,9 @@ PlaceholderText = "1",
 CurrentValue = "",
 RemoveTextAfterFocusLost = false,
 Flag = "TBZ_PlaceUid",
-Callback = function(text) state.placeUid = tonumber(text) end,
+Callback = function(text)
+state.placeUid = tonumber(text)
+end,
 })
 
 plotTab:CreateInput({
@@ -1919,7 +1167,9 @@ PlaceholderText = "0",
 CurrentValue = "0",
 RemoveTextAfterFocusLost = false,
 Flag = "TBZ_PlaceX",
-Callback = function(text) state.placeX = tonumber(text) or 0 end,
+Callback = function(text)
+state.placeX = tonumber(text) or 0
+end,
 })
 
 plotTab:CreateInput({
@@ -1929,7 +1179,9 @@ PlaceholderText = "20",
 CurrentValue = "20",
 RemoveTextAfterFocusLost = false,
 Flag = "TBZ_PlaceZ",
-Callback = function(text) state.placeZ = tonumber(text) or 20 end,
+Callback = function(text)
+state.placeZ = tonumber(text) or 20
+end,
 })
 
 plotTab:CreateButton({
@@ -1986,7 +1238,6 @@ if not debounceButton("ReleaseHold", 0.2) then
 return
 end
 local ok = requestRemote("Hold")
-throwState.holdingUid = nil
 Gui:Notify({Title = "TBZ", Content = ok and "Hold released" or "Hold failed", Duration = 2})
 end,
 })
@@ -1994,8 +1245,10 @@ end,
 local rebirthTab = Window:CreateTab("Rebirth and Progress", "rbxassetid://7799250894")
 tabs[#tabs + 1] = rebirthTab
 rebirthTab:CreateSection({Name = "Progress", Description = "Live next goal computed from verified player attributes"})
+
 local _, _, _, goalCtrl = rebirthTab:CreateParagraph({Title = "Next Goal", Content = "No data"})
 nextGoalController = goalCtrl
+
 rebirthTab:CreateButton({
 Name = "Rebirth",
 Description = "Fires Rebirth action on Request remote after confirmation, server validation unverified",
@@ -2033,7 +1286,9 @@ Options = {"Teleport", "Tween", "Click To Move"},
 CurrentOption = "Teleport",
 MultipleOptions = false,
 Flag = "TBZ_MoveMethod",
-Callback = function(option) state.moveMethod = option end,
+Callback = function(option)
+state.moveMethod = option
+end,
 })
 
 toggleObjects.clickDest = teleTab:CreateToggle({
@@ -2057,7 +1312,9 @@ Name = "Show Destination Marker",
 Description = "Shows a neon marker at the selected manual destination",
 Flag = "TBZ_ShowMarker",
 CurrentValue = true,
-Callback = function(on) state.showMarker = on end,
+Callback = function(on)
+state.showMarker = on
+end,
 })
 
 teleTab:CreateToggle({
@@ -2065,7 +1322,9 @@ Name = "Use Pathfinding",
 Description = "Uses PathfindingService waypoints for Click To Move",
 Flag = "TBZ_UsePathfinding",
 CurrentValue = false,
-Callback = function(on) state.usePathfinding = on end,
+Callback = function(on)
+state.usePathfinding = on
+end,
 })
 
 teleTab:CreateSection({Name = "Manual Movement", Description = "Submit or cancel movement jobs through the scheduler"})
@@ -2077,7 +1336,9 @@ PlaceholderText = "0",
 CurrentValue = "0",
 RemoveTextAfterFocusLost = false,
 Flag = "TBZ_TargetX",
-Callback = function(text) state.targetX = tonumber(text) or 0 end,
+Callback = function(text)
+state.targetX = tonumber(text) or 0
+end,
 })
 
 teleTab:CreateInput({
@@ -2087,7 +1348,9 @@ PlaceholderText = "20",
 CurrentValue = "20",
 RemoveTextAfterFocusLost = false,
 Flag = "TBZ_TargetZ",
-Callback = function(text) state.targetZ = tonumber(text) or 20 end,
+Callback = function(text)
+state.targetZ = tonumber(text) or 20
+end,
 })
 
 teleTab:CreateButton({
@@ -2233,8 +1496,6 @@ cancelTween()
 if destMarker then
 destMarker.Visible = false
 end
-healthFlag = false
-finishArmed = true
 Gui:Notify({Title = "TBZ", Content = "All automation stopped", Duration = 3})
 end,
 })
@@ -2258,7 +1519,9 @@ Options = presetOptions,
 CurrentOption = presetOptions[1] or "Yeti Group",
 MultipleOptions = false,
 Flag = "TBZ_ZMNeedPreset",
-Callback = function(option) state.zmPresetTitle = option end,
+Callback = function(option)
+state.zmPresetTitle = option
+end,
 })
 
 expTab:CreateButton({
@@ -2318,7 +1581,7 @@ local unverifiedControls = {
 {Name = "Horde Breach", Desc = "Unverified because HordeBreach admin command parameters are not resolved"},
 {Name = "Equip Cosmetic", Desc = "Unverified because EquipCos parameters Kind and Id are not fully traced from files"},
 {Name = "Set Power Use", Desc = "Partially verified but power value range not confirmed from server"},
-{Name = "Auto Finish", Desc = "Unverified because no stage clear or win pad mechanic is defined in the provided files"},
+{Name = "Attribute Writer", Desc = "Unsafe because server authoritative attribute changes require verified remote handlers"},
 }
 
 for _, item in ipairs(unverifiedControls) do
@@ -2334,9 +1597,8 @@ end
 
 attachStatListeners()
 attachSignalListeners()
-attachHealthWatcher()
 
-setLoop("StatisticsRefresh", function() return true end, function() return 0.7 end, function()
+setLoop("StatisticsRefresh", function() return true end, function() return CONST.STATS_REFRESH end, function()
 if statDirty then
 statDirty = false
 rebuildLeaderstats()
@@ -2345,7 +1607,7 @@ updateNextGoal()
 end
 end)
 
-setLoop("MovementScheduler", function() return true end, function() return 0.05 end, function()
+setLoop("MovementScheduler", function() return true end, function() return CONST.MOVE_SCHED end, function()
 if schedulerCurrent then
 if schedulerCurrent.token.cancelled then
 schedulerCurrent = nil
@@ -2386,28 +1648,7 @@ end
 schedulerCurrent = nil
 end)
 
-setLoop("CharacterController", function() return true end, function() return 1.0 end, applyRegs)
-
-setLoop("HealthWatch", function() return true end, function() return 0.3 end, function()
-if not healthFlag then
-return
-end
-if not state.autoFinish then
-healthFlag = false
-return
-end
-if not finishArmed then
-return
-end
-local char, hum, root = getCharacter()
-if not hum or not root then
-healthFlag = false
-return
-end
-finishArmed = false
-healthFlag = false
-Gui:Notify({Title = "TBZ", Content = "Auto Finish is unverified: no stage clear mechanic in files", Duration = 4})
-end)
+setLoop("CharacterController", function() return true end, function() return CONST.CHAR_CTRL end, applyRegs)
 
 local function unload()
 for name, _ in pairs(generation) do
@@ -2434,9 +1675,6 @@ destMarker:Destroy()
 end)
 destMarker = nil
 end
-currentHumanoid = nil
-healthFlag = false
-finishArmed = true
 end
 
 return {Tabs = tabs, Unload = unload}
