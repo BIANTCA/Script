@@ -5,7 +5,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local PathfindingService = game:GetService("PathfindingService")
-local RunService = game:GetService("RunService")
 local LocalPlayer = Players.LocalPlayer
 local connections = {}
 local generation = {}
@@ -34,7 +33,7 @@ local benchState = {active = false, started = 0}
 local healthFlag = false
 local currentHumanoid = nil
 local finishArmed = true
-local cutsceneActive = false
+local sellAllAfterThrow = false
 
 local GameData = {
 Zombies = {
@@ -48,10 +47,15 @@ RushWarlord = {Name = "RushWarlord", RemoteName = "-Zombie Warlord", Rush = true
 ZombieHand = {Name = "Zombie Hand", AdminBench = true},
 Zeus = {Name = "Zombie Zeus", OlyCine = true},
 ToySoldier = {Name = "Zombie Toy Soldier", Model = true, KeySpin = true},
+Reindeer = {Name = "Zombie Reindeer", RemoteName = "-Zombie Reindeer"},
+Penguin = {Name = "Zombie Penguin", RemoteName = "-Zombie Penguin"},
+Walrus = {Name = "Zombie Walrus", RemoteName = "-Zombie Walrus"},
+HockeyPlayer = {Name = "Zombie Hockey Player", RemoteName = "-Zombie Hockey Player"},
 },
 ZombiePresets = {
 {Title = "Yeti Group", List = {"-Zombie Yeti", "-Zombie Cyclops", "-Zombie Minotaur"}},
 {Title = "Poseidon Group", List = {"-Zombie Poseidon", "-Zombie Ares"}},
+{Title = "Winter Group", List = {"-Zombie Reindeer", "-Zombie Penguin", "-Zombie Walrus", "-Zombie Hockey Player"}},
 },
 Biomes = {ReachPower = "array", StartPower = "number", BiomeAt = "function"},
 Mutations = {Id = "string", Kg = "number", Mut = "string"},
@@ -84,6 +88,10 @@ Styles = {"Hand", "Gold"},
 RestockLabel = "RESTOCK TO 100",
 GingerStock = "GingerStock",
 Modes = {Full = "full", Add = "add"},
+AdminHandPos = Vector3.new(0, 0, -28),
+AdminHandYaw = 90,
+AdminHandH = 14.85,
+AdminHandCutVal = 8.5,
 },
 Pen = {
 BuyPen = "BuyPen",
@@ -94,6 +102,7 @@ PenFullAlt = "It will go to your hotbar",
 Plot = {
 Place = "Place",
 SellPlot = "SellPlot",
+SellAll = "SellAll",
 PlotAttribute = "Plot",
 PlotsModule = "Plots",
 },
@@ -135,6 +144,19 @@ Attributes = {
 "BakeMiles", "BakePet", "BakePets", "BakeQ", "BakeSPot",
 "BakeStyle", "BakeThrow", "BakeThrows", "GingerStock", "GingerCap",
 },
+Quests = {
+{Id = "SELL", Kind = "Sell", Goal = 5, Coins = 10, Text = "Sell %d zombies"},
+{Id = "GINGER", Kind = "Ginger", Goal = 3, Coins = 12, Text = "Catch %d gingerbread zombies"},
+{Id = "PERFECT", Kind = "Perfect", Goal = 10, Coins = 10, Text = "Get %d Perfect throws"},
+{Id = "REPS", Kind = "Rep", Goal = 200, Coins = 8, Text = "Do %d reps on your bench"},
+{Id = "MUT", Kind = "Mut", Goal = 5, Coins = 10, Text = "Catch %d mutated zombies"},
+{Id = "FROST", Kind = "Frost", Goal = 15, Coins = 10, Text = "Catch %d zombies in a frosted zone"},
+{Id = "BAKE", Kind = "Bake", Goal = 1, Coins = 15, Text = "Complete %d bake cycle"},
+},
+BakeEvery = "number from Config.Bake.Every",
+BakeLength = "number from Config.Bake.Length",
+BakeCycle = "function(now)",
+BakeState = "function(now)",
 },
 AdventDays = {
 Claim = "Claim",
@@ -176,10 +198,10 @@ Names = {
 "SetTrades", "Shrine", "Skin", "StarterBought", "StarterEnds",
 "TBZ_LoadDone", "TBZ_LoadLifting", "TBZ_LoadPct", "Throws", "Title",
 "Trail", "VBStart", "VBState", "VaultIntro", "VaultIntroDone", "WB", "XP",
-"XPNeed", "ZTokens",
+"XPNeed", "ZTokens", "InHorde", "HeldZ", "InSnipe",
 },
 Leaderstats = {"Money", "Money/s", "Throw Power"},
-Workspace = {"TBZ_MetroT", "TBZ_CraftUI", "TBZ_AdventDay", "TBZ_LimFix"},
+Workspace = {"TBZ_MetroT", "TBZ_CraftUI", "TBZ_AdventDay", "TBZ_LimFix", "TBZ_OlyT", "TBZ_ForceLowEnd", "TBZ_ForceTouch", "TBZ_DevNeed", "BakeStallOpen", "BakeForceEnds", "AdminBenchEnds", "AbuseShopEnds"},
 },
 ThrowMechanics = {
 TRange = {0.86, 2.53},
@@ -189,6 +211,8 @@ ThrowHome = "ThrowHome",
 Hold = "Hold",
 Magnifier = "ThrowProps",
 ThrowMoves = "ThrowMoves",
+Busy = "busy",
+InEvent = "inEvent",
 },
 PowerReach = {
 Power = "Power",
@@ -196,6 +220,7 @@ PowerUse = "PowerUse",
 StartPower = "StartPower",
 BiomeAt = "BiomeAt",
 SetPowerUse = "SetPowerUse",
+PackPower = "function(power, current)",
 },
 Sounds = {
 Click = "Click",
@@ -212,6 +237,12 @@ Deposit = "Deposit",
 Snort2 = "snort2",
 BellShort = "bellShort",
 Gallop = "gallop",
+Wind = "rbxassetid://9114221327",
+Thunder = "rbxassetid://72827145254925",
+Sting = "rbxassetid://128526733840627",
+Boom = "rbxassetid://134947109312227",
+Fire = "rbxassetid://9114221327",
+Unlock = "Unlock",
 },
 Craft = {
 Remote = "Craft",
@@ -234,6 +265,7 @@ UidAttribute = "FuseUid",
 OpenEvent = "OpenFuse",
 StudioCommands = {"pick", "choose", "take", "fuse"},
 Slots = 3,
+WaitTimeout = 30,
 },
 Friends = {
 FriendThrow = "Friend Throw!",
@@ -249,6 +281,10 @@ ReleaseLabel = "RELEASE FRIEND",
 LetGoLabel = "LET GO",
 RopeText = "You are on your friend rope get ready to fly!",
 OpenEvent = "DevOpenFriends",
+CarryAsk = "CarryAsk",
+CarryAnswer = "CarryAnswer",
+Carried = "Carried",
+FriendPath = "FriendPath",
 },
 Trading = {Trade = "Trade", Status = "Status", SetTrades = "SetTrades"},
 TradeEvents = {
@@ -268,6 +304,10 @@ Offline = "Offline",
 OfflineDoubled = "OfflineDoubled",
 Announce = "Announce",
 ServerLuck = "ServerLuck",
+Rebirthed = "Rebirthed",
+CarryAsk = "CarryAsk",
+Carried = "Carried",
+FriendPath = "FriendPath",
 },
 AdminBench = {
 Position = "AdminBenchPos",
@@ -283,6 +323,7 @@ GingerStock = "GingerStock",
 Modes = {Full = "full", Add = "add"},
 DropFunctions = {Hand = "v_u_855", Gold = "v_u_460"},
 DisplayOrder = 60,
+EndsAttr = "AdminBenchEnds",
 },
 Grade = {
 RF = "GradeRF",
@@ -315,6 +356,33 @@ WallSealed = "Wall: SEALED (solid wall)",
 YardOpen = "Horde yard: OPEN",
 YardBlocked = "Horde yard: BLOCKED (wall up)",
 Gui = "TBZ_HordeBreach",
+CardsGui = "TBZ_HordeCards",
+RPG = "HordeRPG",
+Bundle = "HordeBundle",
+InHorde = "InHorde",
+ResumeCheck = "ResumeCheck",
+BreachScene = {
+TOTAL = 42,
+WX = -180,
+Z0 = -36,
+Z1 = 24,
+H = 32,
+TH = 3,
+Timeline = {
+heli = 0,
+flyby = 11,
+crash = 17.2,
+guns = 20.5,
+groan = 28.6,
+tip = 30.3,
+brk = 31.05,
+ground = 31.2,
+sarge = 33.4,
+wave = 36.2,
+crane = 38.2,
+title = 38.5,
+},
+},
 },
 Metro = {
 TimeAttribute = "TBZ_MetroT",
@@ -343,6 +411,12 @@ BossTimeout = 1200,
 RushTimeout = 900,
 PreserveGuis = {"Freecam", "TBZ_Boosts"},
 PauseSounds = {"Music", "LineMusic"},
+CineRefGui = "TBZ_CineRef",
+AlertGui = "TBZ_Alert",
+AlertOrder = 500,
+SnipeSafeRef = "TBZ_SnipeSafeRef",
+VaultBreachGui = "TBZ_VaultBreach",
+ScreenRefGui = "TBZ_ScreenRef",
 },
 SnipeBoss = {
 Gui = "TBZ_SnipeBoss",
@@ -362,6 +436,17 @@ Titles = "titles",
 Module = "SnipeBoss",
 ScopePad = "ScopePad",
 Font = "rbxassetid://11702779517",
+DisplayOrder = 27,
+Config = {
+Title = "DEFEND THE ELVES!",
+Cine = 24,
+Open = 8,
+AutoOpen = 3.5,
+Fight = 268,
+Outro = 3,
+HitAt = 10.2,
+},
+ShakeRenderStep = "TBZ_BossShake",
 },
 OlyCine = {
 Gui = "TBZ_OlyCine",
@@ -372,6 +457,7 @@ DisplayOrder = 90,
 ResetOnSpawn = false,
 IgnoreGuiInset = true,
 Folder = "_OlyCine",
+OlyTAttr = "TBZ_OlyT",
 },
 Abuse = {
 Vendor = {X = 96, Y = 0, Z = -43},
@@ -388,6 +474,12 @@ GingerStock = "GingerStock",
 VendorCF = "CFrame.lookAt(Vector3.new(96, 0, -43), Vector3.new(96, 0, -30))",
 AdminMsgGui = "TBZ_AdminMsg",
 AdminMsgOrder = 60,
+BoostsGui = "TBZ_Boosts",
+BoostsOrder = 62,
+AbuseGui = "TBZ_Abuse",
+AbuseOrder = 30,
+AdminIds = {2708478389},
+EventMult = "function(eventName)",
 },
 Boss = {
 HealthAttribute = "BossHealth",
@@ -419,6 +511,41 @@ AbuseVendorCF = "CFrame.lookAt(Vector3.new(96, 0, -43), Vector3.new(96, 0, -30))
 AdminBenchMultNow = "function()",
 AdminHandCut = "number",
 AdminBenchOn = "function()",
+AdminBenchStyle = "function()",
+EventMult = "function(eventName)",
+BakeCycle = "function(now)",
+BakeState = "function(now)",
+CatchName = "function(id, kg, mut)",
+OddsText = "function(odds, id)",
+DispOdds = "function(odds, id)",
+PackPower = "function(power, current)",
+World = "number (1 or 2)",
+W1Place = 75854363819554,
+W2Place = 117945380261210,
+CLIFF_Z = "number",
+ZONE_DROP = "number",
+LANE_Y = "number",
+ZoneStart = "array",
+ZoneLen = "array",
+Zones = "array of zone definitions",
+HatchTime = 7.5,
+EggArea = {X0 = -29, X1 = 29, Z0 = -19},
+EggItems = {E_M = {Id = "E_M", Name = "Zombie Gingerbread Egg", Model = "Magical Egg", IsEgg = true, Base = 0}},
+LimitedYeti = {Id = "L_YETI", Name = "Zombie Yeti", Model = "Zombie Yeti", Pct = 900, Base = 1, Slot = 6, Biome = 15, Tier = 7, Rarity = 12, ShowMult = 1.8},
+LimitedNutcracker = {Id = "L_NUTCRACKER", ShowMult = 1.8},
+LimStock = {Nutcracker = {Start = 300, Total = 300}, Yeti = {Start = 500, Total = 500}},
+RebirthReady = "function(rebirths, power, zone)",
+RebirthZone = "function(rebirths, zone)",
+RebirthSlotFor = "function",
+ZoneSlotW = "array",
+OlyNeed = "attribute",
+ServerLuckOffer = "function(luck)",
+ServerLuckNow = "function()",
+ServerLuckColor = "array indexed by luck",
+ServerLuckClover = "asset",
+FreeZombie = "id",
+CosById = "table",
+ZombieById = "table",
 },
 PreloadAssets = {
 "rbxassetid://82594205662164",
@@ -429,6 +556,13 @@ PreloadAssets = {
 "rbxassetid://117862919592885",
 "rbxassetid://109326478013811",
 "rbxassetid://94025643768892",
+"rbxassetid://105279089378187",
+"rbxassetid://90215418311272",
+"rbxassetid://81332189300756",
+"rbxassetid://103593734099785",
+"rbxassetid://126136172787650",
+"rbxassetid://132833301070167",
+"rbxassetid://138878497214422",
 },
 Backpack = {
 BagMax = "BagMax",
@@ -471,6 +605,17 @@ AdminBenchCutGui = "TBZ_AdminBenchCut",
 SnipeBossGui = "TBZ_SnipeBoss",
 LoadingGui = "TBZ_Loading",
 HordeBreachGui = "TBZ_HordeBreach",
+HordeCardsGui = "TBZ_HordeCards",
+CineRefGui = "TBZ_CineRef",
+AlertGui = "TBZ_Alert",
+VaultBreachGui = "TBZ_VaultBreach",
+WelcomeBackGui = "TBZ_WelcomeBack",
+CarryAskGui = "TBZ_CarryAsk",
+SnipeSafeRef = "TBZ_SnipeSafeRef",
+ScreenRefGui = "TBZ_ScreenRef",
+Font = "rbxassetid://11702779517",
+SndClick = "rbxassetid://6895079853",
+SndHover = "rbxassetid://92876108656319",
 },
 AnimationSets = {
 idle = {
@@ -489,7 +634,7 @@ CosmeticSets = {
 },
 GodAuras = {Module = "GodAuras", WaitTimeout = 5},
 RexAnimShared = {Module = "RexAnimShared", RotBetween = "function"},
-ZombieModels = {Module = "ZModels", Get = "function(modelName)"},
+ZombieModels = {Module = "ZModels", Get = "function(modelName)", LOW = "boolean"},
 ScaleDampening = {Reference = "ScaleDampeningPercent"},
 BatAnim = {Reset = "function", Queued = "queued", Clip = "clip", W = "w", Chain = "chain"},
 Titles = {Module = "Titles"},
@@ -503,21 +648,32 @@ CineValue = "cine",
 Timeout = 34,
 BusyWait = 3,
 },
+PileFx = {
+STEPS = {{1000, 16}, {100000, 26}, {10000000, 40}, {1000000000, 62}, {100000000000, 92}, {10000000000000, 130}},
+countFor = "function(amount)",
+},
+Zones = {
+{Id = "Jungle", Name = "Jungle", Icon = "🦖", Color = Color3.fromRGB(150, 230, 70), Atmo = Color3.fromRGB(255, 190, 110), Tint = Color3.fromRGB(230, 255, 200), Zombies = {"Compy", "Raptor", "Mutated Rex", "Omega Rex"}},
+{Id = "HackerHideout", Name = "Hacker Hideout", Icon = "👻", Color = Color3.fromRGB(60, 255, 170), Atmo = Color3.fromRGB(40, 200, 220), Tint = Color3.fromRGB(190, 255, 235), Zombies = {"Glitch Rat", "Cyber Ninja", "Server Golem", "Zero Day", "Hoodie Hacker"}},
+{Id = "Fungi", Name = "Fungi", Icon = "🍄", Color = Color3.fromRGB(230, 120, 255), Atmo = Color3.fromRGB(226, 180, 240), Tint = Color3.fromRGB(245, 214, 255), Zombies = {"Spore Sniffer", "Toadstool Tom", "Fungus Fred", "Cap Crusher"}},
+{Id = "Volcano", Name = "Volcano", Icon = "🌋", Color = Color3.fromRGB(255, 110, 50), Atmo = Color3.fromRGB(255, 150, 100), Tint = Color3.fromRGB(255, 190, 150), Zombies = {"Ash Eater", "Ember Fiend", "Magma Mauler", "Cinder King"}},
+},
 RemoteCallPatterns = {
-Total = 23,
+Total = 25,
 RequestActions = {
 "Hold", "Place", "Throw", "ThrowOpen", "ThrowHome", "GetState",
 "BuyBrain", "BuyPen", "BuyBench", "BenchStart", "BenchStop",
-"EquipBest", "Equip", "SellPlot", "Buy", "LineHide", "Tut",
-"Rep", "X2Tap", "SetPowerUse", "PickUp", "EquipCos",
+"EquipBest", "Equip", "SellPlot", "SellAll", "Buy", "LineHide", "Tut",
+"Rep", "X2Tap", "SetPowerUse", "PickUp", "EquipCos", "CarryAsk",
+"CarryAnswer", "Rebirth", "AbuseBuy", "Fuse",
 },
 OtherRemotes = {"ZMNeed", "Trade", "Event", "Advent", "Admin", "Craft", "Fuse", "GradeRF", "GradeRE", "Gift", "Horde"},
 },
 Inferred = {
 BrainCosts = "missing from files",
 ProductPrices = "missing from files",
-BiomeNames = "missing from files",
-MutationList = "missing from files",
+BiomeNames = "referenced in Config but full array not extracted",
+MutationList = "referenced in Config but full table not extracted",
 RushRewardValues = "missing from files",
 AdventCurrentDay = "computed by Config not present",
 CraftCosts = "missing from files",
@@ -526,7 +682,7 @@ GradeParams = "GradeRF and GradeRE invoke params not traced",
 AdminParams = "Admin remote opts table structure not fully traced",
 GiftRemotePath = "Gift remote exact InvokeServer params not traced",
 HordeRemotePath = "Horde remote exact InvokeServer params not traced",
-FuseParams = "Fuse remote invoke params not traced",
+FuseParams = "Fuse remote invoke params not traced beyond Uids table",
 CraftParams = "Craft remote invoke params not traced",
 RarityOrder = "cosmetic sets show R and E tiers but full ordering not defined in files",
 WalkAndRunAnimIds = "animation sets walk run jump referenced but ids not fully listed",
@@ -555,6 +711,7 @@ BenchStop = {MinInterval = 0.3, Status = "verified"},
 EquipBest = {MinInterval = 0.3, Status = "verified"},
 Equip = {MinInterval = 0.2, Status = "verified"},
 SellPlot = {MinInterval = 0.3, Status = "verified"},
+SellAll = {MinInterval = 1.0, Status = "verified"},
 Buy = {MinInterval = 0.5, Status = "verified"},
 LineHide = {MinInterval = 0.1, Status = "verified"},
 Tut = {MinInterval = 0.2, Status = "verified"},
@@ -563,9 +720,14 @@ X2Tap = {MinInterval = 0.3, Status = "verified"},
 SetPowerUse = {MinInterval = 0.2, Status = "verified"},
 PickUp = {MinInterval = 0.3, Status = "found in files not in spy log"},
 EquipCos = {MinInterval = 0.3, Status = "found in files not in spy log"},
+CarryAsk = {MinInterval = 0.5, Status = "found in files not in spy log"},
+CarryAnswer = {MinInterval = 0.5, Status = "found in files not in spy log"},
+Rebirth = {MinInterval = 1.0, Status = "found in files not in spy log"},
+AbuseBuy = {MinInterval = 0.5, Status = "found in files not in spy log"},
+Fuse = {MinInterval = 1.0, Status = "found in files not in spy log"},
 },
 },
-ZMNeed = {Path = "ReplicatedStorage.TBZ.Remotes.ZMNeed", Kind = "RemoteEvent", Dir = "ClientToServer", MinInterval = 1.0, Status = "partially verified"},
+ZMNeed = {Path = "ReplicatedStorage.TBZ.Remotes.ZMNeed", Kind = "RemoteEvent", Dir = "ClientToServer", MinInterval = 1.0, Status = "verified"},
 Trade = {Path = "ReplicatedStorage.TBZ.Remotes.Trade", Kind = "RemoteFunction", Dir = "ClientToServer", MinInterval = 1.0, Status = "partially verified"},
 Event = {Path = "ReplicatedStorage.TBZ.Remotes.Event", Kind = "RemoteEvent", Dir = "ServerToClient", MinInterval = 0.1, Status = "found in files not in spy log"},
 Advent = {Path = "ReplicatedStorage.TBZ.Remotes.Advent", Kind = "RemoteFunction", Dir = "ClientToServer", MinInterval = 0.5, Status = "partially verified"},
@@ -583,6 +745,7 @@ autoThrow = false,
 autoPlace = false,
 autoEquip = false,
 autoSell = false,
+autoSellAll = false,
 autoBench = false,
 masterProgress = false,
 autoFinish = false,
@@ -591,6 +754,7 @@ throwT = 1.05,
 throwHit = 0.95,
 brainTier = 2,
 sellThreshold = 4,
+sellAllDelay = 3.0,
 equipInterval = 10,
 benchDuration = 15,
 masterDelay = 2.0,
@@ -1053,6 +1217,10 @@ end
 end
 end
 requestRemote("LineHide", false)
+if state.autoSellAll and state.autoThrow then
+task.wait(0.2)
+requestRemote("SellAll")
+end
 end)
 unlock("ThrowCycle", owner)
 end
@@ -1085,6 +1253,16 @@ end
 end
 end)
 unlock("SellCheck", owner)
+end
+
+local function sellAllAction(owner)
+if not tryLock("SellAll", owner, 3) then
+return
+end
+pcall(function()
+requestRemote("SellAll")
+end)
+unlock("SellAll", owner)
 end
 
 local function benchTick(owner)
@@ -1318,7 +1496,7 @@ attrController = attrCtrl
 
 local farmTab = Window:CreateTab("Auto Farm", "rbxassetid://7799250894")
 tabs[#tabs + 1] = farmTab
-farmTab:CreateSection({Name = "Core Loop", Description = "Automated throw hold place equip sell and bench actions"})
+farmTab:CreateSection({Name = "Core Loop", Description = "Automated throw hold place equip sell sell all and bench actions"})
 
 toggleObjects.master = farmTab:CreateToggle({
 Name = "Auto Progress",
@@ -1348,7 +1526,7 @@ Callback = function(value) state.masterDelay = value end,
 
 toggleObjects.autoThrow = farmTab:CreateToggle({
 Name = "Auto Throw Cycle",
-Description = "Repeatedly fires ThrowOpen Throw GetState Hold and optionally Place",
+Description = "Repeatedly fires ThrowOpen Throw GetState Hold and optionally Place and SellAll",
 Flag = "TBZ_AutoThrow",
 CurrentValue = false,
 Callback = function(on)
@@ -1357,6 +1535,9 @@ if on then
 setLoop("AutoThrow", function() return state.autoThrow end, function() return math.max(state.throwDelay, RemoteSchema.Request.Actions.Throw.MinInterval) end, function() throwCycle("AutoThrow") end)
 else
 generation.AutoThrow = (generation.AutoThrow or 0) + 1
+if toggleObjects.autoSellAll and toggleObjects.autoSellAll.State then
+toggleObjects.autoSellAll:Set(false)
+end
 end
 end,
 })
@@ -1367,6 +1548,40 @@ Description = "Places held zombie at configured X Z after each throw",
 Flag = "TBZ_AutoPlace",
 CurrentValue = false,
 Callback = function(on) state.autoPlace = on end,
+})
+
+toggleObjects.autoSellAll = farmTab:CreateToggle({
+Name = "Auto Sell All",
+Description = "Fires SellAll after each throw cycle completes, only active when Auto Throw Cycle is ON",
+Flag = "TBZ_AutoSellAll",
+CurrentValue = false,
+Callback = function(on)
+state.autoSellAll = on
+if on and not state.autoThrow then
+Gui:Notify({Title = "TBZ", Content = "Auto Sell All requires Auto Throw Cycle to be ON", Duration = 3})
+state.autoSellAll = false
+if toggleObjects.autoSellAll and toggleObjects.autoSellAll.Set then
+toggleObjects.autoSellAll:Set(false)
+end
+return
+end
+if on then
+setLoop("AutoSellAll", function() return state.autoSellAll and state.autoThrow end, function() return math.max(state.sellAllDelay, RemoteSchema.Request.Actions.SellAll.MinInterval) end, function() sellAllAction("AutoSellAll") end)
+else
+generation.AutoSellAll = (generation.AutoSellAll or 0) + 1
+end
+end,
+})
+
+farmTab:CreateSlider({
+Name = "Sell All Delay",
+Description = "Seconds between standalone SellAll fires when Auto Throw is not cycling",
+Range = {1.0, 10.0},
+Increment = 0.5,
+CurrentValue = 3.0,
+Suffix = "s",
+Flag = "TBZ_SellAllDelay",
+Callback = function(value) state.sellAllDelay = value end,
 })
 
 farmTab:CreateSlider({
@@ -1430,7 +1645,7 @@ Callback = function(value) state.equipInterval = value end,
 
 toggleObjects.autoSell = farmTab:CreateToggle({
 Name = "Auto Sell Plot",
-Description = "Sells plot when zombie count reaches threshold",
+Description = "Sells single plot when zombie count reaches threshold",
 Flag = "TBZ_AutoSell",
 CurrentValue = false,
 Callback = function(on)
@@ -1608,7 +1823,7 @@ end,
 
 local plotTab = Window:CreateTab("Plot Management", "rbxassetid://7799250894")
 tabs[#tabs + 1] = plotTab
-plotTab:CreateSection({Name = "State and Equipment", Description = "Manual verified actions for state equip sell place and throw"})
+plotTab:CreateSection({Name = "State and Equipment", Description = "Manual verified actions for state equip sell sell all place and throw"})
 
 plotTab:CreateButton({
 Name = "Get State",
@@ -1699,6 +1914,28 @@ CancelText = "Cancel",
 OnConfirm = function()
 local ok = requestRemote("SellPlot", state.sellPlotIndex)
 Gui:Notify({Title = "TBZ", Content = ok and "SellPlot sent" or "SellPlot failed", Duration = 2})
+end,
+OnCancel = function() end,
+})
+end,
+})
+
+plotTab:CreateButton({
+Name = "Sell All",
+Description = "Fires SellAll to sell every zombie on the plot at once",
+Interact = "Sell All",
+Callback = function()
+if not debounceButton("SellAllManual", 1.0) then
+return
+end
+Gui:ConfirmationAction({
+Title = "Confirm Sell All",
+Message = "Sell all zombies on plot",
+ConfirmText = "Sell All",
+CancelText = "Cancel",
+OnConfirm = function()
+local ok = requestRemote("SellAll")
+Gui:Notify({Title = "TBZ", Content = ok and "SellAll sent" or "SellAll failed", Duration = 2})
 end,
 OnCancel = function() end,
 })
@@ -1803,10 +2040,27 @@ local _, _, _, goalCtrl = rebirthTab:CreateParagraph({Title = "Next Goal", Conte
 nextGoalController = goalCtrl
 rebirthTab:CreateButton({
 Name = "Rebirth",
-Description = "Unverified rebirth remote requires missing server data",
+Description = "Fires Rebirth action on Request remote after confirmation, server validation unverified",
 Interact = "Rebirth",
 Callback = function()
-Gui:Notify({Title = "Unverified", Content = "Unverified: needs more data", Duration = 3})
+if not debounceButton("RebirthBtn", 1.0) then
+return
+end
+Gui:ConfirmationAction({
+Title = "Confirm Rebirth",
+Message = "Rebirthing resets progress. Continue?",
+ConfirmText = "Rebirth",
+CancelText = "Cancel",
+OnConfirm = function()
+local ok, result = requestRemote("Rebirth")
+if ok and type(result) == "table" and result.ok then
+Gui:Notify({Title = "TBZ", Content = "Rebirth successful", Duration = 3})
+else
+Gui:Notify({Title = "TBZ", Content = "Rebirth failed: " .. tostring(result and result.msg or "unknown"), Duration = 3})
+end
+end,
+OnCancel = function() end,
+})
 end,
 })
 
@@ -2084,7 +2338,7 @@ Callback = function(option) state.zmPresetTitle = option end,
 
 expTab:CreateButton({
 Name = "Fire ZMNeed Preset",
-Description = "Fires ZMNeed with the selected observed zombie list",
+Description = "Fires ZMNeed with the selected observed zombie list chunked by 100",
 Interact = "Fire",
 Callback = function()
 if not debounceButton("ZMNeed", 1.0) then
@@ -2101,8 +2355,15 @@ if not chosen then
 Gui:Notify({Title = "TBZ", Content = "No preset selected", Duration = 2})
 return
 end
-local ok = fireNamed("ZMNeed", chosen.List)
-Gui:Notify({Title = "TBZ", Content = ok and "ZMNeed sent" or "ZMNeed failed", Duration = 2})
+local list = chosen.List
+for i = 1, #list, 100 do
+local chunk = {}
+for j = i, math.min(i + 99, #list) do
+chunk[#chunk + 1] = list[j]
+end
+fireNamed("ZMNeed", chunk)
+end
+Gui:Notify({Title = "TBZ", Content = "ZMNeed sent with " .. #list .. " zombies", Duration = 2})
 end,
 })
 
@@ -2123,11 +2384,11 @@ local unverifiedControls = {
 {Name = "Claim Advent", Desc = "Unverified because current advent day calculation is missing from files"},
 {Name = "Admin Panel", Desc = "Unverified because Admin remote parameters are not fully resolved"},
 {Name = "Craft Spin", Desc = "Unverified because Craft remote parameters are not fully resolved"},
-{Name = "Fuse Open", Desc = "Unverified because Fuse remote parameters are not fully resolved"},
+{Name = "Fuse Open", Desc = "Unverified because Fuse remote parameters beyond Uids table are not fully resolved"},
 {Name = "Grade Roll", Desc = "Unverified because GradeRF and GradeRE parameters are not fully resolved"},
 {Name = "Gift Action", Desc = "Unverified because Gift remote path and server validation are not fully resolved"},
 {Name = "Horde AFK", Desc = "Unverified because Horde remote path and server validation are not fully resolved"},
-{Name = "Snipe Boss", Desc = "Unverified because SnipeBoss module interaction is not traced to a remote"},
+{Name = "Snipe Boss", Desc = "Unverified because SnipeBoss module interaction is not traced to a single remote"},
 {Name = "Rush Start", Desc = "Unverified because Rush remote parameters are not resolved"},
 {Name = "Horde Breach", Desc = "Unverified because HordeBreach admin command parameters are not resolved"},
 {Name = "Equip Cosmetic", Desc = "Unverified because EquipCos parameters Kind and Id are not fully traced from files"},
