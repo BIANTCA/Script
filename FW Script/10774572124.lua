@@ -8,7 +8,7 @@ function Framework.AddScript(Window, Gui)
     local LocalPlayer = Players.LocalPlayer
 
     local CONST = {
-        THROW_DELAY = 1.1,
+        THROW_DELAY = 1.0,
         THROW_T = 1.05,
         THROW_HIT = 0.95,
         SEQUENCE_LOCK = 20,
@@ -19,8 +19,8 @@ function Framework.AddScript(Window, Gui)
         ARRIVAL_DISTANCE = 3,
         MOVE_TIMEOUT = 10,
         ATTR_LINE_LIMIT = 150,
-        THROW_CYCLE_COUNT = 1,
-        THROW_CYCLE_WAIT = 0.3,
+        THROW_CYCLE_COUNT = 5,
+        THROW_CYCLE_WAIT = 0.25,
     }
 
     local throwCycleCount = CONST.THROW_CYCLE_COUNT
@@ -564,7 +564,10 @@ function Framework.AddScript(Window, Gui)
     -- =========================================================================
     local statTab = Window:CreateTab("Statistics", "rbxassetid://7799250894")
     tabs[#tabs + 1] = statTab
-    statTab:CreateSection({Name = "Live Data", Description = "Read only player statistics and attributes"})
+    statTab:CreateSection({
+        Name = "Live Data",
+        Description = "Read-only player statistics and attributes",
+    })
 
     local _, _, _, lsCtrl = statTab:CreateParagraph({Title = "Leaderstats", Content = "No data"})
     lsController = lsCtrl
@@ -587,7 +590,7 @@ function Framework.AddScript(Window, Gui)
 
     statTab:CreateButton({
         Name = "Refresh Attributes",
-        Description = "Forces attribute monitor rebuild now",
+        Description = "Forces the attribute monitor to rebuild now",
         Interact = "Refresh",
         Callback = function()
             markDirty()
@@ -601,11 +604,14 @@ function Framework.AddScript(Window, Gui)
     -- =========================================================================
     local farmTab = Window:CreateTab("Auto Farm", "rbxassetid://7799250894")
     tabs[#tabs + 1] = farmTab
-    farmTab:CreateSection({Name = "Core Sequence", Description = "N throw cycling lalu Equip Best lalu Sell All per 1 aksi"})
+    farmTab:CreateSection({
+        Name = "Core Sequence",
+        Description = "N throw cycles, then Equip Best, then Sell All per action",
+    })
 
     toggleObjects.autoThrow = farmTab:CreateToggle({
         Name = "Auto Throw Cycle",
-        Description = "Runs the full throw sequence repeatedly (N kali throw per aksi)",
+        Description = "Runs the full throw sequence repeatedly (N throws per action)",
         Flag = "TBZ_AutoThrow",
         CurrentValue = false,
         Callback = function(on)
@@ -620,7 +626,7 @@ function Framework.AddScript(Window, Gui)
 
     toggleObjects.autoEquip = farmTab:CreateToggle({
         Name = "Auto Equip Best",
-        Description = "Fires EquipBest setelah semua throw cycling dalam aksi selesai",
+        Description = "Fires EquipBest after all throw cycles in the action complete",
         Flag = "TBZ_AutoEquip",
         CurrentValue = false,
         Callback = function(on)
@@ -630,7 +636,7 @@ function Framework.AddScript(Window, Gui)
 
     toggleObjects.autoSellAll = farmTab:CreateToggle({
         Name = "Auto Sell All",
-        Description = "Fires SellAll setelah EquipBest di akhir setiap aksi",
+        Description = "Fires SellAll after EquipBest at the end of each action",
         Flag = "TBZ_AutoSellAll",
         CurrentValue = false,
         Callback = function(on)
@@ -640,9 +646,9 @@ function Framework.AddScript(Window, Gui)
 
     farmTab:CreateInput({
         Name = "Throw Cycles Per Action",
-        Description = "Min 1,Max 20",
+        Description = "Number of throw cycles per action (default 5, max 20)",
         PlaceholderText = "5",
-        CurrentValue = "1",
+        CurrentValue = "5",
         RemoveTextAfterFocusLost = false,
         Flag = "TBZ_ThrowCycles",
         Callback = function(text)
