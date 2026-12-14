@@ -8,7 +8,7 @@ function Framework.AddScript(Window, Gui)
     local LocalPlayer = Players.LocalPlayer
 
     local CONST = {
-        THROW_DELAY = 1.0,
+        THROW_DELAY = 1.1,
         THROW_T = 1.05,
         THROW_HIT = 0.95,
         SEQUENCE_LOCK = 20,
@@ -19,8 +19,8 @@ function Framework.AddScript(Window, Gui)
         ARRIVAL_DISTANCE = 3,
         MOVE_TIMEOUT = 10,
         ATTR_LINE_LIMIT = 150,
-        THROW_CYCLE_COUNT = 5,
-        THROW_CYCLE_WAIT = 0.25,
+        THROW_CYCLE_COUNT = 1,
+        THROW_CYCLE_WAIT = 0.3,
     }
 
     local throwCycleCount = CONST.THROW_CYCLE_COUNT
@@ -640,9 +640,9 @@ function Framework.AddScript(Window, Gui)
 
     farmTab:CreateInput({
         Name = "Throw Cycles Per Action",
-        Description = "Jumlah throw cycling per 1 aksi (default 5, max 20)",
+        Description = "Min 1,Max 20",
         PlaceholderText = "5",
-        CurrentValue = "5",
+        CurrentValue = "1",
         RemoveTextAfterFocusLost = false,
         Flag = "TBZ_ThrowCycles",
         Callback = function(text)
