@@ -1443,9 +1443,233 @@ function Framework.AddScript(Window, Gui)
             markerPart = nil
         end
     end
+ 
+    local TextService = game:GetService("TextService")
+    local OWNER_ATTRIBUTE = "OwnerUserId"
+    local PLOT_COUNT = 5
 
+    local unloaded = false
+    local delaySeconds = 1
+    local groups = {Prompt = {}, Touch = {}}
+    local master = {Prompt = false, Touch = false}
+    local order = {Prompt = 10, Touch = 100000}
+    local toggles = {}
+
+    local tab = Window:CreateTab("Auto", 4483362458)
+
+    local function alive()
+        return not unloaded and tab.TabContent.Parent ~= nil
+    end
+
+    local function notify(content)
+        pcall(function() Gui:Notify({Title = "Auto", Content = content, Duration = 3}) end)
+    end
+
+    local function getPlot()
+        local map = Workspace:FindFirstChild("Map")
+        local plots = map and map:FindFirstChild("Plots")
+        if not plots then return nil end
+        for index = 1, PLOT_COUNT do
+            local plot = plots:FindFirstChild("Plot" .. index)
+            if plot and plot:GetAttribute(OWNER_ATTRIBUTE) == localPlayer.UserId then
+                return plot
+            end
+        end
+        return nil
+    end
+
+    -- Path relatif dari plot, supaya flag tetap cocok walau nomor plot berubah
+    local function relativePath(object, plot)
+        local names = {}
+        while object and object ~= plot do
+            table.insert(names, 1, object.Name)
+            object = object.Parent
+        end
+        return table.concat(names, ".")
+    end
+
+    -- Description BulbGui v3 hanya satu baris; dibuat wrap agar full path terlihat
+    local function expandDescription(element)
+        local face = element.Label.Parent
+        local desc = face:FindFirstChild("Description")
+        if not desc then return end
+        local outer = face.Parent
+        local baseHeight = outer.Size.Y.Offset
+        desc.TextTruncate = Enum.TextTruncate.None
+        desc.TextWrapped = true
+        desc.TextYAlignment = Enum.TextYAlignment.Top
+
+        local function resize()
+            local width = desc.AbsoluteSize.X
+            if width <= 0 then return end
+            local bounds = TextService:GetTextSize(desc.Text, desc.TextSize, desc.Font, Vector2.new(width, 1000))
+            local height = math.max(bounds.Y, 14)
+            desc.Size = UDim2.new(desc.Size.X.Scale, desc.Size.X.Offset, 0, height)
+            outer.Size = UDim2.new(1, 0, 0, baseHeight - 14 + height)
+        end
+
+        desc:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
+        desc:GetPropertyChangedSignal("Text"):Connect(resize)
+        resize()
+    end
+
+    tab:CreateSection({Name = "Auto", Description = "Hanya objek di plot milikmu (Plot1 - Plot5)"})
+
+    local _, _, _, status = tab:CreateParagraph({Title = "Plot", Content = "Mencari plot..."})
+
+    tab:CreateSlider({Name = "Delay", Description = "Jeda antar putaran", Range = {0.1, 10}, Increment = 0.1,
+        CurrentValue = 1, Suffix = "s", Flag = "AXT_AutoDelay",
+        Callback = function(value) delaySeconds = value end})
+
+    local function addToggle(config)
+        local toggle = tab:CreateToggle(config)
+        table.insert(toggles, toggle)
+        expandDescription(toggle)
+        return toggle
+    end
+
+    addToggle({Name = "Auto Semua Proximity", Description = "Workspace.Map.Plots.<PlotMu> (semua ProximityPrompt)",
+        Flag = "AXT_AutoAllPrompt", CurrentValue = false,
+        Callback = function(value) master.Prompt = value end})
+    addToggle({Name = "Auto Semua TouchInterest", Description = "Workspace.Map.Plots.<PlotMu> (semua TouchInterest)",
+        Flag = "AXT_AutoAllTouch", CurrentValue = false,
+        Callback = function(value) master.Touch = value end})
+
+    tab:CreateButton({Name = "Matikan Semua Auto", Description = "Mematikan semua toggle di tab ini", Interact = "Stop",
+        Callback = function()
+            for _, toggle in ipairs(toggles) do
+                if toggle.State() then toggle.Set(false) end
+            end
+        end})
+
+    local promptSection = tab:CreateSection("Proximity")
+    promptSection.LayoutOrder = order.Prompt
+    local touchSection = tab:CreateSection("TouchInterest")
+    touchSection.LayoutOrder = order.Touch
+
+    -- Elemen di atas kedua section diberi urutan tetap
+    local position = 0
+    for _, child in ipairs(tab.TabContent:GetChildren()) do
+        if child:IsA("GuiObject") and child ~= promptSection and child ~= touchSection then
+            position = position + 1
+            child.LayoutOrder = position - 10
+        end
+    end
+
+    -- Objek dengan path yang sama digabung jadi satu toggle
+    local function addGroup(kind, key, object)
+        local group = {on = false, objects = {}, fullPath = object:GetFullName(), name = object.Parent.Name}
+        groups[kind][key] = group
+        order[kind] = order[kind] + 1
+        local toggle = addToggle({
+            Name = group.name,
+            Description = group.fullPath,
+            Flag = "AXT_Auto" .. kind .. ":" .. key,
+            CurrentValue = false,
+            Callback = function(value) group.on = value end,
+        })
+        toggle.Frame.LayoutOrder = order[kind]
+        group.toggle = toggle
+    end
+
+    local function scan()
+        for _, list in pairs(groups) do
+            for _, group in pairs(list) do group.objects = {} end
+        end
+
+        local plot = getPlot()
+        if not plot then
+            status:SetContent("Plot pribadi belum ditemukan")
+        else
+            for _, object in ipairs(plot:GetDescendants()) do
+                local kind = nil
+                if object:IsA("ProximityPrompt") then
+                    kind = "Prompt"
+                elseif object:IsA("TouchTransmitter") then
+                    kind = "Touch"
+                end
+                if kind then
+                    local key = relativePath(object, plot)
+                    if not groups[kind][key] then addGroup(kind, key, object) end
+                    table.insert(groups[kind][key].objects, object)
+                end
+            end
+        end
+
+        local totals = {Prompt = 0, Touch = 0}
+        for kind, list in pairs(groups) do
+            for _, group in pairs(list) do
+                local count = #group.objects
+                totals[kind] = totals[kind] + count
+                group.toggle.Label.Text = group.name .. " (x" .. count .. ")"
+                -- Perbarui path jika pindah plot
+                local first = group.objects[1]
+                if first then
+                    local desc = group.toggle.Label.Parent:FindFirstChild("Description")
+                    if desc then desc.Text = first:GetFullName() end
+                end
+            end
+        end
+
+        if plot then
+            status:SetContent(plot:GetFullName() .. "\nProximityPrompt: " .. totals.Prompt
+                .. " | TouchInterest: " .. totals.Touch)
+        end
+    end
+
+    local function firePrompt(prompt)
+        if prompt.Parent and prompt.Enabled then
+            fireproximityprompt(prompt)
+        end
+    end
+
+    local function fireTouch(transmitter)
+        local part = transmitter.Parent
+        local character = localPlayer.Character
+        local root = character and character:FindFirstChild("HumanoidRootPart")
+        if not root or not part or not part:IsA("BasePart") then return end
+        firetouchinterest(root, part, 0)
+        task.wait()
+        firetouchinterest(root, part, 1)
+    end
+
+    local supported = {
+        Prompt = type(fireproximityprompt) == "function",
+        Touch = type(firetouchinterest) == "function",
+    }
+    if not supported.Prompt then notify("Executor tidak mendukung fireproximityprompt") end
+    if not supported.Touch then notify("Executor tidak mendukung firetouchinterest") end
+
+    local function runKind(kind, fire)
+        if not supported[kind] then return end
+        for _, group in pairs(groups[kind]) do
+            for _, object in ipairs(group.objects) do
+                if not alive() then return end
+                if master[kind] or group.on then
+                    pcall(fire, object)
+                    task.wait(0.05)
+                end
+            end
+        end
+    end
+
+    -- Scan dan eksekusi dalam satu loop agar daftar tidak berubah saat diiterasi
+    task.spawn(function()
+        local lastScan = -math.huge
+        while alive() do
+            if os.clock() - lastScan >= 3 then
+                lastScan = os.clock()
+                local ok, err = pcall(scan)
+                if not ok then warn("[AutoTab] scan gagal:", err) end
+            end
+            runKind("Prompt", firePrompt)
+            runKind("Touch", fireTouch)
+            task.wait(delaySeconds)
+        end
+    end)
+ 
     return {
-        Tabs = {statisticsTab, upgradesTab, rewardsTab, shopTab, progressTab, teleportTab, utilsTab, experimentalTab},
+        Tabs = {tab, statisticsTab, upgradesTab, rewardsTab, shopTab, progressTab, teleportTab, utilsTab, experimentalTab},
         Unload = unload,
     }
 end
