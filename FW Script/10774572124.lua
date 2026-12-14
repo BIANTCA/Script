@@ -6,6 +6,21 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local PathfindingService = game:GetService("PathfindingService")
 local LocalPlayer = Players.LocalPlayer
+
+local CONST = {
+MASTER_DELAY = 2.0,
+THROW_DELAY = 1.0,
+THROW_T = 1.05,
+THROW_HIT = 0.95,
+EQUIP_INTERVAL = 10,
+SELL_THRESHOLD = 4,
+BENCH_DURATION = 15,
+SELL_ALL_DELAY = 3.0,
+TWEEN_SPEED = 40,
+ARRIVAL_DISTANCE = 3,
+MOVE_TIMEOUT = 10,
+}
+
 local connections = {}
 local generation = {}
 local toggleObjects = {}
@@ -33,7 +48,6 @@ local benchState = {active = false, started = 0}
 local healthFlag = false
 local currentHumanoid = nil
 local finishArmed = true
-local sellAllAfterThrow = false
 
 local GameData = {
 Zombies = {
@@ -153,10 +167,6 @@ Quests = {
 {Id = "FROST", Kind = "Frost", Goal = 15, Coins = 10, Text = "Catch %d zombies in a frosted zone"},
 {Id = "BAKE", Kind = "Bake", Goal = 1, Coins = 15, Text = "Complete %d bake cycle"},
 },
-BakeEvery = "number from Config.Bake.Every",
-BakeLength = "number from Config.Bake.Length",
-BakeCycle = "function(now)",
-BakeState = "function(now)",
 },
 AdventDays = {
 Claim = "Claim",
@@ -286,7 +296,7 @@ CarryAnswer = "CarryAnswer",
 Carried = "Carried",
 FriendPath = "FriendPath",
 },
-Trading = {Trade = "Trade", Status = "Status", SetTrades = "SetTrades"},
+Trading = {Trade = "Trade", Status = "Status", SetTrades = "SetTrades", TradeMax = "number from Config"},
 TradeEvents = {
 Open = "Open",
 Declined = "Declined",
@@ -341,6 +351,8 @@ MessageFormat = "[GRADE MACHINE] %s rolled %s %s grade on %s!",
 AutoStop = "BETTER GRADE!AUTO ROLL STOPPED",
 DisplayOrder = 10,
 WaitTimeout = 60,
+GradesOrder = "array from Config.Grades.Order",
+GradesCost = "number from Config.Grades.Cost",
 },
 Horde = {
 SetAFK = "SetAFK",
@@ -357,6 +369,8 @@ YardOpen = "Horde yard: OPEN",
 YardBlocked = "Horde yard: BLOCKED (wall up)",
 Gui = "TBZ_HordeBreach",
 CardsGui = "TBZ_HordeCards",
+RFGui = "HordeRF",
+REGui = "HordeRE",
 RPG = "HordeRPG",
 Bundle = "HordeBundle",
 InHorde = "InHorde",
@@ -417,6 +431,7 @@ AlertOrder = 500,
 SnipeSafeRef = "TBZ_SnipeSafeRef",
 VaultBreachGui = "TBZ_VaultBreach",
 ScreenRefGui = "TBZ_ScreenRef",
+MetroCineGui = "TBZ_MetroCine",
 },
 SnipeBoss = {
 Gui = "TBZ_SnipeBoss",
@@ -445,6 +460,28 @@ AutoOpen = 3.5,
 Fight = 268,
 Outro = 3,
 HitAt = 10.2,
+LandAt = 12.6,
+ZombiesAt = 14.2,
+RunAt = 14.9,
+GiftDropAt = 17,
+GiftLandAt = 19.4,
+PaySecs = 120,
+PayMin = 250,
+Rewards = {{"Money", 62}, {"Strength", 30}, {"Potion", 8}},
+StrengthSecs = 30,
+LuckyMax = 10,
+LuckyEndSecs = 25,
+PotionMax = 4,
+PotionKeys = {"Cash", "Luck", "Train"},
+Cooldown = 1.5,
+Reload = 1.05,
+HitR = 3.8,
+Zoom = {32, 15, 7},
+HipFov = 70,
+MaxKills = 400,
+Alive = 7,
+AlivePer = 3,
+AliveMax = 40,
 },
 ShakeRenderStep = "TBZ_BossShake",
 },
@@ -490,6 +527,7 @@ CutCheck = "BossUI cutOn or hordeCut or vicOn or Rush isCutscene",
 },
 Rush = {
 End = "RushEnd",
+EndsAttr = "RushEnds",
 Warlord = "RushWarlord",
 Timeout = 900,
 Cutscene = "Rush.cutscene",
@@ -498,6 +536,11 @@ HeadY = "RushHeadY",
 CashBurst = "cashBurst",
 Confetti = "Boosts.confetti(100, 3)",
 Slayer = "v_u_632",
+Speed0 = "RushSpeed0 from Config",
+SpeedStep = "RushSpeedStep from Config",
+SpeedMax = "RushSpeedMax from Config",
+Steer = "RushSteer from Config",
+HalfW = "RushHalfW from Config",
 },
 ConfigFunctions = {
 ZombieIncome = "function({Id,Kg,Mut,Inc,Grade})",
@@ -546,6 +589,33 @@ ServerLuckClover = "asset",
 FreeZombie = "id",
 CosById = "table",
 ZombieById = "table",
+BakeEvery = "number from Config.Bake.Every",
+BakeLength = "number from Config.Bake.Length",
+RainCashSecs = "number from Config",
+RainCap = "number from Config",
+ShopAfter = "number from Config",
+GiftRaid = {EvacPerExtra = "number from Config"},
+AdminBenchMult = "number from Config",
+Passes = "table from Config",
+Products = {
+Power50 = {Power = "number from Config"},
+Power150 = {Power = "number from Config"},
+Power300 = {Power = "number from Config"},
+},
+Gamepasses = {
+Pass2072724547 = {Id = 2072724547, Price = 99},
+PassXP = {Id = 2067656760, Price = 150},
+PassRainbow = {Id = 2093745695, Price = 300},
+PassAutoTap = {Id = 2093787745, Price = 80},
+PassHordeSlot = {Id = 2101986151, Price = 99},
+PassAutoRoll = {Id = 2111540729, Price = 200},
+},
+BoostTiers = {{Key = "Boost20x", Mult = 20, Every = 10, First = 4, Art = "rbxassetid://124640102840880"}},
+Boost20xSecs = 0.5,
+Boost20xEvery = 25,
+BoostPaidSecs = 0.5,
+BoostGap = 4.5,
+LUCK_NAMES = "table from Config",
 },
 PreloadAssets = {
 "rbxassetid://82594205662164",
@@ -613,6 +683,9 @@ WelcomeBackGui = "TBZ_WelcomeBack",
 CarryAskGui = "TBZ_CarryAsk",
 SnipeSafeRef = "TBZ_SnipeSafeRef",
 ScreenRefGui = "TBZ_ScreenRef",
+TradeGui = "TBZ_Trade",
+TradeOrder = 30,
+SkinPickerGui = "TBZ_SkinPicker",
 Font = "rbxassetid://11702779517",
 SndClick = "rbxassetid://6895079853",
 SndHover = "rbxassetid://92876108656319",
@@ -626,6 +699,14 @@ idle = {
 walk = {},
 run = {},
 jump = {},
+fall = {{id = "http://www.roblox.com/asset/?id=507767968", weight = 10}},
+climb = {{id = "http://www.roblox.com/asset/?id=507765644", weight = 10}},
+sit = {{id = "http://www.roblox.com/asset/?id=2506281703", weight = 10}},
+toolnone = {{id = "http://www.roblox.com/asset/?id=507768375", weight = 10}},
+toolslash = {{id = "http://www.roblox.com/asset/?id=522635514", weight = 10}},
+toollunge = {{id = "http://www.roblox.com/asset/?id=522638767", weight = 10}},
+wave = {},
+swim = {{id = "http://www.roblox.com/asset/?id=507765000", weight = 10}},
 },
 CosmeticSets = {
 {Set = "Bucket", Rar = "R", Names = {Eyes = "Bucket Goggles", Head = "Saucepan Helmet", Chest = "Tyre Chestplate", Legs = "Taped Knee Pads"}},
@@ -640,6 +721,7 @@ BatAnim = {Reset = "function", Queued = "queued", Clip = "clip", W = "w", Chain 
 Titles = {Module = "Titles"},
 Superman = {Label = "Superman", BodyTrail = "bodyTrail", FloatGlow = "floatGlow", FloatAura = "floatAura"},
 Tornado = {Label = "Tornado", Tier = "PERFECT", ReleaseAt = 1.24, Len = 1.9},
+SleighSlingshot = {Label = "Sleigh Slingshot", Tier = "EVENT", ReleaseAt = 1.85, Len = 2.75, Swing = 0.65},
 WantedShop = {Module = "WantedShop", Restock = "restock"},
 VaultCutscene = {
 StateAttr = "VBState",
@@ -657,6 +739,22 @@ Zones = {
 {Id = "HackerHideout", Name = "Hacker Hideout", Icon = "👻", Color = Color3.fromRGB(60, 255, 170), Atmo = Color3.fromRGB(40, 200, 220), Tint = Color3.fromRGB(190, 255, 235), Zombies = {"Glitch Rat", "Cyber Ninja", "Server Golem", "Zero Day", "Hoodie Hacker"}},
 {Id = "Fungi", Name = "Fungi", Icon = "🍄", Color = Color3.fromRGB(230, 120, 255), Atmo = Color3.fromRGB(226, 180, 240), Tint = Color3.fromRGB(245, 214, 255), Zombies = {"Spore Sniffer", "Toadstool Tom", "Fungus Fred", "Cap Crusher"}},
 {Id = "Volcano", Name = "Volcano", Icon = "🌋", Color = Color3.fromRGB(255, 110, 50), Atmo = Color3.fromRGB(255, 150, 100), Tint = Color3.fromRGB(255, 190, 150), Zombies = {"Ash Eater", "Ember Fiend", "Magma Mauler", "Cinder King"}},
+{Id = "Hero", Name = "Hero Zone", Atmo = Color3.fromRGB(120, 90, 200), Tint = Color3.fromRGB(255, 230, 220), Zombies = {"Sidekick Pup", "Blitz", "Rampage", "Captain Paragon"}},
+},
+WorkspacePaths = {
+Plots = "Workspace.Plots",
+Plot4Stall = "Workspace.Plots.Plot4.Stall",
+Plot4StallCollide = "Workspace.Plots.Plot4.StallCollide",
+Plot4UpPadPrice = "Workspace.Plots.Plot4.UpPad.Price",
+Plot5BenchBar = "Workspace.Plots.Plot5.BenchBar",
+Plot5BenchFrame = "Workspace.Plots.Plot5.BenchFrame",
+Plot5BenchRing = "Workspace.Plots.Plot5.BenchRing",
+SellBooth = "Workspace.SellBooth",
+SellBoothRing = "Workspace.SellBooth.Ring",
+SellBoothRingSpot = "Workspace.SellBooth.RingSpot",
+SellBoothProximityPrompt = "Workspace.SellBooth.RingSpot.ProximityPrompt",
+SellBoothStall = "Workspace.SellBooth.Stall",
+TerrainHBBase = "Workspace.Terrain.HB_Base",
 },
 RemoteCallPatterns = {
 Total = 25,
@@ -742,40 +840,27 @@ Horde = {Path = "ReplicatedStorage.TBZ.Remotes.Horde", Kind = "RemoteFunction", 
 
 local state = {
 autoThrow = false,
-autoPlace = false,
 autoEquip = false,
-autoSell = false,
 autoSellAll = false,
+autoPlace = false,
+autoSell = false,
 autoBench = false,
 masterProgress = false,
 autoFinish = false,
-throwDelay = 1.0,
-throwT = 1.05,
-throwHit = 0.95,
 brainTier = 2,
-sellThreshold = 4,
-sellAllDelay = 3.0,
-equipInterval = 10,
-benchDuration = 15,
-masterDelay = 2.0,
-masterPhase = 1,
-moveMethod = "Teleport",
-clickDest = false,
-showMarker = true,
-usePathfinding = false,
-tweenSpeed = 40,
-arrivalDistance = 3,
-moveTimeout = 10,
-targetX = 0,
-targetZ = 20,
 placeUid = nil,
 placeX = 0,
 placeZ = 20,
 equipUid = nil,
 sellPlotIndex = 1,
 selectedProduct = "Lucky1",
-selectedBrainTier = 2,
 zmPresetTitle = "Yeti Group",
+moveMethod = "Teleport",
+clickDest = false,
+showMarker = true,
+usePathfinding = false,
+targetX = 0,
+targetZ = 20,
 healthLossTrigger = 20,
 finishAction = "Return To Lobby",
 resumeAfterFinish = true,
@@ -1032,7 +1117,7 @@ return true
 elseif method == "Tween" then
 cancelTween()
 local dist = (root.Position - position).Magnitude
-local speed = math.max(state.tweenSpeed, 1)
+local speed = math.max(CONST.TWEEN_SPEED, 1)
 local duration = math.max(dist / speed, 0.1)
 movementTween = TweenService:Create(root, TweenInfo.new(duration, Enum.EasingStyle.Linear), {CFrame = CFrame.new(position)})
 local done = false
@@ -1058,7 +1143,7 @@ movementTween = nil
 return true
 elseif method == "Click To Move" then
 local start = os.clock()
-local timeout = math.max(state.moveTimeout, 1)
+local timeout = math.max(CONST.MOVE_TIMEOUT, 1)
 local nextReissue = start + 1.5
 if state.usePathfinding then
 local path = PathfindingService:CreatePath()
@@ -1076,7 +1161,7 @@ end
 if isCancelled and isCancelled() then
 return false
 end
-if (currentRoot.Position - wp.Position).Magnitude <= state.arrivalDistance then
+if (currentRoot.Position - wp.Position).Magnitude <= CONST.ARRIVAL_DISTANCE then
 break
 end
 if os.clock() >= nextReissue then
@@ -1090,7 +1175,7 @@ break
 end
 end
 local _, _, finalRoot = getCharacter()
-if finalRoot and (finalRoot.Position - position).Magnitude <= state.arrivalDistance * 2 then
+if finalRoot and (finalRoot.Position - position).Magnitude <= CONST.ARRIVAL_DISTANCE * 2 then
 return true
 end
 return moveTo(position, {method = "Tween", isCancelled = isCancelled})
@@ -1104,7 +1189,7 @@ end
 if isCancelled and isCancelled() then
 return false
 end
-if (currentRoot.Position - position).Magnitude <= state.arrivalDistance then
+if (currentRoot.Position - position).Magnitude <= CONST.ARRIVAL_DISTANCE then
 return true
 end
 if os.clock() >= nextReissue then
@@ -1184,19 +1269,11 @@ end
 end
 end
 
-local function throwCycle(owner)
-if not tryLock("ThrowCycle", owner, 10) then
-return
-end
-if isCutsceneActive() then
-unlock("ThrowCycle", owner)
-return
-end
-pcall(function()
+local function runFullThrow()
 requestRemote("LineHide", true)
 requestRemote("ThrowOpen")
 task.wait(0.15)
-requestRemote("Throw", {T = state.throwT, Hit = state.throwHit})
+requestRemote("Throw", {T = CONST.THROW_T, Hit = CONST.THROW_HIT})
 task.wait(0.35)
 local ok, result = requestRemote("GetState")
 if ok and type(result) == "table" and result.Zombies then
@@ -1217,52 +1294,28 @@ end
 end
 end
 requestRemote("LineHide", false)
-if state.autoSellAll and state.autoThrow then
+end
+
+local function autoSequence()
+if not tryLock("AutoSequence", "Sequence", 15) then
+return
+end
+if isCutsceneActive() then
+unlock("AutoSequence", "Sequence")
+return
+end
+pcall(function()
+runFullThrow()
+if state.autoEquip then
+task.wait(0.2)
+requestRemote("EquipBest")
+end
+if state.autoSellAll then
 task.wait(0.2)
 requestRemote("SellAll")
 end
 end)
-unlock("ThrowCycle", owner)
-end
-
-local function equipBestAction(owner)
-if not tryLock("EquipBest", owner, 5) then
-return
-end
-pcall(function()
-requestRemote("EquipBest")
-end)
-unlock("EquipBest", owner)
-end
-
-local function sellCheckAction(owner)
-if not tryLock("SellCheck", owner, 5) then
-return
-end
-pcall(function()
-local ok, result = requestRemote("GetState")
-if ok and type(result) == "table" and result.Zombies then
-local count = 0
-for _ in ipairs(result.Zombies) do
-count = count + 1
-end
-if count >= state.sellThreshold then
-local plot = LocalPlayer:GetAttribute("Plot") or 1
-requestRemote("SellPlot", plot)
-end
-end
-end)
-unlock("SellCheck", owner)
-end
-
-local function sellAllAction(owner)
-if not tryLock("SellAll", owner, 3) then
-return
-end
-pcall(function()
-requestRemote("SellAll")
-end)
-unlock("SellAll", owner)
+unlock("AutoSequence", "Sequence")
 end
 
 local function benchTick(owner)
@@ -1278,7 +1331,7 @@ if ok then
 benchState.active = true
 benchState.started = os.clock()
 end
-elseif os.clock() - benchState.started >= state.benchDuration then
+elseif os.clock() - benchState.started >= CONST.BENCH_DURATION then
 requestRemote("BenchStop")
 benchState.active = false
 end
@@ -1287,18 +1340,32 @@ end)
 unlock("BenchTick", owner)
 end
 
+local function sellCheckAction(owner)
+if not tryLock("SellCheck", owner, 5) then
+return
+end
+pcall(function()
+local ok, result = requestRemote("GetState")
+if ok and type(result) == "table" and result.Zombies then
+local count = 0
+for _ in ipairs(result.Zombies) do
+count = count + 1
+end
+if count >= CONST.SELL_THRESHOLD then
+local plot = LocalPlayer:GetAttribute("Plot") or 1
+requestRemote("SellPlot", plot)
+end
+end
+end)
+unlock("SellCheck", owner)
+end
+
 local function masterTick()
 if isCutsceneActive() then
 return
 end
-if state.masterPhase == 1 then
-throwCycle("Master")
-elseif state.masterPhase == 2 then
-equipBestAction("Master")
-else
+autoSequence()
 benchTick("Master")
-end
-state.masterPhase = (state.masterPhase % 3) + 1
 end
 
 local function updateNextGoal()
@@ -1496,156 +1563,71 @@ attrController = attrCtrl
 
 local farmTab = Window:CreateTab("Auto Farm", "rbxassetid://7799250894")
 tabs[#tabs + 1] = farmTab
-farmTab:CreateSection({Name = "Core Loop", Description = "Automated throw hold place equip sell sell all and bench actions"})
+farmTab:CreateSection({Name = "Core Sequence", Description = "Throw to completion then Equip Best then Sell All in one fixed order"})
 
 toggleObjects.master = farmTab:CreateToggle({
 Name = "Auto Progress",
-Description = "Master loop cycling throw equip best and bench using verified remotes only",
+Description = "Master loop that runs the full throw equip sell sequence plus bench training",
 Flag = "TBZ_MasterProgress",
 CurrentValue = false,
 Callback = function(on)
 state.masterProgress = on
 if on then
-setLoop("MasterProgress", function() return state.masterProgress end, function() return math.max(state.masterDelay, 0.5) end, masterTick)
+setLoop("MasterProgress", function() return state.masterProgress end, function() return CONST.MASTER_DELAY end, masterTick)
 else
 generation.MasterProgress = (generation.MasterProgress or 0) + 1
 end
 end,
 })
 
-farmTab:CreateSlider({
-Name = "Master Delay",
-Description = "Seconds between master progress actions",
-Range = {0.5, 10.0},
-Increment = 0.1,
-CurrentValue = 2.0,
-Suffix = "s",
-Flag = "TBZ_MasterDelay",
-Callback = function(value) state.masterDelay = value end,
-})
-
 toggleObjects.autoThrow = farmTab:CreateToggle({
 Name = "Auto Throw Cycle",
-Description = "Repeatedly fires ThrowOpen Throw GetState Hold and optionally Place and SellAll",
+Description = "Runs the full throw to completion every cycle and triggers Equip Best and Sell All when those toggles are on",
 Flag = "TBZ_AutoThrow",
 CurrentValue = false,
 Callback = function(on)
 state.autoThrow = on
 if on then
-setLoop("AutoThrow", function() return state.autoThrow end, function() return math.max(state.throwDelay, RemoteSchema.Request.Actions.Throw.MinInterval) end, function() throwCycle("AutoThrow") end)
+setLoop("AutoSequence", function() return state.autoThrow end, function() return CONST.THROW_DELAY end, autoSequence)
 else
-generation.AutoThrow = (generation.AutoThrow or 0) + 1
-if toggleObjects.autoSellAll and toggleObjects.autoSellAll.State then
-toggleObjects.autoSellAll:Set(false)
+generation.AutoSequence = (generation.AutoSequence or 0) + 1
 end
-end
+end,
+})
+
+toggleObjects.autoEquip = farmTab:CreateToggle({
+Name = "Auto Equip Best",
+Description = "Fires EquipBest right after each completed throw while Auto Throw Cycle is on",
+Flag = "TBZ_AutoEquip",
+CurrentValue = false,
+Callback = function(on)
+state.autoEquip = on
+end,
+})
+
+toggleObjects.autoSellAll = farmTab:CreateToggle({
+Name = "Auto Sell All",
+Description = "Fires SellAll right after EquipBest at the end of each throw cycle while Auto Throw Cycle is on",
+Flag = "TBZ_AutoSellAll",
+CurrentValue = false,
+Callback = function(on)
+state.autoSellAll = on
 end,
 })
 
 toggleObjects.autoPlace = farmTab:CreateToggle({
 Name = "Auto Place",
-Description = "Places held zombie at configured X Z after each throw",
+Description = "Places the held zombie at the configured X and Z after each throw",
 Flag = "TBZ_AutoPlace",
 CurrentValue = false,
-Callback = function(on) state.autoPlace = on end,
-})
-
-toggleObjects.autoSellAll = farmTab:CreateToggle({
-Name = "Auto Sell All",
-Description = "Fires SellAll after each throw cycle completes, only active when Auto Throw Cycle is ON",
-Flag = "TBZ_AutoSellAll",
-CurrentValue = false,
 Callback = function(on)
-state.autoSellAll = on
-if on and not state.autoThrow then
-Gui:Notify({Title = "TBZ", Content = "Auto Sell All requires Auto Throw Cycle to be ON", Duration = 3})
-state.autoSellAll = false
-if toggleObjects.autoSellAll and toggleObjects.autoSellAll.Set then
-toggleObjects.autoSellAll:Set(false)
-end
-return
-end
-if on then
-setLoop("AutoSellAll", function() return state.autoSellAll and state.autoThrow end, function() return math.max(state.sellAllDelay, RemoteSchema.Request.Actions.SellAll.MinInterval) end, function() sellAllAction("AutoSellAll") end)
-else
-generation.AutoSellAll = (generation.AutoSellAll or 0) + 1
-end
+state.autoPlace = on
 end,
-})
-
-farmTab:CreateSlider({
-Name = "Sell All Delay",
-Description = "Seconds between standalone SellAll fires when Auto Throw is not cycling",
-Range = {1.0, 10.0},
-Increment = 0.5,
-CurrentValue = 3.0,
-Suffix = "s",
-Flag = "TBZ_SellAllDelay",
-Callback = function(value) state.sellAllDelay = value end,
-})
-
-farmTab:CreateSlider({
-Name = "Throw Delay",
-Description = "Seconds between throw cycles minimum 0.5",
-Range = {0.5, 10.0},
-Increment = 0.1,
-CurrentValue = 1.0,
-Suffix = "s",
-Flag = "TBZ_ThrowDelay",
-Callback = function(value) state.throwDelay = value end,
-})
-
-farmTab:CreateSlider({
-Name = "Throw T",
-Description = "Timing value for Throw observed range 0.86 to 2.53",
-Range = {0.5, 3.0},
-Increment = 0.01,
-CurrentValue = 1.05,
-Suffix = "",
-Flag = "TBZ_ThrowT",
-Callback = function(value) state.throwT = value end,
-})
-
-farmTab:CreateSlider({
-Name = "Throw Hit",
-Description = "Accuracy value for Throw observed range 0.88 to 0.98",
-Range = {0.5, 1.0},
-Increment = 0.01,
-CurrentValue = 0.95,
-Suffix = "",
-Flag = "TBZ_ThrowHit",
-Callback = function(value) state.throwHit = value end,
-})
-
-toggleObjects.autoEquip = farmTab:CreateToggle({
-Name = "Auto Equip Best",
-Description = "Periodically fires EquipBest to keep strongest zombies equipped",
-Flag = "TBZ_AutoEquip",
-CurrentValue = false,
-Callback = function(on)
-state.autoEquip = on
-if on then
-setLoop("AutoEquip", function() return state.autoEquip end, function() return math.max(state.equipInterval, RemoteSchema.Request.Actions.EquipBest.MinInterval) end, function() equipBestAction("AutoEquip") end)
-else
-generation.AutoEquip = (generation.AutoEquip or 0) + 1
-end
-end,
-})
-
-farmTab:CreateSlider({
-Name = "Equip Interval",
-Description = "Seconds between EquipBest calls",
-Range = {5, 60},
-Increment = 1,
-CurrentValue = 10,
-Suffix = "s",
-Flag = "TBZ_EquipInterval",
-Callback = function(value) state.equipInterval = value end,
 })
 
 toggleObjects.autoSell = farmTab:CreateToggle({
 Name = "Auto Sell Plot",
-Description = "Sells single plot when zombie count reaches threshold",
+Description = "Sells a single plot when the zombie count reaches the fixed threshold",
 Flag = "TBZ_AutoSell",
 CurrentValue = false,
 Callback = function(on)
@@ -1658,20 +1640,9 @@ end
 end,
 })
 
-farmTab:CreateSlider({
-Name = "Sell Threshold",
-Description = "Zombie count before SellPlot fires",
-Range = {1, 20},
-Increment = 1,
-CurrentValue = 4,
-Suffix = "",
-Flag = "TBZ_SellThreshold",
-Callback = function(value) state.sellThreshold = value end,
-})
-
 toggleObjects.autoBench = farmTab:CreateToggle({
 Name = "Auto Bench",
-Description = "Starts and stops bench training when Bench attribute is positive",
+Description = "Starts and stops bench training when the Bench attribute is positive",
 Flag = "TBZ_AutoBench",
 CurrentValue = false,
 Callback = function(on)
@@ -1683,17 +1654,6 @@ generation.AutoBench = (generation.AutoBench or 0) + 1
 benchState.active = false
 end
 end,
-})
-
-farmTab:CreateSlider({
-Name = "Bench Duration",
-Description = "Seconds for BenchStart before BenchStop",
-Range = {5, 120},
-Increment = 1,
-CurrentValue = 15,
-Suffix = "s",
-Flag = "TBZ_BenchDuration",
-Callback = function(value) state.benchDuration = value end,
 })
 
 local upgradeTab = Window:CreateTab("Upgrades", "rbxassetid://7799250894")
@@ -1991,17 +1951,15 @@ end,
 
 plotTab:CreateButton({
 Name = "Manual Throw",
-Description = "Fires ThrowOpen then Throw once with current T and Hit",
+Description = "Fires the full throw sequence once with fixed T and Hit",
 Interact = "Throw",
 Callback = function()
 if not debounceButton("ManualThrow", 0.5) then
 return
 end
 task.spawn(function()
-requestRemote("ThrowOpen")
-task.wait(0.15)
-local ok = requestRemote("Throw", {T = state.throwT, Hit = state.throwHit})
-Gui:Notify({Title = "TBZ", Content = ok and "Throw sent" or "Throw failed", Duration = 2})
+runFullThrow()
+Gui:Notify({Title = "TBZ", Content = "Throw cycle done", Duration = 2})
 end)
 end,
 })
@@ -2110,39 +2068,6 @@ CurrentValue = false,
 Callback = function(on) state.usePathfinding = on end,
 })
 
-teleTab:CreateSlider({
-Name = "Tween Speed",
-Description = "Studs per second used by the Tween movement method",
-Range = {5, 100},
-Increment = 5,
-CurrentValue = 40,
-Suffix = " studs/s",
-Flag = "TBZ_TweenSpeed",
-Callback = function(value) state.tweenSpeed = value end,
-})
-
-teleTab:CreateSlider({
-Name = "Arrival Distance",
-Description = "Studs within which the character is considered arrived",
-Range = {1, 10},
-Increment = 0.5,
-CurrentValue = 3,
-Suffix = " studs",
-Flag = "TBZ_ArrivalDistance",
-Callback = function(value) state.arrivalDistance = value end,
-})
-
-teleTab:CreateSlider({
-Name = "Move Timeout",
-Description = "Seconds before a Click To Move job is abandoned",
-Range = {3, 30},
-Increment = 1,
-CurrentValue = 10,
-Suffix = "s",
-Flag = "TBZ_MoveTimeout",
-Callback = function(value) state.moveTimeout = value end,
-})
-
 teleTab:CreateSection({Name = "Manual Movement", Description = "Submit or cancel movement jobs through the scheduler"})
 
 teleTab:CreateInput({
@@ -2174,7 +2099,7 @@ insertScheduled({
 owner = "ManualMove",
 priority = 10,
 target = tostring(state.targetX) .. "," .. tostring(state.targetZ),
-timeout = state.moveTimeout + 15,
+timeout = CONST.MOVE_TIMEOUT + 15,
 run = function(isCancelled)
 local _, _, root = getCharacter()
 local y = root and root.Position.Y or 0
@@ -2194,7 +2119,7 @@ insertScheduled({
 owner = "AbuseVendor",
 priority = 10,
 target = "abuseVendor",
-timeout = state.moveTimeout + 15,
+timeout = CONST.MOVE_TIMEOUT + 15,
 run = function(isCancelled)
 return moveTo(Vector3.new(GameData.Abuse.Vendor.X, GameData.Abuse.Vendor.Y, GameData.Abuse.Vendor.Z), {isCancelled = isCancelled})
 end,
@@ -2266,7 +2191,7 @@ insertScheduled({
 owner = "ManualClick",
 priority = 100,
 target = tostring(destination.X) .. "," .. tostring(destination.Z),
-timeout = state.moveTimeout + 15,
+timeout = CONST.MOVE_TIMEOUT + 15,
 run = function(isCancelled)
 local ok = moveTo(destination, {isCancelled = isCancelled})
 if destMarker then
