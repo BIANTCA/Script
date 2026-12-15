@@ -1191,6 +1191,17 @@ else
 	Gui:Notify({Title = "Startup Check", Content = "Remotes folder not found. Controls will do nothing.", Duration = 4})
 end
 
+local function createDropdown(tab, config)
+	local dropdown = tab:CreateDropdown(config)
+	local ok, selected = pcall(function()
+		return dropdown.State()
+	end)
+	if ok and selected ~= nil then
+		pcall(config.Callback, selected)
+	end
+	return dropdown
+end
+
 local statsTab = Window:CreateTab("Statistics", 4483362458)
 local _, _, _, leaderParagraph = statsTab:CreateParagraph({Title = "Leaderstats", Content = "No data"})
 local _, _, _, attributeParagraph = statsTab:CreateParagraph({Title = "Player Attributes", Content = "No data"})
@@ -1259,7 +1270,7 @@ for _, variant in ipairs(GameData.Variants) do
 		table.insert(variantOptions, variant.id)
 	end
 end
-farmTab:CreateDropdown({
+createDropdown(farmTab, {
 	Name = "Index Variant",
 	Description = "Variant tab used by Auto Claim Index.",
 	Options = variantOptions,
@@ -1281,7 +1292,7 @@ registerToggle("AutoIndex", farmTab:CreateToggle({
 
 local shopTab = Window:CreateTab("Shop and Eggs", 4483362458)
 shopTab:CreateSection({Name = "Purchases", Description = "Buys only what you can afford and have unlocked"})
-shopTab:CreateDropdown({
+createDropdown(shopTab, {
 	Name = "Minimum Rarity",
 	Description = "Blades and auras below this rarity are skipped before buying.",
 	Options = GameData.RarityNames,
@@ -1295,7 +1306,7 @@ local upgradeNames = {}
 for _, upgrade in ipairs(GameData.Upgrades) do
 	table.insert(upgradeNames, upgrade.name)
 end
-shopTab:CreateDropdown({
+createDropdown(shopTab, {
 	Name = "Upgrade Selection",
 	Description = "Upgrades to auto buy. Leave empty to include all.",
 	Options = upgradeNames,
@@ -1415,7 +1426,7 @@ local _, _, _, goalParagraph = progressTab:CreateParagraph({Title = "Next Goal",
 
 local teleportTab = Window:CreateTab("Teleport", 4483362458)
 teleportTab:CreateSection({Name = "Movement", Description = "All movement goes through one scheduler"})
-teleportTab:CreateDropdown({
+createDropdown(teleportTab, {
 	Name = "Movement Method",
 	Description = "How the character travels to destinations.",
 	Options = {"Teleport", "Tween", "Click To Move"},
@@ -1425,7 +1436,7 @@ teleportTab:CreateDropdown({
 		settings.movementMethod = option
 	end
 })
-teleportTab:CreateDropdown({
+createDropdown(teleportTab, {
 	Name = "Teleport Target",
 	Description = "Destination used by Move To Selected.",
 	Options = TELEPORT_TARGETS,
@@ -1631,7 +1642,7 @@ for _, egg in ipairs(GameData.Eggs) do
 	table.insert(eggNames, egg.name)
 	eggIdByName[egg.name] = egg.id
 end
-experimentalTab:CreateDropdown({
+createDropdown(experimentalTab, {
 	Name = "Egg",
 	Description = "Egg used by Auto Hatch.",
 	Options = eggNames,
@@ -1641,7 +1652,7 @@ experimentalTab:CreateDropdown({
 		settings.eggId = eggIdByName[option] or settings.eggId
 	end
 })
-experimentalTab:CreateDropdown({
+createDropdown(experimentalTab, {
 	Name = "Egg Count",
 	Description = "How many eggs per hatch (values from game config).",
 	Options = {"1", tostring(GameData.Config.Eggs.Multi), tostring(GameData.Config.Eggs.SixOpen)},
@@ -1664,7 +1675,7 @@ local worldNames = {}
 for _, world in ipairs(GameData.Worlds) do
 	table.insert(worldNames, world.name)
 end
-experimentalTab:CreateDropdown({
+createDropdown(experimentalTab, {
 	Name = "World",
 	Description = "World used by Go To World.",
 	Options = worldNames,
