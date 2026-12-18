@@ -188,23 +188,248 @@ function Framework.AddScript(Window, Gui)
 	GameData.Staircases = {
 		Main = {Id = "Main", Disabled = true, Templates = "StairSteps", FolderName = "LocalStairs", Attribute = "StairSteps", Currency = "Cash", StepCount = 21, TotalCost = 200000, CostGrowth = 1.2, Blocker = "LastStep1", ResetOnRebirth = true},
 		Intro = {Id = "Intro", Templates = "IntroStairSteps", FolderName = "LocalIntroStairs", Attribute = "IntroStairSteps", CastShadow = false, Currency = "Cash", StepCount = 37, TotalCost = 5000, CostGrowth = 1.08},
-		Eggs = {Id = "Eggs", Templates = "EggStairSteps", FolderName = "LocalEggStairs", Attribute = "EggStairSteps", Currency = "Cash", CastShadow = false, StepCount = 17, TotalCost = 1000, CostGrowth = 1.12, Unlock = "Eggs", Blocker = "EggStairsBlocker", RescueOnTop = true, ResetOnRebirth = true},
-		Fountain = {Id = "Fountain", Templates = "FountainStairSteps", FolderName = "LocalFountainStairs", Attribute = "FountainStairSteps", Currency = "Cash", CastShadow = false, StepCount = 19, TotalCost = 25000, CostGrowth = 1.15, Blocker = "FountainStairsBlocker", RescueOnTop = true, ResetOnRebirth = true},
-		Tree = {Id = "Tree", Templates = "TreeStairSteps", FolderName = "LocalTreeStairs", Attribute = "TreeStairSteps", Currency = "Cash", CastShadow = false, StepCount = 16, TotalCost = 100000, CostGrowth = 1.15, Blocker = "TreeStairsBlocker", RescueOnTop = true, ResetOnRebirth = true},
-		Titles = {Id = "Titles", Templates = "TitleStairSteps", FolderName = "LocalTitleStairs", Attribute = "TitleStairSteps", Currency = "Cash", CastShadow = false, StepCount = 22, TotalCost = 5000000, CostGrowth = 1.12, Unlock = "Titles", Blocker = "TitleStairsBlocker", RescueOnTop = true, ResetOnRebirth = true},
-		Boss = {Id = "Boss", Templates = "BossStairSteps", FolderName = "LocalBossStairs", Attribute = "BossStairSteps", Currency = "Cash", CastShadow = false, StepCount = 18, TotalCost = 50000000, CostGrowth = 1.12, Blocker = "BossStairsBlocker", RescueOnTop = true, ResetOnRebirth = true},
-		Mushroom = {Id = "Mushroom", Templates = "MushroomStairSteps", FolderName = "LocalMushroomStairs", Attribute = "MushroomStairSteps", Currency = "Eggs", CastShadow = false, StepCount = 34, TotalCost = 100000, CostGrowth = 1.1, Requirements = {{Rebirths = 1}}, Blocker = "MushroomStairsBlocker", RescueOnTop = true, ResetOnRebirth = true},
-		MushroomFountain = {Id = "MushroomFountain", Templates = "MushroomFountainStairSteps", FolderName = "LocalMushroomFountainStairs", Attribute = "MushroomFountainStairSteps", Currency = "Mushrooms", CastShadow = false, StepCount = 33, TotalCost = 5000, CostGrowth = 1.1, Blocker = "MushroomFountainStairsBlocker", RescueOnTop = true, ResetOnRebirth = true},
-		MushroomTree = {Id = "MushroomTree", Templates = "MushroomTreeStairSteps", FolderName = "LocalMushroomTreeStairs", Attribute = "MushroomTreeStairSteps", Currency = "Mushrooms", CastShadow = false, StepCount = 45, TotalCost = 15000, CostGrowth = 1.07, Blocker = "MushroomTreeStairsBlocker", RescueOnTop = true, ResetOnRebirth = true},
-		Merchant = {Id = "Merchant", Templates = "MerchantStairSteps", FolderName = "LocalMerchantStairs", Attribute = "MerchantStairSteps", Currency = "Mushrooms", CastShadow = false, StepCount = 40, TotalCost = 100000, CostGrowth = 1.07, Blocker = "MerchantStairsBlocker", RescueOnTop = true, ResetOnRebirth = true},
-		Special = {Id = "Special", Templates = "SpecialStairSteps", FolderName = "LocalSpecialStairs", Attribute = "SpecialStairSteps", Currency = "Mushrooms", CastShadow = false, StepCount = 29, TotalCost = 500000, CostGrowth = 1.1, Blocker = "SpecialStairsBlocker", RescueOnTop = true, ResetOnRebirth = true},
-		King = {Id = "King", Templates = "KingStairSteps", FolderName = "LocalKingStairs", Attribute = "KingStairSteps", Currency = "Mushrooms", CastShadow = false, StepCount = 20, TotalCost = 2000000, CostGrowth = 1.1, Blocker = "KingStairsBlocker", RescueOnTop = true, ResetOnRebirth = true},
-		Jungle = {Id = "Jungle", Templates = "JungleStairSteps", FolderName = "LocalJungleStairs", Attribute = "JungleStairSteps", Currency = "Mushrooms", CastShadow = false, StepCount = 36, TotalCost = 20000000, CostGrowth = 1.1, Requirements = {{Rebirths = 2}}, Blocker = "JungleStairsBlocker", RescueOnTop = true, ResetOnRebirth = true},
-		CoconutFountain = {Id = "CoconutFountain", Templates = "CoconutFountainStairSteps", FolderName = "LocalCoconutFountainStairs", Attribute = "CoconutFountainStairSteps", Currency = "Coconuts", CastShadow = false, StepCount = 29, TotalCost = 500, CostGrowth = 1.05, Blocker = "CoconutFountainStairsBlocker", RescueOnTop = true, ResetOnRebirth = true},
-		JungleTitles = {Id = "JungleTitles", Templates = "JungleTitleStairSteps", FolderName = "LocalJungleTitleStairs", Attribute = "JungleTitleStairSteps", Currency = "Coconuts", CastShadow = false, StepCount = 34, TotalCost = 100000, CostGrowth = 1.05, Blocker = "JungleTitleStairsBlocker", RescueOnTop = true, ResetOnRebirth = true},
-		JungleTree = {Id = "JungleTree", Templates = "JungleTreeStairSteps", FolderName = "LocalJungleTreeStairs", Attribute = "JungleTreeStairSteps", Currency = "Coconuts", CastShadow = false, StepCount = 49, TotalCost = 5000000, CostGrowth = 1.05, Blocker = "JungleTreeStairsBlocker", RescueOnTop = true, ResetOnRebirth = true},
-		RuneTemple = {Id = "RuneTemple", Templates = "RuneTempleStairSteps", FolderName = "LocalRuneTempleStairs", Attribute = "RuneTempleStairSteps", Currency = "Coconuts", CastShadow = false, StepCount = 52, TotalCost = 250000000, CostGrowth = 1.05, Blocker = "RuneTempleStairsBlocker", RescueOnTop = true, ResetOnRebirth = true},
-		GorillaKing = {Id = "GorillaKing", Templates = "GorillaKingStairSteps", FolderName = "LocalGorillaKingStairs", Attribute = "GorillaKingStairSteps", Currency = "Coconuts", CastShadow = false, StepCount = 40, TotalCost = 1000000000, CostGrowth = 1.05, Blocker = "GorillaKingStairsBlocker", RescueOnTop = true, ResetOnRebirth = true},
+		Eggs = {
+			Id = "Eggs",
+			Templates = "EggStairSteps",
+			FolderName = "LocalEggStairs",
+			Attribute = "EggStairSteps",
+			Currency = "Cash",
+			CastShadow = false,
+			StepCount = 17,
+			TotalCost = 1000,
+			CostGrowth = 1.12,
+			Unlock = "Eggs",
+			Blocker = "EggStairsBlocker",
+			RescueOnTop = true,
+			ResetOnRebirth = true
+		},
+		Fountain = {
+			Id = "Fountain",
+			Templates = "FountainStairSteps",
+			FolderName = "LocalFountainStairs",
+			Attribute = "FountainStairSteps",
+			Currency = "Cash",
+			CastShadow = false,
+			StepCount = 19,
+			TotalCost = 25000,
+			CostGrowth = 1.15,
+			Blocker = "FountainStairsBlocker",
+			RescueOnTop = true,
+			ResetOnRebirth = true
+		},
+		Tree = {
+			Id = "Tree",
+			Templates = "TreeStairSteps",
+			FolderName = "LocalTreeStairs",
+			Attribute = "TreeStairSteps",
+			Currency = "Cash",
+			CastShadow = false,
+			StepCount = 16,
+			TotalCost = 100000,
+			CostGrowth = 1.15,
+			Blocker = "TreeStairsBlocker",
+			RescueOnTop = true,
+			ResetOnRebirth = true
+		},
+		Titles = {
+			Id = "Titles",
+			Templates = "TitleStairSteps",
+			FolderName = "LocalTitleStairs",
+			Attribute = "TitleStairSteps",
+			Currency = "Cash",
+			CastShadow = false,
+			StepCount = 22,
+			TotalCost = 5000000,
+			CostGrowth = 1.12,
+			Unlock = "Titles",
+			Blocker = "TitleStairsBlocker",
+			RescueOnTop = true,
+			ResetOnRebirth = true
+		},
+		Boss = {
+			Id = "Boss",
+			Templates = "BossStairSteps",
+			FolderName = "LocalBossStairs",
+			Attribute = "BossStairSteps",
+			Currency = "Cash",
+			CastShadow = false,
+			StepCount = 18,
+			TotalCost = 50000000,
+			CostGrowth = 1.12,
+			Blocker = "BossStairsBlocker",
+			RescueOnTop = true,
+			ResetOnRebirth = true
+		},
+		Mushroom = {
+			Id = "Mushroom",
+			Templates = "MushroomStairSteps",
+			FolderName = "LocalMushroomStairs",
+			Attribute = "MushroomStairSteps",
+			Currency = "Eggs",
+			CastShadow = false,
+			StepCount = 34,
+			TotalCost = 100000,
+			CostGrowth = 1.1,
+			Requirements = {{Rebirths = 1}},
+			Blocker = "MushroomStairsBlocker",
+			RescueOnTop = true,
+			ResetOnRebirth = true
+		},
+		MushroomFountain = {
+			Id = "MushroomFountain",
+			Templates = "MushroomFountainStairSteps",
+			FolderName = "LocalMushroomFountainStairs",
+			Attribute = "MushroomFountainStairSteps",
+			Currency = "Mushrooms",
+			CastShadow = false,
+			StepCount = 33,
+			TotalCost = 5000,
+			CostGrowth = 1.1,
+			Blocker = "MushroomFountainStairsBlocker",
+			RescueOnTop = true,
+			ResetOnRebirth = true
+		},
+		MushroomTree = {
+			Id = "MushroomTree",
+			Templates = "MushroomTreeStairSteps",
+			FolderName = "LocalMushroomTreeStairs",
+			Attribute = "MushroomTreeStairSteps",
+			Currency = "Mushrooms",
+			CastShadow = false,
+			StepCount = 45,
+			TotalCost = 15000,
+			CostGrowth = 1.07,
+			Blocker = "MushroomTreeStairsBlocker",
+			RescueOnTop = true,
+			ResetOnRebirth = true
+		},
+		Merchant = {
+			Id = "Merchant",
+			Templates = "MerchantStairSteps",
+			FolderName = "LocalMerchantStairs",
+			Attribute = "MerchantStairSteps",
+			Currency = "Mushrooms",
+			CastShadow = false,
+			StepCount = 40,
+			TotalCost = 100000,
+			CostGrowth = 1.07,
+			Blocker = "MerchantStairsBlocker",
+			RescueOnTop = true,
+			ResetOnRebirth = true
+		},
+		Special = {
+			Id = "Special",
+			Templates = "SpecialStairSteps",
+			FolderName = "LocalSpecialStairs",
+			Attribute = "SpecialStairSteps",
+			Currency = "Mushrooms",
+			CastShadow = false,
+			StepCount = 29,
+			TotalCost = 500000,
+			CostGrowth = 1.1,
+			Blocker = "SpecialStairsBlocker",
+			RescueOnTop = true,
+			ResetOnRebirth = true
+		},
+		King = {
+			Id = "King",
+			Templates = "KingStairSteps",
+			FolderName = "LocalKingStairs",
+			Attribute = "KingStairSteps",
+			Currency = "Mushrooms",
+			CastShadow = false,
+			StepCount = 20,
+			TotalCost = 2000000,
+			CostGrowth = 1.1,
+			Blocker = "KingStairsBlocker",
+			RescueOnTop = true,
+			ResetOnRebirth = true
+		},
+		Jungle = {
+			Id = "Jungle",
+			Templates = "JungleStairSteps",
+			FolderName = "LocalJungleStairs",
+			Attribute = "JungleStairSteps",
+			Currency = "Mushrooms",
+			CastShadow = false,
+			StepCount = 36,
+			TotalCost = 20000000,
+			CostGrowth = 1.1,
+			Requirements = {{Rebirths = 2}},
+			Blocker = "JungleStairsBlocker",
+			RescueOnTop = true,
+			ResetOnRebirth = true
+		},
+		CoconutFountain = {
+			Id = "CoconutFountain",
+			Templates = "CoconutFountainStairSteps",
+			FolderName = "LocalCoconutFountainStairs",
+			Attribute = "CoconutFountainStairSteps",
+			Currency = "Coconuts",
+			CastShadow = false,
+			StepCount = 29,
+			TotalCost = 500,
+			CostGrowth = 1.05,
+			Blocker = "CoconutFountainStairsBlocker",
+			RescueOnTop = true,
+			ResetOnRebirth = true
+		},
+		JungleTitles = {
+			Id = "JungleTitles",
+			Templates = "JungleTitleStairSteps",
+			FolderName = "LocalJungleTitleStairs",
+			Attribute = "JungleTitleStairSteps",
+			Currency = "Coconuts",
+			CastShadow = false,
+			StepCount = 34,
+			TotalCost = 100000,
+			CostGrowth = 1.05,
+			Blocker = "JungleTitleStairsBlocker",
+			RescueOnTop = true,
+			ResetOnRebirth = true
+		},
+		JungleTree = {
+			Id = "JungleTree",
+			Templates = "JungleTreeStairSteps",
+			FolderName = "LocalJungleTreeStairs",
+			Attribute = "JungleTreeStairSteps",
+			Currency = "Coconuts",
+			CastShadow = false,
+			StepCount = 49,
+			TotalCost = 5000000,
+			CostGrowth = 1.05,
+			Blocker = "JungleTreeStairsBlocker",
+			RescueOnTop = true,
+			ResetOnRebirth = true
+		},
+		RuneTemple = {
+			Id = "RuneTemple",
+			Templates = "RuneTempleStairSteps",
+			FolderName = "LocalRuneTempleStairs",
+			Attribute = "RuneTempleStairSteps",
+			Currency = "Coconuts",
+			CastShadow = false,
+			StepCount = 52,
+			TotalCost = 250000000,
+			CostGrowth = 1.05,
+			Blocker = "RuneTempleStairsBlocker",
+			RescueOnTop = true,
+			ResetOnRebirth = true
+		},
+		GorillaKing = {
+			Id = "GorillaKing",
+			Templates = "GorillaKingStairSteps",
+			FolderName = "LocalGorillaKingStairs",
+			Attribute = "GorillaKingStairSteps",
+			Currency = "Coconuts",
+			CastShadow = false,
+			StepCount = 40,
+			TotalCost = 1000000000,
+			CostGrowth = 1.05,
+			Blocker = "GorillaKingStairsBlocker",
+			RescueOnTop = true,
+			ResetOnRebirth = true
+		},
 		XmasBoss = {Id = "XmasBoss", Templates = "XmasBossStairSteps", FolderName = "LocalXmasBossStairs", Attribute = "XmasBossStairSteps", Currency = "Ginger", CastShadow = false, StepCount = 30, TotalCost = 1000000, CostGrowth = 1.05, Blocker = "XmasBossStairsBlocker"}
 	}
 	GameData.Rebirth = {
@@ -287,7 +512,17 @@ function Framework.AddScript(Window, Gui)
 			{Id = "TitleLuck", Name = "Title Luck Potion", ShortName = "Title Luck", Effect = "2x Title Luck", Stats = {TitleLuck = 2}, Multiplier = 2, Duration = 900, Icon = "rbxassetid://88889455687145", Gradient = {}},
 			{Id = "FountainLuck", Name = "Fountain Luck Potion", ShortName = "Fountain Luck", Effect = "2x Fountain Luck", Stats = {FountainLuck = 2}, Multiplier = 2, Duration = 900, Icon = "rbxassetid://108930202195671", Gradient = {}},
 			{Id = "Cash", Name = "Cash Boost Potion", ShortName = "Cash Boost", Effect = "2x Cash", Stats = {Cash = 2}, Multiplier = 2, Duration = 900, Icon = "rbxassetid://131101690465222", Gradient = {}},
-			{Id = "AllStats", Name = "All Stats Boost Potion", ShortName = "All Stats", Effect = "1.5x All Stats", Stats = {Cash = 1.5, Eggs = 1.5, TitleLuck = 1.5, FountainLuck = 1.5}, Multiplier = 1.5, Duration = 900, Icon = "rbxassetid://82056086463734", Gradient = {}}
+			{
+				Id = "AllStats",
+				Name = "All Stats Boost Potion",
+				ShortName = "All Stats",
+				Effect = "1.5x All Stats",
+				Stats = {Cash = 1.5, Eggs = 1.5, TitleLuck = 1.5, FountainLuck = 1.5},
+				Multiplier = 1.5,
+				Duration = 900,
+				Icon = "rbxassetid://82056086463734",
+				Gradient = {}
+			}
 		}
 	}
 	GameData.Merchant = {
@@ -331,8 +566,70 @@ function Framework.AddScript(Window, Gui)
 	}
 	GameData.RarityOrder = {"Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Godly"}
 	GameData.Teleport = {Cooldown = 1}
-
- 	GameData.Base = {
+	GameData.Titles = {
+		Podium = "TitlePodium",
+		PodiumRadius = 6.5,
+		RollCost = 1000000,
+		Currency = "Cash",
+		EquippedAttribute = "EquippedTitle",
+		Equipped2Attribute = "EquippedTitle2",
+		Equipped3Attribute = "EquippedTitle3",
+		SlotAttributes = {"EquippedTitle", "EquippedTitle2", "EquippedTitle3"},
+		MaxShown = 2,
+		LastAttribute = "LastTitle",
+		CountPrefix = "TitleCount_",
+		AnywherePass = "RollAnywhere",
+		IndexLuckPerTitle = 0.025,
+		Sets = {
+			{
+				Id = "Village",
+				Name = "Beginner",
+				Podium = "TitlePodium",
+				PodiumGui = "TitlePodiumGui",
+				Index = "TitleIndex",
+				IndexGui = "TitleIndexGui",
+				RollCost = 1000000,
+				Currency = "Cash",
+				Unlock = "Titles",
+				LockedText = "Buy the Title Stairs first!",
+				LastAttribute = "LastTitle",
+				Header = "ROLL A TITLE"
+			},
+			{
+				Id = "Jungle",
+				Name = "Jungle",
+				Podium = "JungleTitlePodium",
+				PodiumGui = "JungleTitlePodiumGui",
+				Index = "JungleTitleIndex",
+				IndexGui = "JungleTitleIndexGui",
+				RollCost = 2000000000,
+				Currency = "Cash",
+				Stairs = "JungleTitles",
+				LockedText = "Buy the Jungle Title Stairs first!",
+				LastAttribute = "LastTitle_Jungle",
+				Header = "ROLL A JUNGLE TITLE"
+			},
+			{
+				Id = "Christmas",
+				Name = "Christmas",
+				Podium = "ChristmasTitlePodium",
+				PodiumGui = "ChristmasTitlePodiumGui",
+				Index = "ChristmasTitleIndex",
+				IndexGui = "ChristmasTitleIndexGui",
+				RollCost = 500,
+				Currency = "Ginger",
+				Rebirths = 1,
+				LockedText = "Need 1 Rebirth!",
+				LastAttribute = "LastTitle_Christmas",
+				Header = "ROLL A CHRISTMAS TITLE",
+				Slot = "ChristmasTitle"
+			}
+		}
+	}
+	GameData.MushroomFarm = {Model = "MushroomFarm", Currency = "Mushrooms", Stairs = "Mushroom", UnlockedAttribute = "MushroomFarmOpen", MaxPots = 24, CollectRadius = 5, GlowChance = 0.05, GlowMultiplier = 10, AutoHarvest = "AutoHarvest", AutoHarvestDelay = 0.35, SpotsFolder = "Spots", SpotPrefix = "Spot", SoilPart = "Soil", MaxVerticalGap = 12, RadiusMargin = 0.25}
+	GameData.Crush = {HammerName = "CrushHammer", InZoneAttribute = "InCrushZone", HitRadius = 5, MaxHitsPerSwing = 3, SwingDuration = 0.66, HitPhase = 0.55}
+	GameData.Coconuts = {Stairs = "Jungle", Currency = "Coconuts", Model = "CoconutField", MaxOnField = 20, SpawnCount = 2, MinSpacing = 5, Margin = 3, NutSize = 3, BallSize = 4, GrowPerNut = 0.55, MaxBallSize = 13, PickRange = 2.2, ThrowDepth = 7, SpawnGap = 9, AutoDelay = 0.6, BallValueAttribute = "CoconutBallValue", BallCountAttribute = "CoconutBallCount", AutoCoconut = "AutoCoconut", TierNames = {"Coconut", "Golden Coconut", "Glowing Coconut", "Mystic Coconut"}}
+	GameData.Base = {
 		HasPerPlayerBases = false,
 		Evidence = "No base container, ownership rule or claim remote exists in the provided files; stair steps are client-local clones per player",
 	}
@@ -361,6 +658,8 @@ function Framework.AddScript(Window, Gui)
 		UpgradeBuyModes = {"One", "Max"},
 		FountainBoostFireOffset = 0.4,
 		MovementHipPadding = 0,
+		MushroomRadiusTreeKey = "HarvestRange",
+		CoconutFieldRule = "character inside the CoconutField bounding box plus Margin",
 	}
 
 	GameData.UnlockById = {}
@@ -467,23 +766,38 @@ function Framework.AddScript(Window, Gui)
 		GetEggs = {path = "ReplicatedStorage.Remotes.GetEggs", kind = "RemoteFunction", direction = "Client>Server", params = {}, minInterval = 1, status = "verified"},
 		PurchaseUpgrade = {path = "ReplicatedStorage.Remotes.PurchaseUpgrade", kind = "RemoteFunction", direction = "Client>Server", params = {{name = "upgradeId", type = "string"}, {name = "mode", type = "string", values = {"One", "Max"}}}, minInterval = 0.3, status = "partially verified"},
 		PurchaseUnlock = {path = "ReplicatedStorage.Remotes.PurchaseUnlock", kind = "RemoteFunction", direction = "Client>Server", params = {{name = "unlockId", type = "string"}}, minInterval = 0.5, status = "partially verified"},
-		PurchaseTreeNode = {path = "ReplicatedStorage.Remotes.PurchaseTreeNode", kind = "RemoteFunction", direction = "Client>Server", params = {{name = "nodeId", type = "string"}}, minInterval = 0.5, status = "partially verified"},
+		PurchaseTreeNode = {path = "ReplicatedStorage.Remotes.PurchaseTreeNode", kind = "RemoteFunction", direction = "Client>Server", params = {{name = "nodeId", type = "string"}}, minInterval = 0.5, status = "verified"},
 		Rebirth = {path = "ReplicatedStorage.Remotes.Rebirth", kind = "RemoteFunction", direction = "Client>Server", params = {}, minInterval = 2, status = "partially verified"},
 		PurchaseStairStep = {path = "ReplicatedStorage.Remotes.PurchaseStairStep", kind = "RemoteFunction", direction = "Client>Server", params = {{name = "stepIndex", type = "number"}, {name = "stairId", type = "string"}}, minInterval = 0.3, status = "unverified"},
 		EggEvent = {path = "ReplicatedStorage.Remotes.EggEvent", kind = "RemoteEvent", direction = "Server>Client", params = {{name = "action", type = "string", values = {"Spawn", "Collect", "Clear"}}}, minInterval = 0.1, status = "verified"},
 		FountainSpin = {path = "ReplicatedStorage.Remotes.FountainSpin", kind = "RemoteEvent", direction = "Server>Client", params = {{name = "items", type = "table"}, {name = "fountainId", type = "string"}}, minInterval = 0.1, status = "verified"},
 		PotionNotify = {path = "ReplicatedStorage.Remotes.PotionNotify", kind = "RemoteEvent", direction = "Server>Client", params = {{name = "rewards", type = "table"}, {name = "source", type = "string"}}, minInterval = 0.1, status = "partially verified"},
 		TutorialFireworks = {path = "ReplicatedStorage.Remotes.TutorialFireworks", kind = "RemoteEvent", direction = "Server>Client", params = {{name = "player", type = "Instance"}}, minInterval = 0.1, status = "partially verified"},
+		CoconutPick = {remoteName = "CoconutRequest", path = "ReplicatedStorage.Remotes.CoconutRequest", kind = "RemoteEvent", direction = "Client>Server", params = {{name = "action", type = "string", values = {"Pick"}}, {name = "coconutId", type = "number"}}, minInterval = 0.1, status = "partially verified"},
+		CoconutEvent = {path = "ReplicatedStorage.Remotes.CoconutEvent", kind = "RemoteEvent", direction = "Server>Client", params = {{name = "action", type = "string", values = {"Spawn", "Gone", "Clear", "Thrown", "Auto"}}, {name = "payload", type = "table"}}, minInterval = 0.1, status = "verified"},
+		CarSwing = {remoteName = "CarRequest", path = "ReplicatedStorage.Remotes.CarRequest", kind = "RemoteEvent", direction = "Client>Server", params = {{name = "action", type = "string", values = {"Swing"}}}, minInterval = 0.66, status = "partially verified"},
+		CarHit = {remoteName = "CarRequest", path = "ReplicatedStorage.Remotes.CarRequest", kind = "RemoteEvent", direction = "Client>Server", params = {{name = "action", type = "string", values = {"Hit"}}, {name = "carIds", type = "table"}}, minInterval = 0.3, status = "partially verified"},
+		CarEvent = {path = "ReplicatedStorage.Remotes.CarEvent", kind = "RemoteEvent", direction = "Server>Client", params = {{name = "action", type = "string"}, {name = "payload", type = "table"}}, minInterval = 0.1, status = "partially verified"},
+		BossStart = {remoteName = "BossRequest", path = "ReplicatedStorage.Remotes.BossRequest", kind = "RemoteEvent", direction = "Client>Server", params = {{name = "action", type = "string", values = {"Start"}}, {name = "bossId", type = "string"}}, minInterval = 1, status = "unverified"},
+		BossSwing = {remoteName = "BossRequest", path = "ReplicatedStorage.Remotes.BossRequest", kind = "RemoteEvent", direction = "Client>Server", params = {{name = "action", type = "string", values = {"Swing"}}}, minInterval = 0.3, status = "unverified"},
+		BossEvent = {path = "ReplicatedStorage.Remotes.BossEvent", kind = "RemoteEvent", direction = "Server>Client", params = {{name = "action", type = "string"}, {name = "payload", type = "table"}}, minInterval = 0.1, status = "partially verified"},
+		MushroomHarvest = {remoteName = "MushroomFarmRequest", path = "ReplicatedStorage.Remotes.MushroomFarmRequest", kind = "RemoteEvent", direction = "Client>Server", params = {{name = "action", type = "string", values = {"Harvest"}}, {name = "potIndex", type = "number"}}, minInterval = 0.1, status = "partially verified"},
+		GetMushroomFarm = {path = "ReplicatedStorage.Remotes.GetMushroomFarm", kind = "RemoteFunction", direction = "Client>Server", params = {}, minInterval = 1, status = "verified"},
+		MushroomFarmEvent = {path = "ReplicatedStorage.Remotes.MushroomFarmEvent", kind = "RemoteEvent", direction = "Server>Client", params = {{name = "action", type = "string", values = {"Grow", "Harvest", "Remove"}}, {name = "payload", type = "table"}, {name = "flag", type = "boolean"}}, minInterval = 0.1, status = "verified"},
+		RollTitle = {path = "ReplicatedStorage.Remotes.RollTitle", kind = "RemoteFunction", direction = "Client>Server", params = {{name = "setId", type = "string", values = {"Village", "Jungle", "Christmas"}}}, minInterval = 1, status = "partially verified"},
+		GiftDrop = {path = "ReplicatedStorage.Remotes.GiftDrop", kind = "RemoteEvent", direction = "Server>Client", params = {{name = "action", type = "string"}, {name = "payload", type = "table"}}, minInterval = 0.1, status = "partially verified"},
+		ChatNotify = {path = "ReplicatedStorage.Remotes.ChatNotify", kind = "RemoteEvent", direction = "Server>Client", params = {{name = "kind", type = "string"}}, minInterval = 0.1, status = "partially verified"},
+		PetHelper = {path = "ReplicatedStorage.Remotes.PetHelper", kind = "RemoteEvent", direction = "Server>Client", params = {{name = "x", type = "number"}, {name = "y", type = "number"}, {name = "z", type = "number"}}, minInterval = 0.1, status = "partially verified"},
 	}
 
 	local FarmState = {
 		Flags = {
 			Master = false, AutoEggs = false, AutoFountain = false, AutoUpgrades = false, AutoTree = false,
-			AutoUnlocks = false, AutoRebirth = false, AutoStairs = false, ClickDestination = false,
+			AutoUnlocks = false, AutoRebirth = false, AutoStairs = false, AutoCoconut = false, AutoMushroom = false, AutoTitle = false, AutoCrush = false, AutoBoss = false, ClickDestination = false,
 			ShowMarker = true, UsePathfinding = false, ReturnToOrigin = true, RebirthConfirmed = false,
 		},
-		Selections = {MovementMethod = "Click To Move", UpgradeMode = "One", MoveTarget = "Egg Zone", UpgradeTargets = {}},
-		Numbers = {TweenSpeed = 1, ArrivalDistance = 3, MoveTimeout = 15, PurchaseDelay = 1, EggDelay = 0.3, TargetCooldown = 1},
+		Selections = {MovementMethod = "Click To Move", UpgradeMode = "One", MoveTarget = "Egg Zone", TitleSet = "Village", UpgradeTargets = {}},
+		Numbers = {TweenSpeed = 1, ArrivalDistance = 3, MoveTimeout = 15, PurchaseDelay = 1, EggDelay = 0.3, CoconutDelay = 0.3, MushroomDelay = 0.3, TitleDelay = 3, CrushDelay = 0.7, TargetCooldown = 1},
 		AutoTargets = {},
 		AnimSkip = {},
 		Status = "Idle",
@@ -661,9 +975,10 @@ function Framework.AddScript(Window, Gui)
 			notifyOnce("unverified" .. name, "Unverified", "Unverified: needs more data")
 			return false
 		end
-		local remote = Gate.resolveOne(name)
+		local remoteName = schema.remoteName or name
+		local remote = Gate.resolveOne(remoteName)
 		if not remote then
-			notifyOnce("missing" .. name, "Remote Missing", name .. " was not found")
+			notifyOnce("missing" .. remoteName, "Remote Missing", remoteName .. " was not found")
 			return false
 		end
 		if not Gate.validate(schema, ...) then
@@ -947,7 +1262,7 @@ function Framework.AddScript(Window, Gui)
 		return success
 	end
 
- 	local Seq = {queue = {}, running = nil, busy = false, origin = nil, counter = 0}
+	local Seq = {queue = {}, running = nil, busy = false, origin = nil, counter = 0}
 
 	local function jobAlive(job)
 		return not job.cancelled and not Core.unloaded and isAlive()
@@ -1084,9 +1399,9 @@ function Framework.AddScript(Window, Gui)
 		if #Seq.queue == 0 then
 			local origin = Seq.origin
 			Seq.origin = nil
-			local _, _, root = getCharacter()
-			if origin and root and FarmState.Flags.ReturnToOrigin and (root.Position - origin).Magnitude > FarmState.Numbers.ArrivalDistance + 2 then
-				Move.to(origin - Vector3.new(0, 3, 0), {marker = false})
+			local _, humanoid, root = getCharacter()
+			if origin and root and humanoid and FarmState.Flags.ReturnToOrigin and (root.Position - origin).Magnitude > FarmState.Numbers.ArrivalDistance + 2 then
+				Move.to(origin - Vector3.new(0, humanoid.HipHeight + root.Size.Y / 2, 0), {marker = false})
 			end
 			FarmState.CurrentAction = "None"
 		end
@@ -1149,6 +1464,262 @@ function Framework.AddScript(Window, Gui)
 		return bestId
 	end
 
+	local Coconuts = {cache = {}, requested = {}, count = 0}
+
+	function Coconuts.recount()
+		local total = 0
+		for _ in pairs(Coconuts.cache) do
+			total = total + 1
+		end
+		Coconuts.count = total
+	end
+
+	function Coconuts.onEvent(action, payload)
+		if action == "Spawn" and type(payload) == "table" and type(payload.Id) == "number" and typeof(payload.Position) == "Vector3" then
+			Coconuts.cache[payload.Id] = {Position = payload.Position}
+		elseif action == "Gone" and type(payload) == "number" then
+			Coconuts.cache[payload] = nil
+			Coconuts.requested[payload] = nil
+		elseif action == "Auto" and type(payload) == "table" and type(payload.Id) == "number" then
+			Coconuts.cache[payload.Id] = nil
+			Coconuts.requested[payload.Id] = nil
+		elseif action == "Clear" then
+			Coconuts.cache = {}
+			Coconuts.requested = {}
+		elseif action == "Thrown" then
+			Coconuts.requested = {}
+		end
+		Coconuts.recount()
+	end
+
+	function Coconuts.fieldOpen()
+		local stair = GameData.Staircases[GameData.Coconuts.Stairs]
+		local steps = stair and LocalPlayer:GetAttribute(stair.Attribute)
+		return stair ~= nil and type(steps) == "number" and steps >= stair.StepCount
+	end
+
+	function Coconuts.field()
+		local model = workspace:FindFirstChild(GameData.Coconuts.Model, true)
+		if not model or not model:IsA("Model") then
+			return nil, nil
+		end
+		return model:GetBoundingBox()
+	end
+
+	function Coconuts.center()
+		local cframe, size = Coconuts.field()
+		if not cframe then
+			return nil
+		end
+		return Vector3.new(cframe.Position.X, cframe.Position.Y - size.Y / 2, cframe.Position.Z)
+	end
+
+	function Coconuts.radius()
+		return GameData.Coconuts.PickRange + GameData.Coconuts.NutSize / 2 + 1
+	end
+
+	function Coconuts.canPick()
+		if not Coconuts.fieldOpen() then
+			return nil
+		end
+		local _, _, root = getCharacter()
+		local cframe, size = Coconuts.field()
+		if not root or not cframe then
+			return nil
+		end
+		local offset = cframe:PointToObjectSpace(root.Position)
+		local margin = GameData.Coconuts.Margin
+		if math.abs(offset.X) <= size.X / 2 + margin and math.abs(offset.Z) <= size.Z / 2 + margin then
+			return root
+		end
+		return nil
+	end
+
+	function Coconuts.nearest(outsideOnly)
+		local _, _, root = getCharacter()
+		if not root then
+			return nil
+		end
+		local radius = Coconuts.radius()
+		local bestId, bestDistance = nil, math.huge
+		for id, nut in pairs(Coconuts.cache) do
+			local dx = nut.Position.X - root.Position.X
+			local dz = nut.Position.Z - root.Position.Z
+			local distance = math.sqrt(dx * dx + dz * dz)
+			local inside = distance <= radius
+			if ((outsideOnly and not inside) or (not outsideOnly and inside)) and distance < bestDistance then
+				bestId, bestDistance = id, distance
+			end
+		end
+		return bestId
+	end
+
+	local Mushrooms = {pots = {}, requested = {}, count = 0}
+
+	function Mushrooms.recount()
+		local total = 0
+		for _ in pairs(Mushrooms.pots) do
+			total = total + 1
+		end
+		Mushrooms.count = total
+	end
+
+	function Mushrooms.apply(entry)
+		if type(entry) == "table" and type(entry.Index) == "number" then
+			Mushrooms.pots[entry.Index] = {StartAt = entry.StartAt, ReadyAt = entry.ReadyAt, Glow = entry.Glow == true}
+			Mushrooms.requested[entry.Index] = nil
+		end
+	end
+
+	function Mushrooms.onEvent(action, payload)
+		if (action == "Grow" or action == "Harvest") and type(payload) == "table" then
+			for _, entry in ipairs(payload) do
+				Mushrooms.apply(entry)
+			end
+		elseif action == "Remove" and type(payload) == "number" then
+			for index in pairs(Mushrooms.pots) do
+				if index > payload then
+					Mushrooms.pots[index] = nil
+				end
+			end
+		end
+		Mushrooms.recount()
+	end
+
+	function Mushrooms.farm()
+		return workspace:FindFirstChild(GameData.MushroomFarm.Model)
+	end
+
+	function Mushrooms.spot(index)
+		local farm = Mushrooms.farm()
+		local spots = farm and farm:FindFirstChild(GameData.MushroomFarm.SpotsFolder)
+		local spot = spots and spots:FindFirstChild(GameData.MushroomFarm.SpotPrefix .. index)
+		if spot and spot:IsA("BasePart") then
+			return spot
+		end
+		return nil
+	end
+
+	function Mushrooms.center()
+		local farm = Mushrooms.farm()
+		local soil = farm and farm:FindFirstChild(GameData.MushroomFarm.SoilPart)
+		if soil and soil:IsA("BasePart") then
+			return Vector3.new(soil.Position.X, soil.Position.Y + soil.Size.Y / 2, soil.Position.Z)
+		end
+		return nil
+	end
+
+	function Mushrooms.radius()
+		return GameData.MushroomFarm.CollectRadius + GameData.GetTreeBonus(LocalPlayer, GameData.Inferred.MushroomRadiusTreeKey) - GameData.MushroomFarm.RadiusMargin
+	end
+
+	function Mushrooms.canHarvest()
+		if LocalPlayer:GetAttribute(GameData.MushroomFarm.UnlockedAttribute) ~= true then
+			return nil
+		end
+		local _, _, root = getCharacter()
+		return root
+	end
+
+	function Mushrooms.nearest(outsideOnly)
+		local _, _, root = getCharacter()
+		if not root then
+			return nil
+		end
+		local now = workspace:GetServerTimeNow()
+		local radius = Mushrooms.radius()
+		local bestIndex, bestDistance = nil, math.huge
+		for index, pot in pairs(Mushrooms.pots) do
+			local spot = Mushrooms.spot(index)
+			if spot and type(pot.ReadyAt) == "number" and now >= pot.ReadyAt then
+				local dx = spot.Position.X - root.Position.X
+				local dz = spot.Position.Z - root.Position.Z
+				local distance = math.sqrt(dx * dx + dz * dz)
+				local inside = distance <= radius and math.abs(spot.Position.Y - root.Position.Y) <= GameData.MushroomFarm.MaxVerticalGap
+				if ((outsideOnly and not inside) or (not outsideOnly and inside)) and distance < bestDistance then
+					bestIndex, bestDistance = index, distance
+				end
+			end
+		end
+		return bestIndex
+	end
+
+	local Cars = {cache = {}, count = 0}
+
+	function Cars.recount()
+		local total = 0
+		for _ in pairs(Cars.cache) do
+			total = total + 1
+		end
+		Cars.count = total
+	end
+
+	function Cars.onEvent(action, payload)
+		if action == "Spawn" and type(payload) == "table" and type(payload.Id) == "number" and typeof(payload.Position) == "Vector3" then
+			Cars.cache[payload.Id] = {Position = payload.Position, Tier = payload.Tier}
+		elseif action == "Destroy" and type(payload) == "table" and type(payload.Id) == "number" then
+			Cars.cache[payload.Id] = nil
+		elseif action == "Clear" then
+			Cars.cache = {}
+		end
+		Cars.recount()
+	end
+
+	function Cars.inZone()
+		if LocalPlayer:GetAttribute(GameData.Crush.InZoneAttribute) ~= true then
+			return nil
+		end
+		local _, _, root = getCharacter()
+		return root
+	end
+
+	function Cars.inRange(root)
+		local ids = {}
+		for id, car in pairs(Cars.cache) do
+			if (car.Position - root.Position).Magnitude <= GameData.Crush.HitRadius then
+				ids[#ids + 1] = id
+				if #ids >= GameData.Crush.MaxHitsPerSwing then
+					break
+				end
+			end
+		end
+		return ids
+	end
+
+	function Cars.nearestOutside()
+		local _, _, root = getCharacter()
+		if not root then
+			return nil
+		end
+		local bestId, bestDistance = nil, math.huge
+		for id, car in pairs(Cars.cache) do
+			local distance = (car.Position - root.Position).Magnitude
+			if distance > GameData.Crush.HitRadius and distance < bestDistance then
+				bestId, bestDistance = id, distance
+			end
+		end
+		return bestId
+	end
+
+	function Cars.ensureHammer()
+		local character, humanoid = getCharacter()
+		if not character then
+			return false
+		end
+		if character:FindFirstChild(GameData.Crush.HammerName) then
+			return true
+		end
+		local backpack = LocalPlayer:FindFirstChildOfClass("Backpack")
+		local tool = backpack and backpack:FindFirstChild(GameData.Crush.HammerName)
+		if tool and humanoid then
+			pcall(function()
+				humanoid:EquipTool(tool)
+			end)
+			return character:FindFirstChild(GameData.Crush.HammerName) ~= nil
+		end
+		return false
+	end
+
 	local Actions = {}
 
 	Actions[#Actions + 1] = {
@@ -1165,6 +1736,61 @@ function Framework.AddScript(Window, Gui)
 			local egg = target and Eggs.cache[target.id]
 			if egg and alive() then
 				Move.to(Vector3.new(egg.Position.X, egg.Position.Y, egg.Position.Z), {cancelled = function() return not alive() end, arrival = math.max(1, GameData.GetCollectRadius(LocalPlayer) - 1)})
+			end
+		end,
+	}
+
+	Actions[#Actions + 1] = {
+		name = "CoconutFetch", priority = Priority.Chain, resources = "character",
+		enabled = function() return Live.effective("AutoCoconut") end,
+		canRun = function()
+			return Coconuts.canPick() ~= nil and Coconuts.nearest(false) == nil and Coconuts.nearest(true) ~= nil
+		end,
+		pick = function()
+			local id = Coconuts.nearest(true)
+			return id and {key = tostring(id), id = id} or nil
+		end,
+		run = function(alive, target)
+			local nut = target and Coconuts.cache[target.id]
+			if nut and alive() then
+				Move.to(Vector3.new(nut.Position.X, nut.Position.Y, nut.Position.Z), {cancelled = function() return not alive() end, arrival = math.max(1, Coconuts.radius() - 1)})
+			end
+		end,
+	}
+
+	Actions[#Actions + 1] = {
+		name = "MushroomFetch", priority = Priority.Chain, resources = "character",
+		enabled = function() return Live.effective("AutoMushroom") end,
+		canRun = function()
+			return Mushrooms.canHarvest() ~= nil and Mushrooms.nearest(false) == nil and Mushrooms.nearest(true) ~= nil
+		end,
+		pick = function()
+			local index = Mushrooms.nearest(true)
+			return index and {key = tostring(index), index = index} or nil
+		end,
+		run = function(alive, target)
+			local spot = target and Mushrooms.spot(target.index)
+			if spot and alive() then
+				Move.to(spot.Position - Vector3.new(0, spot.Size.Y / 2, 0), {cancelled = function() return not alive() end, arrival = math.max(1, Mushrooms.radius() - 1)})
+			end
+		end,
+	}
+
+	Actions[#Actions + 1] = {
+		name = "CrushFetch", priority = Priority.Chain, resources = "character",
+		enabled = function() return FarmState.Flags.AutoCrush end,
+		canRun = function()
+			local root = Cars.inZone()
+			return root ~= nil and #Cars.inRange(root) == 0 and Cars.nearestOutside() ~= nil
+		end,
+		pick = function()
+			local id = Cars.nearestOutside()
+			return id and {key = tostring(id), id = id} or nil
+		end,
+		run = function(alive, target)
+			local car = target and Cars.cache[target.id]
+			if car and alive() then
+				Move.to(Vector3.new(car.Position.X, car.Position.Y, car.Position.Z), {cancelled = function() return not alive() end, arrival = math.max(1, GameData.Crush.HitRadius - 1)})
 			end
 		end,
 	}
@@ -1278,6 +1904,119 @@ function Framework.AddScript(Window, Gui)
 					return
 				end
 			end
+		end
+	end)
+
+	setLoop("CoconutPick", function() return Live.effective("AutoCoconut") end, function()
+		return math.max(FarmState.Numbers.CoconutDelay, RemoteSchema.CoconutPick.minInterval) + math.random() * 0.1
+	end, function()
+		local root = Coconuts.canPick()
+		if not root then
+			return
+		end
+		local radius = Coconuts.radius()
+		local sent = 0
+		for id, nut in pairs(Coconuts.cache) do
+			local dx = nut.Position.X - root.Position.X
+			local dz = nut.Position.Z - root.Position.Z
+			local stamp = Coconuts.requested[id]
+			if dx * dx + dz * dz <= radius * radius and (not stamp or os.clock() - stamp > 2) then
+				Coconuts.requested[id] = os.clock()
+				Gate.call("CoconutPick", "Pick", id)
+				sent = sent + 1
+				if sent >= 4 then
+					return
+				end
+			end
+		end
+	end)
+
+	setLoop("MushroomHarvest", function() return Live.effective("AutoMushroom") end, function()
+		return math.max(FarmState.Numbers.MushroomDelay, RemoteSchema.MushroomHarvest.minInterval) + math.random() * 0.1
+	end, function()
+		local root = Mushrooms.canHarvest()
+		if not root then
+			return
+		end
+		local now = workspace:GetServerTimeNow()
+		local radius = Mushrooms.radius()
+		local sent = 0
+		for index, pot in pairs(Mushrooms.pots) do
+			local spot = Mushrooms.spot(index)
+			local stamp = Mushrooms.requested[index]
+			if spot and type(pot.ReadyAt) == "number" and now >= pot.ReadyAt and (not stamp or os.clock() - stamp > 1.5) then
+				local dx = spot.Position.X - root.Position.X
+				local dz = spot.Position.Z - root.Position.Z
+				if dx * dx + dz * dz <= radius * radius and math.abs(spot.Position.Y - root.Position.Y) <= GameData.MushroomFarm.MaxVerticalGap then
+					Mushrooms.requested[index] = os.clock()
+					Gate.call("MushroomHarvest", "Harvest", index)
+					sent = sent + 1
+					if sent >= 4 then
+						return
+					end
+				end
+			end
+		end
+	end)
+
+	setLoop("CrushSwing", function() return FarmState.Flags.AutoCrush end, function()
+		return math.max(FarmState.Numbers.CrushDelay, RemoteSchema.CarSwing.minInterval)
+	end, function()
+		local root = Cars.inZone()
+		if not root then
+			return
+		end
+		if not Cars.ensureHammer() then
+			notifyOnce("nohammer", "Crush", "CrushHammer was not found in the character or backpack")
+			return
+		end
+		local ids = Cars.inRange(root)
+		if #ids == 0 then
+			return
+		end
+		Gate.call("CarSwing", "Swing")
+		task.wait(GameData.Crush.SwingDuration * GameData.Crush.HitPhase)
+		if FarmState.Flags.AutoCrush and Cars.inZone() then
+			Gate.call("CarHit", "Hit", ids)
+		end
+	end)
+
+	local function titleSetById(setId)
+		for _, definition in ipairs(GameData.Titles.Sets) do
+			if definition.Id == setId then
+				return definition
+			end
+		end
+		return nil
+	end
+
+	local function titleSetUnlocked(definition)
+		if definition.Unlock and not Live.unlocked(definition.Unlock) then
+			return false
+		end
+		if definition.Stairs then
+			local stair = GameData.Staircases[definition.Stairs]
+			local steps = stair and LocalPlayer:GetAttribute(stair.Attribute)
+			if not stair or type(steps) ~= "number" or steps < stair.StepCount then
+				return false
+			end
+		end
+		if definition.Rebirths and Live.rebirths() < definition.Rebirths then
+			return false
+		end
+		return true
+	end
+
+	setLoop("TitleRoll", function() return FarmState.Flags.AutoTitle end, function()
+		return math.max(FarmState.Numbers.TitleDelay, RemoteSchema.RollTitle.minInterval)
+	end, function()
+		local definition = titleSetById(FarmState.Selections.TitleSet)
+		if not definition or not titleSetUnlocked(definition) or Live.currency(definition.Currency) < definition.RollCost then
+			return
+		end
+		local ok, success = Gate.call("RollTitle", definition.Id)
+		if not ok or success == false then
+			FarmState.Numbers.TitleDelay = math.max(FarmState.Numbers.TitleDelay, 3)
 		end
 	end)
 
@@ -1893,6 +2632,20 @@ function Framework.AddScript(Window, Gui)
 		})
 		farmTab:CreateSection({Name = "Fountain", Description = "Fires FountainBoost in the boost window while the fountain is spinning"})
 		flagToggle(farmTab, "Auto Fountain Boost", "Fires FountainBoost while the Spinning attribute is true. Stand inside the fountain zone for spins to run", "AutoFountain", nil)
+		farmTab:CreateSection({Name = "Coconuts", Description = "Picks coconuts inside the coconut field once the Jungle stairs are finished"})
+		flagToggle(farmTab, "Auto Pick Coconuts", "Walks to the nearest coconut outside the pick radius and fires CoconutRequest Pick for coconuts inside it. The game throws the ball itself", "AutoCoconut", "CoconutFetch")
+		farmTab:CreateSlider({
+			Name = "Coconut Loop Delay", Description = "Seconds between coconut pick checks, never below the remote minimum interval",
+			Range = {0.1, 2}, Increment = 0.05, CurrentValue = 0.3, Suffix = "s", Flag = FlagPrefix .. "CoconutDelay",
+			Callback = function(value) FarmState.Numbers.CoconutDelay = value end,
+		})
+		farmTab:CreateSection({Name = "Mushrooms", Description = "Harvests ripe mushroom pots in the farm once the farm is open"})
+		flagToggle(farmTab, "Auto Harvest Mushrooms", "Walks to ripe pots outside the harvest radius and fires MushroomFarmRequest Harvest for pots inside it", "AutoMushroom", "MushroomFetch")
+		farmTab:CreateSlider({
+			Name = "Mushroom Loop Delay", Description = "Seconds between harvest checks, never below the remote minimum interval",
+			Range = {0.1, 2}, Increment = 0.05, CurrentValue = 0.3, Suffix = "s", Flag = FlagPrefix .. "MushroomDelay",
+			Callback = function(value) FarmState.Numbers.MushroomDelay = value end,
+		})
 		farmTab:CreateSection({Name = "Status", Description = "Current orchestrator state"})
 		local _, _, _, statusController = farmTab:CreateParagraph({Title = "Farm Status", Content = "No data"})
 		farmStatusParagraph = statusController
@@ -1936,6 +2689,26 @@ function Framework.AddScript(Window, Gui)
 		shopTab:CreateSection({Name = "Tree and Unlocks", Description = "Tree nodes need their parent node owned; unlocks need their listed cost"})
 		flagToggle(shopTab, "Auto Buy Tree Nodes", "Calls PurchaseTreeNode for the cheapest affordable node whose parent is owned", "AutoTree", nil)
 		flagToggle(shopTab, "Auto Buy Unlocks", "Calls PurchaseUnlock for unlock entries that list a currency and cost", "AutoUnlocks", nil)
+		shopTab:CreateSection({Name = "Titles", Description = "Rolls titles in the selected set when it is unlocked and the roll cost is affordable"})
+		flagToggle(shopTab, "Auto Roll Titles", "Calls RollTitle with the selected set id. It spends the set currency every roll, so it is not part of Auto Progress", "AutoTitle", nil)
+		local titleSetIds = {}
+		for _, definition in ipairs(GameData.Titles.Sets) do
+			titleSetIds[#titleSetIds + 1] = definition.Id
+		end
+		shopTab:CreateDropdown({
+			Name = "Title Set", Description = "Set rolled by Auto Roll Titles: Village, Jungle or Christmas",
+			Options = titleSetIds, CurrentOption = "Village", Flag = FlagPrefix .. "TitleSet",
+			Callback = function(option)
+				if type(option) == "string" then
+					FarmState.Selections.TitleSet = option
+				end
+			end,
+		})
+		shopTab:CreateSlider({
+			Name = "Title Roll Delay", Description = "Seconds between title rolls, never below the remote minimum interval",
+			Range = {1, 10}, Increment = 0.5, CurrentValue = 3, Suffix = "s", Flag = FlagPrefix .. "TitleDelay",
+			Callback = function(value) FarmState.Numbers.TitleDelay = value end,
+		})
 		shopTab:CreateSection({Name = "Experimental", Description = "Warning: stair purchase arguments and step position are not fully verified in the files"})
 		addToggle(shopTab, {
 			name = "Auto Stairs", description = "Unverified: needs more data. Turning it on only sends a notification", flag = "AutoStairs", register = true,
@@ -2002,6 +2775,25 @@ function Framework.AddScript(Window, Gui)
 			end),
 		})
 
+		local combatTab = addTab("Combat", "Crush cars and boss fights")
+		combatTab:CreateSection({Name = "Crush Cars", Description = "Warning: swing and hit arguments are seen in the spy log; server checks are not in the files"})
+		flagToggle(combatTab, "Auto Crush Cars", "Needs the crush zone. Equips CrushHammer, walks to cars, fires CarRequest Swing then Hit with up to three car ids within the hit radius", "AutoCrush", "CrushFetch")
+		combatTab:CreateSlider({
+			Name = "Crush Loop Delay", Description = "Seconds between swings, never below the swing duration",
+			Range = {0.66, 3}, Increment = 0.02, CurrentValue = 0.7, Suffix = "s", Flag = FlagPrefix .. "CrushDelay",
+			Callback = function(value) FarmState.Numbers.CrushDelay = value end,
+		})
+		combatTab:CreateSection({Name = "Boss", Description = "Warning: arena, weapon and start rules for BossRequest are not in the files"})
+		addToggle(combatTab, {
+			name = "Auto Boss", description = "Unverified: needs more data. BossRequest Start with a boss id then Swing needs arena and weapon rules", flag = "AutoBoss", register = true,
+			apply = function(state)
+				FarmState.Flags.AutoBoss = false
+				if state then
+					notifyOnce("combatAutoBoss", "Unverified", "Unverified: needs more data")
+				end
+			end,
+		})
+
 		local teleportTab = addTab("Teleport", "Movement settings and click destination")
 		teleportTab:CreateSection({Name = "Movement", Description = "All character movement goes through one engine"})
 		teleportTab:CreateDropdown({
@@ -2043,7 +2835,7 @@ function Framework.AddScript(Window, Gui)
 		teleportTab:CreateSection({Name = "Targets", Description = "Zones come from CollectionService tags defined in the game config"})
 		teleportTab:CreateDropdown({
 			Name = "Move Target", Description = "Zone used by the Move To Selected button",
-			Options = {"Egg Zone", "Fountain Zone"}, CurrentOption = "Egg Zone", Flag = FlagPrefix .. "MoveTarget",
+			Options = {"Egg Zone", "Fountain Zone", "Coconut Field", "Mushroom Farm"}, CurrentOption = "Egg Zone", Flag = FlagPrefix .. "MoveTarget",
 			Callback = function(option)
 				if type(option) == "string" then
 					FarmState.Selections.MoveTarget = option
@@ -2053,13 +2845,20 @@ function Framework.AddScript(Window, Gui)
 		teleportTab:CreateButton({
 			Name = "Move To Selected", Description = "Submits a manual movement job to the selected zone center", Interact = "Move",
 			Callback = debounced(function()
-				local tag = FarmState.Selections.MoveTarget == "Fountain Zone" and GameData.Fountain.ZoneTag or GameData.Eggs.ZoneTag
-				local center = Zones.center(tag)
+				local selected = FarmState.Selections.MoveTarget
+				local center = nil
+				if selected == "Coconut Field" then
+					center = Coconuts.center()
+				elseif selected == "Mushroom Farm" then
+					center = Mushrooms.center()
+				else
+					center = Zones.center(selected == "Fountain Zone" and GameData.Fountain.ZoneTag or GameData.Eggs.ZoneTag)
+				end
 				if not center then
 					notify("Teleport", "No zone found for the selected target")
 					return
 				end
-				Seq.submit({owner = "ManualMove", key = tag, priority = Priority.Manual, timeout = 60, run = function(alive)
+				Seq.submit({owner = "ManualMove", key = selected, priority = Priority.Manual, timeout = 60, run = function(alive)
 					Move.to(center, {cancelled = function() return not alive() end})
 				end})
 			end),
@@ -2227,7 +3026,7 @@ function Framework.AddScript(Window, Gui)
 		setLoop("FarmStatus", nil, function() return 0.75 end, function()
 			if farmStatusParagraph then
 				farmStatusParagraph:SetContent(
-					"Action: " .. FarmState.CurrentAction .. "\nQueued jobs: " .. #Seq.queue .. "\nEggs in cache: " .. Eggs.count ..
+					"Action: " .. FarmState.CurrentAction .. "\nQueued jobs: " .. #Seq.queue .. "\nEggs in cache: " .. Eggs.count .. "\nCoconuts in cache: " .. Coconuts.count .. "\nMushroom pots known: " .. Mushrooms.count .. "\nCars in cache: " .. Cars.count ..
 					"\nSpinning: " .. tostring(LocalPlayer:GetAttribute(GameData.Fountain.SpinningAttribute) == true)
 				)
 			end
@@ -2272,11 +3071,16 @@ function Framework.AddScript(Window, Gui)
 		task.spawn(function()
 			Gate.folder = ReplicatedStorage:WaitForChild("Remotes", 10)
 			local found, missing = 0, {}
-			for name in pairs(RemoteSchema) do
-				if Gate.resolveOne(name) then
-					found = found + 1
-				else
-					missing[#missing + 1] = name
+			local checked = {}
+			for name, schema in pairs(RemoteSchema) do
+				local remoteName = schema.remoteName or name
+				if not checked[remoteName] then
+					checked[remoteName] = true
+					if Gate.resolveOne(remoteName) then
+						found = found + 1
+					else
+						missing[#missing + 1] = remoteName
+					end
 				end
 			end
 			table.sort(missing)
@@ -2288,6 +3092,25 @@ function Framework.AddScript(Window, Gui)
 			local eggEvent = resolve(Gate.folder, "EggEvent")
 			if eggEvent then
 				track(eggEvent.OnClientEvent:Connect(Eggs.onEvent))
+			end
+			local mushroomEvent = resolve(Gate.folder, "MushroomFarmEvent")
+			if mushroomEvent then
+				track(mushroomEvent.OnClientEvent:Connect(Mushrooms.onEvent))
+			end
+			local carEvent = resolve(Gate.folder, "CarEvent")
+			if carEvent then
+				track(carEvent.OnClientEvent:Connect(Cars.onEvent))
+			end
+			local farmOk, _, farmList = Gate.call("GetMushroomFarm")
+			if farmOk and type(farmList) == "table" then
+				for _, entry in ipairs(farmList) do
+					Mushrooms.apply(entry)
+				end
+				Mushrooms.recount()
+			end
+			local coconutEvent = resolve(Gate.folder, "CoconutEvent")
+			if coconutEvent then
+				track(coconutEvent.OnClientEvent:Connect(Coconuts.onEvent))
 			end
 			local ok, list = Gate.call("GetEggs")
 			if ok and type(list) == "table" then
