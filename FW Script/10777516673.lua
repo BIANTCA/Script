@@ -23,7 +23,6 @@ function Framework.AddScript(Window, Gui)
         Char = nil, Hum = nil, Root = nil,
         Marker = nil, Tween = nil,
         ClickConn = nil,
-        ClickJobSubmitted = false,
         ActiveMovement = false,
         MoveGen = 0,
     }
@@ -36,21 +35,20 @@ function Framework.AddScript(Window, Gui)
             CrateId = 1,
         },
         numbers = {
-            ThrowDelay = 1,
-            RevealDelay = 1,
-            TrainDelay = 8,
-            RepDelay = 5,
-            SellDelay = 3,
-            ClaimDelay = 5,
-            ShopDelay = 2,
-            PlaceDelay = 3,
-            PerTargetCooldown = 3,
-            TweenSpeedMultiplier = 1,
-            ArrivalDistance = 3,
-            MoveTimeout = 15,
+            ThrowDelay = 0.5,
+            RevealDelay = 0.5,
+            TrainDelay = 3,
+            RepDelay = 1,
+            SellDelay = 1,
+            ClaimDelay = 1,
+            ShopDelay = 1,
+            PlaceDelay = 1,
+            PerTargetCooldown = 1,
+            TweenSpeedMultiplier = 0.25,
+            ArrivalDistance = 1,
+            MoveTimeout = 5,
         },
         AutoTargets = {},
-        AnimSkip = {},
     }
     local GameState = {}
     local ActionDelay = 1
@@ -58,12 +56,24 @@ function Framework.AddScript(Window, Gui)
     local MaxAutoElements = 100
     local uiErrorShown = false
     local inboundWatch = { State = nil, Notify = nil }
+    local lastErrMsg = nil
+    local lastErrAt = 0
 
     local PersistentLoops = {
         ActionSequencer = true,
         StatisticsRefresh = true,
+        StateDisplay = true,
         InvDisplay = true,
         UtilStatus = true,
+    }
+
+    local CrateNames = {
+        [1] = "Default",
+        [2] = "Golden Case",
+        [3] = "Beach Case",
+        [4] = "Diamond Case",
+        [5] = "Cake Case",
+        [17] = "Dreamy Case",
     }
 
     local function onCleanup(fn)
@@ -164,16 +174,6 @@ function Framework.AddScript(Window, Gui)
         end)
     end
 
-    local function resolve(root, ...)
-        local node = root
-        for _, p in ipairs({ ... }) do
-            if node == nil then return nil end
-            node = node:FindFirstChild(p)
-            if node == nil then return nil end
-        end
-        return node
-    end
-
     local function getCharacter()
         local char = LP.Character
         if not char or not char.Parent then return nil, nil, nil end
@@ -212,139 +212,36 @@ function Framework.AddScript(Window, Gui)
     end)
 
     local RemoteSchema = {}
-    local function addRemote(name, kind, params, minInt, status)
+    local function addRemote(name, kind, minInt, status)
         RemoteSchema[name] = {
             name = name,
-            path = "ReplicatedStorage._Net." .. name,
             kind = kind,
-            params = params,
             minInterval = minInt or 0.1,
             status = status or "verified",
             instance = nil,
         }
     end
-    addRemote("Throw", "RemoteFunction", {
-        { name = "power", type = "number" },
-        { name = "index", type = "number" },
-        { name = "lucky", type = "boolean" },
-    }, 0.5)
-    addRemote("ThrowFocus", "RemoteEvent", {
-        { name = "focus", type = "number_or_boolean" },
-    }, 0.05, "partially_verified")
-    addRemote("Hold", "RemoteFunction", {
-        { name = "itemId", type = "string" },
-    }, 0.3)
-    addRemote("Place", "RemoteFunction", {
-        { name = "itemId", type = "string" },
-        { name = "x", type = "number" },
-        { name = "y", type = "number" },
-    }, 0.3)
-    addRemote("PlaceBest", "RemoteFunction", {}, 0.3)
-    addRemote("PickUp", "RemoteFunction", {
-        { name = "itemId", type = "string" },
-    }, 0.3)
-    addRemote("SellAll", "RemoteFunction", {}, 0.5)
-    addRemote("Revealed", "RemoteEvent", {}, 0.1)
-    addRemote("TrainStart", "RemoteEvent", {}, 0.5)
-    addRemote("TrainStop", "RemoteEvent", {}, 0.5)
-    addRemote("Rep", "RemoteEvent", {
-        { name = "active", type = "boolean" },
-    }, 0.5)
-    addRemote("BuyCrate", "RemoteFunction", {
-        { name = "crateId", type = "number" },
-    }, 0.5)
-    addRemote("ClaimDaily", "RemoteFunction", {}, 0.5)
-    addRemote("BuyBar", "RemoteFunction", {}, 0.5)
-    addRemote("ClaimIndexAll", "RemoteFunction", {}, 0.5)
-    addRemote("ClaimQuest", "RemoteFunction", {
-        { name = "questId", type = "number" },
-    }, 0.5)
-    addRemote("UpdatesSeen", "RemoteEvent", {}, 0.1)
-    addRemote("Notify", "RemoteEvent", {
-        { name = "kind", type = "string" },
-        { name = "msg", type = "string" },
-        { name = "cat", type = "string" },
-    }, 0.1, "verified_s2c")
-    addRemote("State", "RemoteEvent", {
-        { name = "state", type = "table" },
-    }, 0.1, "verified_s2c")
-    addRemote("ThrowFx", "RemoteEvent", {
-        { name = "player", type = "Player" },
-        { name = "x", type = "number" },
-        { name = "y", type = "number" },
-        { name = "z", type = "number" },
-        { name = "itemKey", type = "string" },
-        { name = "a", type = "number" },
-        { name = "b", type = "number" },
-    }, 0.1, "verified_s2c")
-
-    local GameData = {
-        Attributes = {
-            "BonusMult", "BoostCash", "BoostLuck", "BoostTraining",
-            "CaseMeter", "Cases", "DailyClaimed", "DailyNext", "DataLoaded",
-            "FreeClaimed", "FriendBoost", "FriendsHere", "GroupClaimed",
-            "HomeSpawn", "Income", "LuckyThrows", "Money", "OfflineAway",
-            "OfflineCash", "OfflinePaid", "Plot", "Power", "QuestWindow",
-            "Quests", "SeasonFree", "SeasonPrem", "SeasonPremium",
-            "SeasonStars", "SeenIntro", "StarterPack", "StarterPackLeft",
-            "Trail", "Training", "Tutorial", "UpdatesSeen",
-        },
-        Leaderstats = { "Money", "Money/s", "Throw Power" },
-        State = {
-            Keys = {
-                "IndexClaimed", "Index", "IndexCards", "Slots", "Crate",
-                "Inv", "Placed", "Cupid", "Crates", "Caught", "BestZone", "Bar",
-            },
-            InvFields = { "m", "s", "k", "c" },
-            BarTiers = { [1] = "Basic", [2] = "Iron", [3] = "Golden" },
-            CrateNames = {
-                [1] = "Default",
-                [2] = "Golden Case",
-                [3] = "Beach Case",
-                [4] = "Diamond Case",
-                [5] = "Cake Case",
-            },
-            QuestKinds = { "Sell", "Throw", "Mutated", "Play", "Reps" },
-            QuestDifficulties = { "Easy", "Medium", "Hard" },
-            QuestFields = { "p", "c", "d", "k", "n" },
-        },
-        Zones = {
-            "Forest_4", "Forest_5", "Beach_1", "Beach_2", "Beach_3",
-            "Arctic_6", "Volcano_4",
-        },
-        SoundConfigs = {
-            Climbing = { SoundId = "rbxasset://sounds/action_footsteps_plastic.mp3", Looped = true },
-            Died = { SoundId = "rbxasset://sounds/uuhhh.mp3" },
-            FreeFalling = { SoundId = "rbxasset://sounds/action_falling.ogg", Looped = true },
-            GettingUp = { SoundId = "rbxasset://sounds/action_get_up.mp3" },
-            Jumping = { SoundId = "rbxasset://sounds/action_jump.mp3" },
-            Landing = { SoundId = "rbxasset://sounds/action_jump_land.mp3" },
-            Running = { SoundId = "rbxasset://sounds/action_footsteps_plastic.mp3", Looped = true, Pitch = 1.85 },
-            Splash = { SoundId = "rbxasset://sounds/impact_water.mp3" },
-            Swimming = { SoundId = "rbxasset://sounds/action_swim.mp3", Looped = true, Pitch = 1.6 },
-        },
-        SoundFlags = {
-            "UserSoundsUseRelativeVelocity2",
-            "UserNewCharacterSoundsApi3",
-            "UserFixCharSoundsEmitters",
-            "UserFixCharSoundsEmitterRootPart",
-        },
-        BiomePresets = {
-            "Snow", "Blizzard", "Dust", "Mist", "Fog", "Motes", "Fireflies",
-            "Embers", "Ash", "Bubbles", "Marine",
-        },
-        BiomeLightProps = {
-            "Ambient", "OutdoorAmbient", "Brightness", "ColorShift_Top",
-            "ColorShift_Bottom", "EnvironmentDiffuseScale",
-            "EnvironmentSpecularScale", "ExposureCompensation",
-        },
-        Interactables = {},
-        Animations = {},
-        Base = nil,
-        RarityOrder = nil,
-        Stages = nil,
-        Inferred = {},
-    }
+    addRemote("Throw", "RemoteFunction", 0.5)
+    addRemote("ThrowFocus", "RemoteEvent", 0.05, "partially_verified")
+    addRemote("Hold", "RemoteFunction", 0.3)
+    addRemote("Place", "RemoteFunction", 0.3)
+    addRemote("PlaceBest", "RemoteFunction", 0.3)
+    addRemote("PickUp", "RemoteFunction", 0.3)
+    addRemote("SellAll", "RemoteFunction", 0.5)
+    addRemote("Revealed", "RemoteEvent", 0.1)
+    addRemote("TrainStart", "RemoteEvent", 0.5)
+    addRemote("TrainStop", "RemoteEvent", 0.5)
+    addRemote("Rep", "RemoteEvent", 0.5)
+    addRemote("BuyCrate", "RemoteFunction", 0.5)
+    addRemote("ClaimDaily", "RemoteFunction", 0.5)
+    addRemote("BuyBar", "RemoteFunction", 0.5)
+    addRemote("ExpandPlot", "RemoteFunction", 0.5)
+    addRemote("ClaimIndexAll", "RemoteFunction", 0.5)
+    addRemote("ClaimQuest", "RemoteFunction", 0.5)
+    addRemote("UpdatesSeen", "RemoteEvent", 0.1)
+    addRemote("Notify", "RemoteEvent", 0.1, "verified_s2c")
+    addRemote("State", "RemoteEvent", 0.1, "verified_s2c")
+    addRemote("ThrowFx", "RemoteEvent", 0.1, "verified_s2c")
 
     local function readAttr(name, default)
         local ok, v = pcall(function()
@@ -381,13 +278,6 @@ function Framework.AddScript(Window, Gui)
             n = DateTime.now().UnixTimestamp
         end)
         return n
-    end
-
-    local function setNumber(key, v)
-        local n = tonumber(v)
-        if n then
-            FarmState.numbers[key] = n
-        end
     end
 
     local function optionText(opt)
@@ -462,7 +352,12 @@ function Framework.AddScript(Window, Gui)
             inboundWatch.Notify = nt.instance
             track(nt.instance.OnClientEvent:Connect(function(kind, msg)
                 if kind == "err" then
-                    notify("Server", msg)
+                    local now = os.clock()
+                    if msg ~= lastErrMsg or now - lastErrAt > 5 then
+                        lastErrMsg = msg
+                        lastErrAt = now
+                        notify("Server", msg)
+                    end
                 end
             end))
         end
@@ -575,7 +470,7 @@ function Framework.AddScript(Window, Gui)
     end
 
     local function jobMoveTimeout()
-        return (tonumber(FarmState.numbers.MoveTimeout) or 15) + PostMoveDelay + 6
+        return (tonumber(FarmState.numbers.MoveTimeout) or 5) + PostMoveDelay + 6
     end
 
     setLoop("ActionSequencer", true, function()
@@ -766,9 +661,6 @@ function Framework.AddScript(Window, Gui)
             if not reachedWp then
                 return nil
             end
-            if arrivedAt(r.Position, position, arrive) then
-                return true
-            end
             local _, _, r3 = getCharacter()
             if r3 and arrivedAt(r3.Position, position, arrive) then
                 return true
@@ -782,19 +674,19 @@ function Framework.AddScript(Window, Gui)
     end
 
     local MovementEngine = {}
-    function MovementEngine.moveTo(position, _)
+    function MovementEngine.moveTo(position)
         local _, hum, root = getCharacter()
         if not hum or not root then return false end
         if typeof(position) ~= "Vector3" then return false end
         local moveGen = State.MoveGen or 0
-        local arrive = tonumber(FarmState.numbers.ArrivalDistance) or 3
+        local arrive = tonumber(FarmState.numbers.ArrivalDistance) or 1
         if arrivedAt(root.Position, position, arrive) then
             return true
         end
         State.ActiveMovement = true
         prepareHumanoid(hum)
         local method = FarmState.selections.MovementMethod or "Click To Move"
-        local timeout = tonumber(FarmState.numbers.MoveTimeout) or 15
+        local timeout = tonumber(FarmState.numbers.MoveTimeout) or 5
         local function finish(ok)
             State.ActiveMovement = false
             if (State.MoveGen or 0) == moveGen then
@@ -909,22 +801,6 @@ function Framework.AddScript(Window, Gui)
         return finish(true)
     end
 
-    local function bestItemInInv()
-        local inv = getStateField("Inv", {})
-        if type(inv) ~= "table" then return nil end
-        local bestKey, bestVal = nil, -1
-        for k, v in pairs(inv) do
-            if type(v) == "table" then
-                local m = tonumber(v.m) or tonumber(v.s) or 0
-                if m > bestVal then
-                    bestVal = m
-                    bestKey = k
-                end
-            end
-        end
-        return bestKey
-    end
-
     local function coerceId(v)
         local tv = type(v)
         if tv == "string" then
@@ -946,23 +822,113 @@ function Framework.AddScript(Window, Gui)
         return nil
     end
 
+    local function placedLookup()
+        local set, count = {}, 0
+        local placed = getStateField("Placed", {})
+        if type(placed) == "table" then
+            for _, v in pairs(placed) do
+                local id = coerceId(v)
+                if id ~= nil and not set[id] then
+                    set[id] = true
+                    count = count + 1
+                end
+            end
+        end
+        return set, count
+    end
+
+    local function itemScore(v)
+        if type(v) ~= "table" then return -1 end
+        return tonumber(v.m) or tonumber(v.s) or 0
+    end
+
+    local function bestUnplacedItem()
+        local inv = getStateField("Inv", {})
+        if type(inv) ~= "table" then return nil, -1 end
+        local set = placedLookup()
+        local bestKey, bestVal = nil, -1
+        for k, v in pairs(inv) do
+            if type(v) == "table" and not set[k] then
+                local m = itemScore(v)
+                if m > bestVal then
+                    bestVal = m
+                    bestKey = k
+                end
+            end
+        end
+        return bestKey, bestVal
+    end
+
+    local function worstPlacedItem()
+        local inv = getStateField("Inv", {})
+        if type(inv) ~= "table" then return nil, math.huge end
+        local set = placedLookup()
+        local worstKey, worstVal = nil, math.huge
+        for k in pairs(set) do
+            local v = inv[k]
+            if type(v) == "table" then
+                local m = itemScore(v)
+                if m < worstVal then
+                    worstVal = m
+                    worstKey = k
+                end
+            end
+        end
+        return worstKey, worstVal
+    end
+
+    local function needsPlacement()
+        local best, bestVal = bestUnplacedItem()
+        if best == nil then return false end
+        local _, count = placedLookup()
+        local slots = tonumber(getStateField("Slots", 0)) or 0
+        if count < slots then
+            return true, best, nil
+        end
+        local worst, worstVal = worstPlacedItem()
+        if worst ~= nil and bestVal > worstVal then
+            return true, best, worst
+        end
+        return false
+    end
+
+    local function unplacedCount()
+        local inv = getStateField("Inv", {})
+        if type(inv) ~= "table" then return 0 end
+        local set = placedLookup()
+        local n = 0
+        for k, v in pairs(inv) do
+            if type(v) == "table" and not set[k] then
+                n = n + 1
+            end
+        end
+        return n
+    end
+
     local function firstPlacedItem()
         local placed = getStateField("Placed", nil)
         if type(placed) ~= "table" then return nil end
-        if #placed > 0 then
-            for i = 1, #placed do
-                local id = coerceId(placed[i])
-                if id ~= nil then return id end
-            end
-        end
-        for k, v in pairs(placed) do
+        for _, v in pairs(placed) do
             local id = coerceId(v)
             if id ~= nil then return id end
-            if v == true and (type(k) == "string" or type(k) == "number") then
-                return k
-            end
         end
         return nil
+    end
+
+    local function nextCrateId()
+        local crates = getStateField("Crates", {})
+        local maxId = 0
+        if type(crates) == "table" then
+            for k in pairs(crates) do
+                local n = tonumber(k)
+                if n and n > maxId then
+                    maxId = n
+                end
+            end
+        end
+        local cur = tonumber(getStateField("Crate", 0)) or 0
+        if cur > maxId then maxId = cur end
+        return maxId + 1
     end
 
     local function keyClaimed(cards, k)
@@ -1135,10 +1101,6 @@ function Framework.AddScript(Window, Gui)
         return regToggle(toggle)
     end
 
-    local function makeSlider(tab, props)
-        callUi(tab, "CreateSlider", props)
-    end
-
     local function makeDropdown(tab, props)
         callUi(tab, "CreateDropdown", props)
     end
@@ -1192,7 +1154,6 @@ function Framework.AddScript(Window, Gui)
     end
 
     local function buildTabs()
-        local Tabs = {}
         local function newTab(name)
             local ok, tab = pcall(function()
                 return Window:CreateTab(name)
@@ -1202,7 +1163,6 @@ function Framework.AddScript(Window, Gui)
                 if Handle.Tab == nil then
                     Handle.Tab = tab
                 end
-                Tabs[name] = tab
                 return tab
             end
             if not ok then
@@ -1213,7 +1173,8 @@ function Framework.AddScript(Window, Gui)
 
         local statsTab = newTab("Statistics")
         if statsTab then
-            makeSection(statsTab, "Live Data", "Reads LocalPlayer leaderstats and attributes")
+            makeSection(statsTab, "Live Data", "Reads LocalPlayer leaderstats, attributes and game state")
+            local gsCtrl = makeParagraph(statsTab, "Game State", "No data")
             local lsCtrl = makeParagraph(statsTab, "Leaderstats", "No data")
             local atCtrl = makeParagraph(statsTab, "Player Attributes", "No data")
             local dirty = true
@@ -1331,6 +1292,29 @@ function Framework.AddScript(Window, Gui)
                     end)
                 end
             end)
+            setLoop("StateDisplay", true, function()
+                return 1
+            end, function()
+                if not gsCtrl then return end
+                local _, placedCount = placedLookup()
+                local invCount = 0
+                local inv = getStateField("Inv", {})
+                if type(inv) == "table" then
+                    for _ in pairs(inv) do
+                        invCount = invCount + 1
+                    end
+                end
+                local text = "Caught: " .. tostring(getStateField("Caught", 0)) ..
+                    "\nBestZone: " .. tostring(getStateField("BestZone", 0)) ..
+                    "\nBar: " .. tostring(getStateField("Bar", 0)) ..
+                    "\nCrate: " .. tostring(getStateField("Crate", 0)) ..
+                    "\nSlots: " .. tostring(placedCount) .. "/" .. tostring(getStateField("Slots", 0)) ..
+                    "\nInventory: " .. tostring(invCount) ..
+                    "\nUnplaced: " .. tostring(unplacedCount())
+                pcall(function()
+                    gsCtrl:SetContent(text)
+                end)
+            end)
         end
 
         local throwTab = newTab("Auto Throw")
@@ -1338,29 +1322,17 @@ function Framework.AddScript(Window, Gui)
             makeSection(throwTab, "Throw", "Fires ReplicatedStorage._Net.Throw with observed pattern")
             Named.AutoThrow = makeToggle(throwTab, {
                 Name = "Auto Throw",
-                Description = "Fires Throw(0.95, -1, false) at the configured delay",
+                Description = "Fires Throw(0.95, -1, false) at the minimum delay",
                 Flag = "CatchAutoThrow",
                 CurrentValue = false,
                 Callback = function(state)
                     FarmState.flags.AutoThrow = state and true or false
                     setLoop("AutoThrow", state, function()
-                        return FarmState.numbers.ThrowDelay or 1
+                        return FarmState.numbers.ThrowDelay
                     end, function()
                         if not FarmState.flags.AutoThrow or unloaded then return end
                         fireRemote("Throw", 0.95, -1, false)
                     end)
-                end,
-            })
-            makeSlider(throwTab, {
-                Name = "Throw Delay",
-                Description = "Seconds between Throw calls",
-                Range = { 0.5, 5 },
-                Increment = 0.1,
-                CurrentValue = 1,
-                Suffix = "s",
-                Flag = "CatchThrowDelay",
-                Callback = function(v)
-                    setNumber("ThrowDelay", v)
                 end,
             })
             Named.AutoReveal = makeToggle(throwTab, {
@@ -1371,28 +1343,16 @@ function Framework.AddScript(Window, Gui)
                 Callback = function(state)
                     FarmState.flags.AutoReveal = state and true or false
                     setLoop("AutoReveal", state, function()
-                        return FarmState.numbers.RevealDelay or 1
+                        return FarmState.numbers.RevealDelay
                     end, function()
                         if not FarmState.flags.AutoReveal or unloaded then return end
                         fireRemote("Revealed")
                     end)
                 end,
             })
-            makeSlider(throwTab, {
-                Name = "Reveal Delay",
-                Description = "Seconds between Revealed calls",
-                Range = { 0.5, 10 },
-                Increment = 0.1,
-                CurrentValue = 1,
-                Suffix = "s",
-                Flag = "CatchRevealDelay",
-                Callback = function(v)
-                    setNumber("RevealDelay", v)
-                end,
-            })
             makeToggle(throwTab, {
                 Name = "Auto Focus",
-                Description = "Notify only: ThrowFocus parameter semantics are not verified from game files",
+                Description = "Notify only: ThrowFocus parameter semantics are not verified",
                 Flag = "CatchAutoFocus",
                 CurrentValue = false,
                 Callback = function(state)
@@ -1414,7 +1374,7 @@ function Framework.AddScript(Window, Gui)
                 Callback = function(state)
                     FarmState.flags.AutoTrain = state and true or false
                     setLoop("AutoTrain", state, function()
-                        return FarmState.numbers.TrainDelay or 8
+                        return FarmState.numbers.TrainDelay
                     end, function()
                         if not FarmState.flags.AutoTrain or unloaded then return end
                         fireRemote("TrainStart")
@@ -1430,27 +1390,15 @@ function Framework.AddScript(Window, Gui)
                     end)
                 end,
             })
-            makeSlider(trainTab, {
-                Name = "Train Delay",
-                Description = "Seconds between training cycles",
-                Range = { 3, 30 },
-                Increment = 1,
-                CurrentValue = 8,
-                Suffix = "s",
-                Flag = "CatchTrainDelay",
-                Callback = function(v)
-                    setNumber("TrainDelay", v)
-                end,
-            })
             Named.AutoRep = makeToggle(trainTab, {
                 Name = "Auto Rep",
-                Description = "Fires Rep(true) then Rep(false) on a delay",
+                Description = "Fires Rep(true) then Rep(false) at the minimum delay",
                 Flag = "CatchAutoRep",
                 CurrentValue = false,
                 Callback = function(state)
                     FarmState.flags.AutoRep = state and true or false
                     setLoop("AutoRep", state, function()
-                        return FarmState.numbers.RepDelay or 5
+                        return FarmState.numbers.RepDelay
                     end, function()
                         if not FarmState.flags.AutoRep or unloaded then return end
                         fireRemote("Rep", true)
@@ -1460,18 +1408,6 @@ function Framework.AddScript(Window, Gui)
                     end)
                 end,
             })
-            makeSlider(trainTab, {
-                Name = "Rep Delay",
-                Description = "Seconds between Rep toggles",
-                Range = { 1, 30 },
-                Increment = 0.5,
-                CurrentValue = 5,
-                Suffix = "s",
-                Flag = "CatchRepDelay",
-                Callback = function(v)
-                    setNumber("RepDelay", v)
-                end,
-            })
         end
 
         local sellTab = newTab("Auto Sell and Claim")
@@ -1479,29 +1415,19 @@ function Framework.AddScript(Window, Gui)
             makeSection(sellTab, "Sell and Claim", "SellAll, ClaimDaily, ClaimIndexAll, ClaimQuest, UpdatesSeen")
             Named.AutoSell = makeToggle(sellTab, {
                 Name = "Auto Sell All",
-                Description = "Fires ReplicatedStorage._Net.SellAll",
+                Description = "Fires SellAll only when unplaced items exist",
                 Flag = "CatchAutoSell",
                 CurrentValue = false,
                 Callback = function(state)
                     FarmState.flags.AutoSell = state and true or false
                     setLoop("AutoSell", state, function()
-                        return FarmState.numbers.SellDelay or 3
+                        return FarmState.numbers.SellDelay
                     end, function()
                         if not FarmState.flags.AutoSell or unloaded then return end
+                        if unplacedCount() == 0 then return end
+                        if FarmState.flags.AutoPlaceBest and needsPlacement() then return end
                         fireRemote("SellAll")
                     end)
-                end,
-            })
-            makeSlider(sellTab, {
-                Name = "Sell Delay",
-                Description = "Seconds between SellAll calls",
-                Range = { 1, 30 },
-                Increment = 0.5,
-                CurrentValue = 3,
-                Suffix = "s",
-                Flag = "CatchSellDelay",
-                Callback = function(v)
-                    setNumber("SellDelay", v)
                 end,
             })
             Named.AutoDaily = makeToggle(sellTab, {
@@ -1512,7 +1438,7 @@ function Framework.AddScript(Window, Gui)
                 Callback = function(state)
                     FarmState.flags.AutoDaily = state and true or false
                     setLoop("AutoDaily", state, function()
-                        return FarmState.numbers.ClaimDelay or 5
+                        return FarmState.numbers.ClaimDelay
                     end, function()
                         if not FarmState.flags.AutoDaily or unloaded then return end
                         if readAttr("DataLoaded", true) == false then return end
@@ -1531,7 +1457,7 @@ function Framework.AddScript(Window, Gui)
                 Callback = function(state)
                     FarmState.flags.AutoIndex = state and true or false
                     setLoop("AutoIndex", state, function()
-                        return FarmState.numbers.ClaimDelay or 5
+                        return FarmState.numbers.ClaimDelay
                     end, function()
                         if not FarmState.flags.AutoIndex or unloaded then return end
                         local idx = getStateField("Index", {})
@@ -1559,7 +1485,7 @@ function Framework.AddScript(Window, Gui)
                 Callback = function(state)
                     FarmState.flags.AutoQuest = state and true or false
                     setLoop("AutoQuest", state, function()
-                        return FarmState.numbers.ClaimDelay or 5
+                        return FarmState.numbers.ClaimDelay
                     end, function()
                         if not FarmState.flags.AutoQuest or unloaded then return end
                         local qs = readAttr("Quests", nil)
@@ -1593,30 +1519,18 @@ function Framework.AddScript(Window, Gui)
                     end
                 end,
             })
-            makeSlider(sellTab, {
-                Name = "Claim Delay",
-                Description = "Seconds between claim checks",
-                Range = { 1, 30 },
-                Increment = 0.5,
-                CurrentValue = 5,
-                Suffix = "s",
-                Flag = "CatchClaimDelay",
-                Callback = function(v)
-                    setNumber("ClaimDelay", v)
-                end,
-            })
         end
 
         local shopTab = newTab("Auto Shop")
         if shopTab then
             makeSection(shopTab, "Crate Purchase", "BuyCrate(crateId) with the selected id")
             local crateOptions = {}
-            for i = 1, 5 do
-                table.insert(crateOptions, tostring(i) .. " - " .. (GameData.State.CrateNames[i] or "Case"))
+            for i = 1, 17 do
+                table.insert(crateOptions, tostring(i) .. " - " .. (CrateNames[i] or "Case"))
             end
             makeDropdown(shopTab, {
                 Name = "Crate",
-                Description = "Which crate id to buy (verified ids 1-5)",
+                Description = "Which crate id to buy",
                 Options = crateOptions,
                 CurrentOption = crateOptions[1],
                 MultipleOptions = false,
@@ -1632,13 +1546,13 @@ function Framework.AddScript(Window, Gui)
             })
             Named.AutoBuy = makeToggle(shopTab, {
                 Name = "Auto Buy Crate",
-                Description = "Fires BuyCrate(selectedId) at the shop delay",
+                Description = "Fires BuyCrate(selectedId) at the minimum delay",
                 Flag = "CatchAutoBuy",
                 CurrentValue = false,
                 Callback = function(state)
                     FarmState.flags.AutoBuy = state and true or false
                     setLoop("AutoBuy", state, function()
-                        return FarmState.numbers.ShopDelay or 2
+                        return FarmState.numbers.ShopDelay
                     end, function()
                         if not FarmState.flags.AutoBuy or unloaded then return end
                         local id = tonumber(FarmState.selections.CrateId) or 1
@@ -1646,64 +1560,79 @@ function Framework.AddScript(Window, Gui)
                     end)
                 end,
             })
+            Named.AutoNextCrate = makeToggle(shopTab, {
+                Name = "Auto Unlock Next Crate",
+                Description = "Buys the next crate id after the highest unlocked one in State.Crates",
+                Flag = "CatchAutoNextCrate",
+                CurrentValue = false,
+                Callback = function(state)
+                    FarmState.flags.AutoNextCrate = state and true or false
+                    setLoop("AutoNextCrate", state, function()
+                        return FarmState.numbers.ShopDelay
+                    end, function()
+                        if not FarmState.flags.AutoNextCrate or unloaded then return end
+                        fireRemote("BuyCrate", nextCrateId())
+                    end)
+                end,
+            })
             Named.AutoBar = makeToggle(shopTab, {
                 Name = "Auto Buy Bar",
-                Description = "Fires BuyBar when the Bar state is below 3 (Golden)",
+                Description = "Fires BuyBar at the minimum delay",
                 Flag = "CatchAutoBar",
                 CurrentValue = false,
                 Callback = function(state)
                     FarmState.flags.AutoBar = state and true or false
                     setLoop("AutoBar", state, function()
-                        return FarmState.numbers.ShopDelay or 2
+                        return FarmState.numbers.ShopDelay
                     end, function()
                         if not FarmState.flags.AutoBar or unloaded then return end
-                        local bar = getStateField("Bar", nil)
-                        if type(bar) ~= "number" then
-                            bar = tonumber(bar)
-                        end
-                        if type(bar) ~= "number" then
-                            bar = tonumber(readAttr("Bar", nil))
-                        end
-                        if type(bar) == "number" and bar < 3 then
-                            fireRemote("BuyBar")
-                        end
+                        fireRemote("BuyBar")
                     end)
                 end,
             })
-            makeSlider(shopTab, {
-                Name = "Shop Delay",
-                Description = "Seconds between shop purchases",
-                Range = { 1, 30 },
-                Increment = 0.5,
-                CurrentValue = 2,
-                Suffix = "s",
-                Flag = "CatchShopDelay",
-                Callback = function(v)
-                    setNumber("ShopDelay", v)
+            Named.AutoExpand = makeToggle(shopTab, {
+                Name = "Auto Expand Plot",
+                Description = "Fires ExpandPlot at the minimum delay",
+                Flag = "CatchAutoExpand",
+                CurrentValue = false,
+                Callback = function(state)
+                    FarmState.flags.AutoExpand = state and true or false
+                    setLoop("AutoExpand", state, function()
+                        return FarmState.numbers.ShopDelay
+                    end, function()
+                        if not FarmState.flags.AutoExpand or unloaded then return end
+                        fireRemote("ExpandPlot")
+                    end)
                 end,
             })
         end
 
         local placeTab = newTab("Auto Place")
         if placeTab then
-            makeSection(placeTab, "Placement", "Hold, Place, PlaceBest, PickUp using state driven item ids")
+            makeSection(placeTab, "Placement", "Hold, PlaceBest, PickUp driven by State.Inv, State.Placed and State.Slots")
             Named.AutoPlaceBest = makeToggle(placeTab, {
                 Name = "Auto Place Best",
-                Description = "Holds the best item from State.Inv then fires PlaceBest",
+                Description = "Places the best unplaced item, swapping out the worst placed one when slots are full",
                 Flag = "CatchAutoPlaceBest",
                 CurrentValue = false,
                 Callback = function(state)
                     FarmState.flags.AutoPlaceBest = state and true or false
                     setLoop("AutoPlaceBest", state, function()
-                        return FarmState.numbers.PlaceDelay or 3
+                        return FarmState.numbers.PlaceDelay
                     end, function()
                         if not FarmState.flags.AutoPlaceBest or unloaded then return end
-                        local best = bestItemInInv()
-                        if best == nil then return end
+                        local need = needsPlacement()
+                        if not need then return end
                         ActionSequencer.submit("PlaceBest", 50, function()
                             if not FarmState.flags.AutoPlaceBest or unloaded then return end
-                            local current = bestItemInInv() or best
-                            fireRemote("Hold", current)
+                            local ok, best, worst = needsPlacement()
+                            if not ok then return end
+                            if worst ~= nil then
+                                fireRemote("PickUp", worst)
+                                task.wait(0.35)
+                                if not FarmState.flags.AutoPlaceBest or unloaded then return end
+                            end
+                            fireRemote("Hold", best)
                             task.wait(0.35)
                             if not FarmState.flags.AutoPlaceBest or unloaded then return end
                             fireRemote("PlaceBest")
@@ -1719,7 +1648,7 @@ function Framework.AddScript(Window, Gui)
                 Callback = function(state)
                     FarmState.flags.AutoPickUp = state and true or false
                     setLoop("AutoPickUp", state, function()
-                        return FarmState.numbers.PlaceDelay or 3
+                        return FarmState.numbers.PlaceDelay
                     end, function()
                         if not FarmState.flags.AutoPickUp or unloaded then return end
                         local placed = firstPlacedItem()
@@ -1732,28 +1661,17 @@ function Framework.AddScript(Window, Gui)
                     end)
                 end,
             })
-            makeSlider(placeTab, {
-                Name = "Place Delay",
-                Description = "Seconds between placement actions",
-                Range = { 1, 30 },
-                Increment = 0.5,
-                CurrentValue = 3,
-                Suffix = "s",
-                Flag = "CatchPlaceDelay",
-                Callback = function(v)
-                    setNumber("PlaceDelay", v)
-                end,
-            })
             local invCtrl = makeParagraph(placeTab, "Inventory", "No data")
             setLoop("InvDisplay", true, function()
                 return 1
             end, function()
                 local inv = getStateField("Inv", {})
+                local set = placedLookup()
                 local lines = {}
                 if type(inv) == "table" then
                     for k, v in pairs(inv) do
                         if type(v) == "table" then
-                            table.insert(lines, tostring(k) .. " k=" .. tostring(v.k) .. " m=" .. tostring(v.m) .. " c=" .. tostring(v.c))
+                            table.insert(lines, tostring(k) .. (set[k] and " [P]" or "") .. " k=" .. tostring(v.k) .. " m=" .. tostring(v.m) .. " s=" .. tostring(v.s) .. " c=" .. tostring(v.c))
                         end
                     end
                     table.sort(lines)
@@ -2027,18 +1945,6 @@ function Framework.AddScript(Window, Gui)
                     end)
                 end,
             })
-            makeSlider(interactTab, {
-                Name = "Per-Target Cooldown",
-                Description = "Seconds before retriggering the same target",
-                Range = { 1, 60 },
-                Increment = 1,
-                CurrentValue = 3,
-                Suffix = "s",
-                Flag = "CatchPerTargetCooldown",
-                Callback = function(v)
-                    setNumber("PerTargetCooldown", v)
-                end,
-            })
             makeToggle(interactTab, {
                 Name = "Enable All Proximity",
                 Description = "Sets every proximity target toggle to the new state",
@@ -2072,7 +1978,7 @@ function Framework.AddScript(Window, Gui)
                 local ready = {}
                 for key, tgt in pairs(FarmState.AutoTargets) do
                     if tgt.enabled and tgt.instance and tgt.instance.Parent then
-                        local cooldown = tonumber(FarmState.numbers.PerTargetCooldown) or 3
+                        local cooldown = tonumber(FarmState.numbers.PerTargetCooldown) or 1
                         if (tgt.failCount or 0) >= 3 then
                             cooldown = cooldown * 3
                         end
@@ -2279,50 +2185,6 @@ function Framework.AddScript(Window, Gui)
                     FarmState.flags.UsePathfinding = state and true or false
                 end,
             })
-            makeSlider(moveTab, {
-                Name = "Tween Speed Multiplier",
-                Description = "Multiplies current WalkSpeed for tween duration",
-                Range = { 0.25, 4 },
-                Increment = 0.05,
-                CurrentValue = 1,
-                Suffix = "x",
-                Flag = "CatchTweenMult",
-                Callback = function(v)
-                    setNumber("TweenSpeedMultiplier", v)
-                end,
-            })
-            makeSlider(moveTab, {
-                Name = "Arrival Distance",
-                Description = "Stop when within this many studs of the destination",
-                Range = { 1, 20 },
-                Increment = 0.5,
-                CurrentValue = 3,
-                Suffix = "studs",
-                Flag = "CatchArrival",
-                Callback = function(v)
-                    setNumber("ArrivalDistance", v)
-                end,
-            })
-            makeSlider(moveTab, {
-                Name = "Move Timeout",
-                Description = "Seconds before a MoveTo move is abandoned",
-                Range = { 5, 60 },
-                Increment = 1,
-                CurrentValue = 15,
-                Suffix = "s",
-                Flag = "CatchMoveTimeout",
-                Callback = function(v)
-                    setNumber("MoveTimeout", v)
-                end,
-            })
-            makeButton(moveTab, {
-                Name = "Move To Selected",
-                Description = "Notify only: no verified target list is available",
-                Interact = "Move",
-                Callback = function()
-                    notify("Unverified", "Unverified: needs more data")
-                end,
-            })
             makeButton(moveTab, {
                 Name = "Cancel Movement",
                 Description = "Stops the current move and clears a pending click job",
@@ -2383,7 +2245,7 @@ function Framework.AddScript(Window, Gui)
                 CurrentValue = false,
                 Callback = function(state)
                     FarmState.flags.AutoProgress = state and true or false
-                    for _, key in ipairs({ "AutoThrow", "AutoSell", "AutoDaily", "AutoIndex" }) do
+                    for _, key in ipairs({ "AutoThrow", "AutoSell", "AutoDaily", "AutoIndex", "AutoQuest", "AutoPlaceBest" }) do
                         setToggle(Named[key], state)
                     end
                 end,
@@ -2427,4 +2289,3 @@ function Framework.AddScript(Window, Gui)
 end
 
 return Framework
-
