@@ -21,9 +21,9 @@ function Framework.AddScript(Window, Gui)
 	local remoteCache = {}
 	local warnOnce = {}
 	local ownedUnits = {}
-	local throwState = { id = nil, entered = false, launched = false, returned = false, lastReveal = nil, landingZone = nil, landingStage = nil, lastJob = 0 }
+	local throwState = { id = nil, entered = false, launched = false, returned = false, rated = false, beginAt = nil, lastReveal = nil, landingZone = nil, landingStage = nil, lastJob = 0 }
 	local towerState = { data = nil, roster = nil, auto = false }
-	local trainingState = { id = nil, covered = false, reps = 0 }
+	local trainingState = { id = nil, covered = false, reps = 0, bonusRep = nil, bonusDue = 0, stopping = false }
 	local movement = { cancelled = false, tween = nil, marker = nil, manualJob = nil }
 	local sequencer = { queue = {}, running = false, current = nil }
 	local characterState = { walkSpeed = nil }
@@ -72,6 +72,33 @@ function Framework.AddScript(Window, Gui)
 	Handle.Unload = function()
 		for name in pairs(generation) do
 			generation[name] = (generation[name] or 0) + 1
+		end
+		-- Leave any server side session cleanly, like the game controllers do on stop.
+		if trainingState.id ~= nil then
+			if trainingState.stopping then
+				pcall(function()
+					gate("Training", "StopCovered", trainingState.id)
+				end)
+			else
+				pcall(function()
+					gate("Training", "Cancel", trainingState.id)
+				end)
+			end
+		end
+		if throwState.id ~= nil and not throwState.returned then
+			pcall(function()
+				gate("Throw", "Cancel", throwState.id)
+			end)
+		end
+		if FarmState.flags.AutoTower or towerState.data ~= nil then
+			pcall(function()
+				gate("Tower", "Stop")
+			end)
+		end
+		if FarmState.flags.GameAutoThrow then
+			pcall(function()
+				gate("AutoThrow", "Stop")
+			end)
 		end
 		for _, fn in ipairs(cleanups) do
 			pcall(fn)
@@ -136,6 +163,29 @@ function Framework.AddScript(Window, Gui)
 				end
 			end
 		end)
+	end
+
+	local function worldRoot()
+		if LocalPlayer:GetAttribute("CurrentWorldId") == 2 then
+			return Workspace:FindFirstChild("World 2 Lobby")
+		end
+		return Workspace
+	end
+
+	local function findThrowArea()
+		local root = worldRoot()
+		if root == nil then
+			root = Workspace
+		end
+		local area = root:FindFirstChild(GameData.Throw.AreaName)
+		if area ~= nil and area:IsA("BasePart") then
+			return area
+		end
+		area = Workspace:FindFirstChild(GameData.Throw.AreaName)
+		if area ~= nil and area:IsA("BasePart") then
+			return area
+		end
+		return nil
 	end
 
 	local function resolve(root, ...)
@@ -475,7 +525,8 @@ function Framework.AddScript(Window, Gui)
 	GameData.PenUpgrade = {
 		MaxCapacity = 20,
 		CapacityStep = 2,
-		FenceTiers = {
+		SignName = "PenUpgradeSign",
+		FenceNames = {
 			{ tier = 20, name = "FenceTier03Diamond" },
 			{ tier = 16, name = "FenceTier02Gold" },
 			{ tier = 12, name = "FenceTier01Timber" },
@@ -522,8 +573,13 @@ function Framework.AddScript(Window, Gui)
 	}
 	GameData.Inferred = {
 		PadRequirementSource = "ZonePowerTargets from ReferenceBalance only covers PirateZone to GrailZone, other zones have no verified power requirement",
-		PenUpgradeKindArgument = "PenUpgradeEvent kind string is not present in the client files, the pen upgrade control is notify only",
-		WorldTwoZones = "World 2 zone list is generated at runtime from WorldTwo and PostTitanContent, only the zone ids are captured here",
+		PenUpgradeCall = "PenUpgradeEvent is fired as FireServer(signModel, equipLimit) from PenUpgradeController, verified in the client files",
+		WorldTwoZones = "World 2 zone list is generated at runtime from WorldTwo (Dive, Tomb, Market, Steel, Veil) and PostTitanContent (Hunter, Fire, Hero), only the zone ids are captured here",
+		ThrowAreaRoot = "In World 2 the ThrowArea lives under the 'World 2 Lobby' model, WorldTwo.root decides between that folder and Workspace",
+	}
+	GameData.WorldTwo = {
+		Lobby = "World 2 Lobby",
+		Zones = { "DiveZone", "TombZone", "MarketZone", "SteelZone", "VeilZone" },
 	}
 	GameData.LiveZones = nil
 
@@ -535,6 +591,15 @@ function Framework.AddScript(Window, Gui)
 			order = zone.order,
 			minPower = requirement,
 			requirementVerified = requirement ~= nil,
+		})
+	end
+	for _, zoneId in ipairs(GameData.WorldTwo.Zones) do
+		table.insert(GameData.Throwing.Pads, {
+			zoneId = zoneId,
+			name = zoneId:gsub("Zone$", ""),
+			order = #GameData.Throwing.Pads + 1,
+			minPower = nil,
+			requirementVerified = false,
 		})
 	end
 
@@ -569,30 +634,29 @@ function Framework.AddScript(Window, Gui)
 		} },
 		UnitMerge = { path = "UnitMergeEvent", kind = "RemoteEvent", minInterval = 1, status = "verified", params = {
 			{ name = "action", type = "string", values = { "Merge" } },
-			{ name = "receipt", type = "string" },
-			{ name = "count", type = "number" },
+			{ name = "receipts", type = "table" },
+			{ name = "attempt", type = "number" },
 		} },
 		UnitGrade = { path = "UnitGradeEvent", kind = "RemoteEvent", minInterval = 1, status = "verified", params = {
 			{ name = "action", type = "string", values = { "Roll", "Settings" } },
-			{ name = "grade", type = "string" },
-			{ name = "value", type = "any" },
+			{ name = "unitName", type = "string" },
+			{ name = "payload", type = "table" },
 		} },
 		Training = { path = "TrainingEvent", kind = "RemoteEvent", minInterval = 0.4, status = "verified", params = {
 			{ name = "action", type = "string", values = { "Covered", "Bonus", "Cancel", "Stop", "StopCovered", "Sync" } },
 			{ name = "trainingId", type = "number" },
 			{ name = "rep", type = "number" },
-			{ name = "timestamp", type = "number" },
 		} },
 		TrainingUpgrade = { path = "TrainingUpgradeEvent", kind = "RemoteEvent", minInterval = 1, status = "verified", params = {
 			{ name = "bar", type = "Instance" },
 			{ name = "tier", type = "number" },
 		} },
 		UpgradeSuggestion = { path = "UpgradeSuggestionEvent", kind = "RemoteEvent", minInterval = 2, status = "verified", params = {
-			{ name = "kind", type = "string" },
-			{ name = "tier", type = "number" },
+			{ name = "kind", type = "string", values = { "Bar", "Dice", "Base" } },
+			{ name = "target", type = "any" },
 		} },
 		Tower = { path = "TowerEvent", kind = "RemoteEvent", minInterval = 1, status = "verified", params = {
-			{ name = "action", type = "string", values = { "Snapshot", "Start", "Stop", "Auto", "Trait", "Claim", "Buy", "Potion" } },
+			{ name = "action", type = "string", values = { "Snapshot", "Start", "Stop", "Auto", "Trait", "TraitSettings", "Claim", "Buy", "Potion" } },
 			{ name = "towerId", type = "string" },
 			{ name = "payload", type = "any" },
 		} },
@@ -609,17 +673,17 @@ function Framework.AddScript(Window, Gui)
 		} },
 		IndexClaim = { path = "IndexClaimEvent", kind = "RemoteEvent", minInterval = 1, status = "verified", params = {
 			{ name = "action", type = "string", values = { "ClaimOne", "ClaimAll" } },
-			{ name = "index", type = "number" },
+			{ name = "unitId", type = "string" },
 		} },
 		DailyReward = { path = "DailyRewardEvent", kind = "RemoteEvent", minInterval = 1, status = "verified", params = {
 			{ name = "action", type="string", values = { "Claim" } },
 			{ name = "claims", type = "table" },
 		} },
-		PenUpgrade = { path = "PenUpgradeEvent", kind = "RemoteEvent", minInterval = 2, status = "partially verified", params = {
-			{ name = "kind", type = "string" },
+		PenUpgrade = { path = "PenUpgradeEvent", kind = "RemoteEvent", minInterval = 2, status = "verified", params = {
+			{ name = "signModel", type = "Instance" },
 			{ name = "equipLimit", type = "number" },
 		} },
-		PlayerSettings = { path = "PlayerSettingsEvent", kind = "RemoteEvent", minInterval = 1, status = "partially verified", params = {
+		PlayerSettings = { path = "PlayerSettingsEvent", kind = "RemoteEvent", minInterval = 1, status = "verified", params = {
 			{ name = "key", type = "string" },
 			{ name = "value", type = "any" },
 		} },
@@ -743,7 +807,23 @@ function Framework.AddScript(Window, Gui)
 		if localPosition.Y < -half.Y - 1 then
 			return false
 		end
-		if localPosition.Y > half.Y + (humanoid.HipHeight + root.Size.Y / 2) + 0.5 then
+		-- Matches ReplicatedStorage.Shared.ThrowEntry.contains:
+		-- the vertical allowance is hip + root half + R6 leg height + max(8, jump height) + 0.5.
+		local jumpAllowance = 8
+		if humanoid.UseJumpPower then
+			jumpAllowance = humanoid.JumpPower ^ 2 / (math.max(Workspace.Gravity, 1) * 2)
+		else
+			jumpAllowance = humanoid.JumpHeight
+		end
+		local legHeight = 0
+		if humanoid.RigType == Enum.HumanoidRigType.R6 then
+			local leg = root.Parent and root.Parent:FindFirstChild("Left Leg")
+			if leg ~= nil and leg:IsA("BasePart") then
+				legHeight = leg.Size.Y
+			end
+		end
+		local verticalAllowance = humanoid.HipHeight + root.Size.Y / 2 + legHeight + math.max(8, jumpAllowance) + 0.5
+		if localPosition.Y > half.Y + verticalAllowance then
 			return false
 		end
 		return true
@@ -1010,14 +1090,16 @@ function Framework.AddScript(Window, Gui)
 		applyWalkSpeed()
 	end)
 
+	local setThrowPowerSequence = 0
+
 	local function performThrowJob()
 		throwState.lastJob = os.clock()
 		local char, humanoid, root = getCharacter()
 		if char == nil then
 			return false
 		end
-		local area = Workspace:FindFirstChild(GameData.Throw.AreaName)
-		if area ~= nil and area:IsA("BasePart") then
+		local area = findThrowArea()
+		if area ~= nil then
 			local target = area.Position
 			local method = nil
 			if FarmState.flags.TeleportToThrowPad then
@@ -1025,8 +1107,8 @@ function Framework.AddScript(Window, Gui)
 			end
 			moveTo(target, { force = method })
 		end
-		local liveArea = Workspace:FindFirstChild(GameData.Throw.AreaName)
-		if liveArea ~= nil and liveArea:IsA("BasePart") then
+		local liveArea = findThrowArea()
+		if liveArea ~= nil then
 			local deadline = os.clock() + 6
 			while os.clock() < deadline do
 				if inThrowArea(liveArea, root, humanoid) then
@@ -1036,14 +1118,24 @@ function Framework.AddScript(Window, Gui)
 				task.wait(0.25)
 			end
 		end
+		-- The equipped dice must be a known catalog id before the server accepts entry.
+		if typeof(LocalPlayer:GetAttribute("EquippedDiceId")) ~= "string" then
+			notifyOnce("throw:dice", "No equipped dice found, open the dice shop once first")
+			return false
+		end
+		if LocalPlayer:GetAttribute("TrainingActive") == true or char:GetAttribute("ThrowHidden") == true then
+			return false
+		end
 		if FarmState.flags.MaxPowerThrow then
 			local maxPower = currentPower()
-			gate("PlayerData", "SetThrowPower", { power = maxPower, useMaximum = true }, os.time())
+			setThrowPowerSequence = setThrowPowerSequence + 1
+			gate("PlayerData", "SetThrowPower", { power = maxPower, useMaximum = true }, setThrowPowerSequence)
 		end
 		throwState.id = nil
 		throwState.entered = false
 		throwState.launched = false
 		throwState.returned = false
+		throwState.beginAt = nil
 		local requested = gate("Throw", "RequestEntry")
 		if not requested then
 			return false
@@ -1059,7 +1151,17 @@ function Framework.AddScript(Window, Gui)
 			return false
 		end
 		gate("Throw", "EnterCovered", throwState.id)
-		task.wait(0.45)
+		-- The server replies with "Begin" (readyAt, direction, target) once the
+		-- lane is covered; the release is only accepted after that point.
+		local beginDeadline = os.clock() + 6
+		while os.clock() < beginDeadline and throwState.beginAt == nil do
+			task.wait(0.1)
+		end
+		if throwState.beginAt == nil then
+			return false
+		end
+		-- The game sends the press time, which the server pairs with the boost
+		-- meter timing; the current server clock is the safest value here.
 		local serverTime = Workspace:GetServerTimeNow()
 		local thrown = gate("Throw", "Throw", throwState.id, serverTime)
 		if not thrown then
@@ -1096,6 +1198,9 @@ function Framework.AddScript(Window, Gui)
 	end
 
 	local function performTrainingJob()
+		if LocalPlayer:GetAttribute("TrainingActive") == true then
+			return false
+		end
 		local bar = findTrainingBar()
 		if bar == nil then
 			return false
@@ -1104,6 +1209,8 @@ function Framework.AddScript(Window, Gui)
 		if char == nil then
 			return false
 		end
+		-- ReplicatedStorage.Shared.TrainingStation.parts: Area part and the
+		-- ActivePullUpBar.TrainingGrip part define the stand position.
 		local grip = bar:FindFirstChild("ActivePullUpBar", true)
 		local target = root.Position
 		if grip ~= nil then
@@ -1230,11 +1337,16 @@ function Framework.AddScript(Window, Gui)
 		if throwRemote ~= nil then
 			track(throwRemote.OnClientEvent:Connect(function(action, first, second)
 				if action == "Enter" then
+					-- first = throw id (server sends Enter with id, character, target)
 					throwState.id = first
 					throwState.entered = true
+				elseif action == "Begin" then
+					-- readyAt, direction, target, diceId - the throw lane is armed
+					throwState.beginAt = first
 				elseif action == "Rated" then
 					throwState.rated = true
 				elseif action == "Launch" then
+					-- first = throw id, second = flight payload (strength, reveal, landingZone, landingStage)
 					throwState.launched = true
 					if type(second) == "table" then
 						local reveal = second.reveal
@@ -1249,13 +1361,8 @@ function Framework.AddScript(Window, Gui)
 								}
 							end
 						end
-						if type(second.zones) == "table" then
-							GameData.LiveZones = second.zones
-						end
-
-							throwState.landingZone = second.landingZone
-
-							throwState.landingStage = second.landingStage
+						throwState.landingZone = second.landingZone
+						throwState.landingStage = second.landingStage
 					end
 					if throwState.id ~= nil then
 						gate("Throw", "Released", throwState.id)
@@ -1265,18 +1372,40 @@ function Framework.AddScript(Window, Gui)
 					if FarmState.flags.AutoReturnConfirm and throwState.id ~= nil then
 						gate("Throw", "ReturnArrived", throwState.id)
 					end
-				end
+			elseif action == "End" then
+				throwState.id = nil
+				throwState.entered = false
+				throwState.launched = false
+				throwState.beginAt = nil
+			end
 			end))
 		end
 		local trainingRemote = remoteCache.Training
 		if trainingRemote ~= nil then
-			track(trainingRemote.OnClientEvent:Connect(function(action, first)
+			track(trainingRemote.OnClientEvent:Connect(function(action, first, second, third)
 				if action == "Enter" then
 					trainingState.id = first
 					trainingState.covered = false
+					trainingState.stopping = false
+					trainingState.bonusRep = nil
+				elseif action == "Start" then
+					trainingState.covered = true
+					trainingState.reps = trainingState.reps + 1
+				elseif action == "Bonus" then
+					-- first = rep number, second = server dueBy timestamp
+					if typeof(first) == "number" and typeof(second) == "number" then
+						trainingState.bonusRep = first
+						trainingState.bonusDue = second
+					end
+				elseif action == "BonusClaimed" then
+					trainingState.bonusRep = nil
+				elseif action == "Stopping" then
+					trainingState.stopping = true
 				elseif action == "End" then
 					trainingState.id = nil
 					trainingState.covered = false
+					trainingState.stopping = false
+					trainingState.bonusRep = nil
 				end
 			end))
 		end
@@ -1293,15 +1422,24 @@ function Framework.AddScript(Window, Gui)
 	end
 
 	setLoop("TrainingBonus", function()
-		return FarmState.flags.AutoTrain and trainingState.covered
+		return FarmState.flags.AutoTrain and trainingState.covered and trainingState.id ~= nil and trainingState.bonusRep ~= nil
 	end, function()
-		return FarmState.numbers.BonusInterval or GameData.Training.RepSeconds
+		return 0.1
 	end, function()
-		if trainingState.id == nil then
+		-- The server announces a bonus window with TrainingEvent("Bonus", rep, dueBy).
+		-- The client (TrainingController) claims it with FireServer("Bonus", id, rep)
+		-- while GetServerTimeNow() < dueBy, exactly two arguments.
+		if trainingState.id == nil or trainingState.bonusRep == nil then
 			return
 		end
-		trainingState.reps = trainingState.reps + 1
-		gate("Training", "Bonus", trainingState.id, trainingState.reps, os.time())
+		if Workspace:GetServerTimeNow() >= (trainingState.bonusDue or 0) then
+			trainingState.bonusRep = nil
+			return
+		end
+		local ok = gate("Training", "Bonus", trainingState.id, trainingState.bonusRep)
+		if ok then
+			trainingState.bonusRep = nil
+		end
 	end)
 
 	local function createTab(name)
@@ -1510,6 +1648,11 @@ function Framework.AddScript(Window, Gui)
 		setupListeners()
 		setupStatistics()
 		setupClickDestination()
+		-- Both ThrowController and TrainingController send an initial Sync, and
+		-- TowerController asks for a Snapshot so the UI has data before interaction.
+		if remoteCache.Tower ~= nil then
+			gate("Tower", "Snapshot")
+		end
 		local summary = "Remotes resolved: " .. tostring(found) .. " found, " .. tostring(#missingNames) .. " missing"
 		if #missingNames > 0 then
 			local names = {}
@@ -1707,8 +1850,8 @@ function Framework.AddScript(Window, Gui)
 					owner = "ManualMove",
 					priority = 1,
 					run = function()
-						local area = Workspace:FindFirstChild(GameData.Throw.AreaName)
-						if area == nil or not area:IsA("BasePart") then
+						local area = findThrowArea()
+						if area == nil then
 							return false
 						end
 						return moveTo(area.Position, { force = FarmState.flags.TeleportToThrowPad and "Teleport" or nil })
@@ -1796,19 +1939,27 @@ function Framework.AddScript(Window, Gui)
 		trainingTab:CreateSection({ Name = "Training", Description = "Training bar loop and upgrade requests." })
 		makeToggle(trainingTab, {
 			Name = "Auto Train",
-			Description = "Moves to the training bar, covers the prompt and sends bonus reps.",
+			Description = "Moves to the training bar, covers the prompt and claims the server bonus windows.",
 			Flag = "TAD.AutoTrain",
 			CurrentValue = false,
 			Callback = function(state)
 				FarmState.flags.AutoTrain = state
 				if not state then
 					removeJobs("AutoTrain")
+					-- Leave the training session instead of leaving the avatar on the bar.
+					if trainingState.id ~= nil then
+						if trainingState.stopping then
+							gate("Training", "StopCovered", trainingState.id)
+						else
+							gate("Training", "Stop", trainingState.id)
+						end
+					end
 				end
 			end,
 		})
 		trainingTab:CreateSlider({
-			Name = "Bonus Interval",
-			Description = "Seconds between two bonus reps sent to the training remote.",
+			Name = "Rep Interval",
+			Description = "Seconds between two training reps shown in the status (the bonus window is decided by the server).",
 			Range = { 0.5, 5 },
 			Increment = 0.1,
 			CurrentValue = GameData.Training.RepSeconds,
@@ -1820,12 +1971,20 @@ function Framework.AddScript(Window, Gui)
 		})
 		trainingTab:CreateButton({
 			Name = "Upgrade Bar",
-			Description = "Sends the training upgrade request with the bar model and the current tier.",
+			Description = "Sends the training upgrade request with the bar model and the current tier, like TrainingUpgradeController.",
 			Interact = "Upgrade",
 			Callback = function()
+				if LocalPlayer:GetAttribute("TrainingActive") == true then
+					notify("Cannot upgrade the bar while training is active")
+					return
+				end
 				local bar = findTrainingBar()
 				if bar == nil then
 					notify("Training bar not found")
+					return
+				end
+				if bar:GetAttribute("TrainingUpgradePending") == true then
+					notify("A training upgrade is already pending")
 					return
 				end
 				local tier = LocalPlayer:GetAttribute("TrainingUpgradeTier")
@@ -1833,16 +1992,21 @@ function Framework.AddScript(Window, Gui)
 					notify("Training upgrade tier is not available")
 					return
 				end
+				local cash = LocalPlayer:GetAttribute("Cash")
+				local price = LocalPlayer:GetAttribute("TrainingUpgradePrice")
+				if typeof(cash) == "number" and typeof(price) == "number" and cash < price then
+					notify("Not enough money for this upgrade")
+					return
+				end
 				gate("TrainingUpgrade", bar, tier)
 			end,
 		})
 		trainingTab:CreateButton({
 			Name = "Suggest Bar Upgrade",
-			Description = "Sends the bar upgrade suggestion event used by the upgrade hint system.",
+			Description = "Sends the UpgradeSuggestionEvent used by the upgrade hint system (kind Bar).",
 			Interact = "Suggest",
 			Callback = function()
-				local tier = LocalPlayer:GetAttribute("TrainingUpgradeTier")
-				gate("UpgradeSuggestion", "Bar", type(tier) == "number" and tier or 1)
+				gate("UpgradeSuggestion", "Bar", LocalPlayer:GetAttribute("TrainingUpgradeTier"))
 			end,
 		})
 		local _, _, _, trainingParagraph = trainingTab:CreateParagraph({ Title = "Training Status", Content = "Idle" })
@@ -2054,6 +2218,9 @@ function Framework.AddScript(Window, Gui)
 		for _, zone in ipairs(GameData.Zones) do
 			table.insert(targetOptions, zone.name)
 		end
+		for _, zoneId in ipairs(GameData.WorldTwo.Zones) do
+			table.insert(targetOptions, zoneId:gsub("Zone$", ""))
+		end
 		teleportTab:CreateDropdown({
 			Name = "Teleport Target",
 			Description = "Destination used by the move to selected button.",
@@ -2072,28 +2239,42 @@ function Framework.AddScript(Window, Gui)
 				local target = FarmState.selections.TeleportTarget
 				local position = nil
 				if target == "Throw Area" then
-					local area = Workspace:FindFirstChild(GameData.Throw.AreaName)
-					if area ~= nil and area:IsA("BasePart") then
+					local area = findThrowArea()
+					if area ~= nil then
 						position = area.Position
 					end
 				else
+					local zoneId = nil
 					for _, zone in ipairs(GameData.Zones) do
 						if zone.name == target then
-							local found = nil
-							for _, descendant in ipairs(Workspace:GetDescendants()) do
-								if descendant.Name == zone.id then
-									found = descendant
-									break
-								end
-							end
-							if found ~= nil then
-								if found:IsA("BasePart") then
-									position = found.Position
-								elseif found:IsA("Model") and found.PrimaryPart ~= nil then
-									position = found.PrimaryPart.Position
-								end
-							end
+							zoneId = zone.id
 							break
+						end
+					end
+					if zoneId == nil then
+						for _, zone in ipairs(GameData.WorldTwo.Zones) do
+							if zone == target or zone:gsub("Zone$", "") == target then
+								zoneId = zone
+								break
+							end
+						end
+					end
+					if zoneId ~= nil then
+						-- Zones live under ThrowZones (World 1) or ThrowZones2 / the
+						-- "World 2 Lobby" folder (World 2), so search the whole tree.
+						local found = nil
+						for _, descendant in ipairs(Workspace:GetDescendants()) do
+							if descendant.Name == zoneId then
+								found = descendant
+								break
+							end
+						end
+						if found ~= nil then
+							if found:IsA("BasePart") then
+								position = found.Position
+							elseif found:IsA("Model") and found.PrimaryPart ~= nil then
+								position = found.PrimaryPart.Position
+							end
 						end
 					end
 				end
@@ -2159,19 +2340,23 @@ function Framework.AddScript(Window, Gui)
 	local experimentalTab = createTab("Experimental")
 	if experimentalTab ~= nil then
 		experimentalTab:CreateSection({ Name = "Experimental", Description = "Features that may be rejected by the server or need the game pass." })
-		makeToggle(experimentalTab, {
+		local gameAutoThrowToggle
+		gameAutoThrowToggle = makeToggle(experimentalTab, {
 			Name = "Game Auto Throw",
-			Description = "Uses the game auto throw remote. Requires the AutoThrow unlock attribute to be true.",
+			Description = "Uses the game auto throw remote. Requires the AutoThrowUnlocked attribute to be true.",
 			Flag = "TAD.GameAutoThrow",
 			CurrentValue = false,
 			Callback = function(state)
+				if state and LocalPlayer:GetAttribute("AutoThrowUnlocked") ~= true then
+					FarmState.flags.GameAutoThrow = false
+					if gameAutoThrowToggle ~= nil then
+						gameAutoThrowToggle.Set(gameAutoThrowToggle, false)
+					end
+					notify("Auto throw is not unlocked on this account")
+					return
+				end
 				FarmState.flags.GameAutoThrow = state
 				if state then
-					if LocalPlayer:GetAttribute("AutoThrowUnlocked") ~= true then
-						FarmState.flags.GameAutoThrow = false
-						notify("Auto throw is not unlocked on this account")
-						return
-					end
 					gate("AutoThrow", "Start")
 				else
 					gate("AutoThrow", "Stop")
@@ -2181,6 +2366,9 @@ function Framework.AddScript(Window, Gui)
 		local zoneOptions = {}
 		for _, zone in ipairs(GameData.Zones) do
 			table.insert(zoneOptions, zone.id)
+		end
+		for _, zoneId in ipairs(GameData.WorldTwo.Zones) do
+			table.insert(zoneOptions, zoneId)
 		end
 		experimentalTab:CreateDropdown({
 			Name = "Auto Throw Target",
@@ -2202,10 +2390,30 @@ function Framework.AddScript(Window, Gui)
 		})
 		experimentalTab:CreateButton({
 			Name = "Upgrade Pen Capacity",
-			Description = "Pen upgrade kind argument is not present in the client files, so this action only notifies.",
+			Description = "Sends PenUpgradeEvent with the PenUpgradeSign model and the current EquipLimit, like PenUpgradeController.",
 			Interact = "Upgrade Pen",
 			Callback = function()
-				notify("Unverified: needs more data")
+				if LocalPlayer:GetAttribute("PenUpgradeAvailable") ~= true then
+					notify("Pen upgrade is not available right now")
+					return
+				end
+				local equipLimit = LocalPlayer:GetAttribute("EquipLimit")
+				if typeof(equipLimit) ~= "number" then
+					notify("EquipLimit attribute is not available")
+					return
+				end
+				local sign = nil
+				for _, descendant in ipairs(Workspace:GetDescendants()) do
+					if descendant.Name == "PenUpgradeSign" and descendant:IsA("Model") then
+						sign = descendant
+						break
+					end
+				end
+				if sign == nil then
+					notify("PenUpgradeSign model not found on this plot")
+					return
+				end
+				gate("PenUpgrade", sign, equipLimit)
 			end,
 		})
 	end
@@ -2221,8 +2429,31 @@ function Framework.AddScript(Window, Gui)
 			notify("No unit folder found")
 			return
 		end
-		local sold = 0
+		-- Match Players...UnitSaleRequests.request: the client refuses to sell
+		-- while dead, training, hidden or spawning, sends one sale request per
+		-- batch as (action, unitName, saleGUID, nameList) and marks the folders
+		-- with LocalSalePending while the sale is in flight.
+		local char, humanoid = getCharacter()
+		if char == nil or humanoid == nil then
+			notify("Can't sell a unit right now!")
+			return
+		end
+		if char:GetAttribute("SpawnPending") == true or char:GetAttribute("ThrowHidden") == true then
+			notify("Can't sell a unit right now!")
+			return
+		end
+		if LocalPlayer:GetAttribute("TrainingActive") == true then
+			notify("Can't sell a unit right now!")
+			return
+		end
+		local records = {}
 		for _, child in ipairs(folder:GetChildren()) do
+			if not child:IsA("Folder") then
+				continue
+			end
+			if child:GetAttribute("LocalSalePending") == true or child:GetAttribute("SalePending") == true then
+				continue
+			end
 			local receipt = child:GetAttribute("UnitReceipt")
 			if typeof(receipt) ~= "string" then
 				continue
@@ -2238,17 +2469,37 @@ function Framework.AddScript(Window, Gui)
 			if child:GetAttribute("Equipped") == true then
 				continue
 			end
-			local saleId = HttpService:GenerateGUID(false)
-			local sent = gate("UnitSell", "SellFromUnits", child.Name, saleId, { child.Name })
-			if sent then
-				sold = sold + 1
-				task.wait(0.2)
-			end
+			table.insert(records, child)
 		end
-		if sold == 0 then
+		if #records == 0 then
 			notify("No sellable unit at or above " .. tostring(minimum))
+			return
+		end
+		local names = {}
+		for _, record in ipairs(records) do
+			table.insert(names, record.Name)
+		end
+		local saleId = HttpService:GenerateGUID(false)
+		for _, record in ipairs(records) do
+			record:SetAttribute("LocalSalePending", true)
+		end
+		local sent = gate("UnitSell", "SellFromUnits", nil, saleId, names)
+		if sent then
+			notify("Selling " .. tostring(#records) .. " unit folders")
+			-- The server clears LocalSalePending on the sale reply; clear locally
+			-- after a timeout as a fallback so a rejected sale never bricks the UI.
+			task.delay(20, function()
+				for _, record in ipairs(records) do
+					if record.Parent ~= nil and record:GetAttribute("LocalSalePending") == true then
+						record:SetAttribute("LocalSalePending", nil)
+					end
+				end
+			end)
 		else
-			notify("Sold " .. tostring(sold) .. " unit folders")
+			for _, record in ipairs(records) do
+				record:SetAttribute("LocalSalePending", nil)
+			end
+			notify("Sell request was not sent")
 		end
 	end
 
@@ -2279,7 +2530,7 @@ function Framework.AddScript(Window, Gui)
 			if type(reveal) == "table" then
 				revealText = tostring(reveal.displayName) .. " (" .. tostring(reveal.rarity) .. ")"
 			end
-			throwStatus:SetContent("Pad: " .. tostring(pad) .. "\nRequired power: " .. tostring(requirement) .. "\nLanded zone: " .. tostring(throwState.landingZone) .. " stage " .. tostring(throwState.landingStage) .. "\nLive zone stages: " .. tostring(type(GameData.LiveZones) == "table" and #GameData.LiveZones or 0) .. "\nThrow id: " .. tostring(throwState.id) .. "\nPower: " .. tostring(currentPower()) .. "\nLast drop: " .. revealText .. "\nLanded: " .. tostring(throwState.returned))
+			throwStatus:SetContent("Pad: " .. tostring(pad) .. "\nRequired power: " .. tostring(requirement) .. "\nLanded zone: " .. tostring(throwState.landingZone) .. " stage " .. tostring(throwState.landingStage) .. "\nThrow id: " .. tostring(throwState.id) .. "\nPower: " .. tostring(currentPower()) .. "\nLast drop: " .. revealText .. "\nLanded: " .. tostring(throwState.returned))
 		end
 		if towerStatus ~= nil then
 			local data = towerState.data
@@ -2304,7 +2555,7 @@ function Framework.AddScript(Window, Gui)
 			towerStatus:SetContent("Roster: " .. tostring(rosterCount) .. "\nTower: " .. tostring(FarmState.selections.Tower) .. "\nFloor: " .. tostring(floor) .. "\nBest floor: " .. tostring(best) .. "\nAuto: " .. tostring(towerState.auto == true))
 		end
 		if trainingStatus ~= nil then
-			trainingStatus:SetContent("Training id: " .. tostring(trainingState.id) .. "\nCovered: " .. tostring(trainingState.covered == true) .. "\nReps sent: " .. tostring(trainingState.reps) .. "\nLevel: " .. tostring(LocalPlayer:GetAttribute("TrainingLevel")) .. "\nTier: " .. tostring(LocalPlayer:GetAttribute("TrainingUpgradeTier")))
+			trainingStatus:SetContent("Training id: " .. tostring(trainingState.id) .. "\nCovered: " .. tostring(trainingState.covered == true) .. "\nReps: " .. tostring(trainingState.reps) .. "\nBonus window: " .. tostring(trainingState.bonusRep ~= nil) .. "\nLevel: " .. tostring(LocalPlayer:GetAttribute("TrainingLevel")) .. "\nTier: " .. tostring(LocalPlayer:GetAttribute("TrainingUpgradeTier")))
 		end
 		if paragraphs.NextGoal ~= nil then
 			local tier = LocalPlayer:GetAttribute("TrainingUpgradeTier")
