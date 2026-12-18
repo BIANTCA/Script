@@ -1,0 +1,2388 @@
+local Framework = {}
+
+function Framework.AddScript(Window, Gui)
+	local Players = game:GetService("Players")
+	local ReplicatedStorage = game:GetService("ReplicatedStorage")
+	local Workspace = game:GetService("Workspace")
+	local TweenService = game:GetService("TweenService")
+	local UserInputService = game:GetService("UserInputService")
+	local PathfindingService = game:GetService("PathfindingService")
+	local HttpService = game:GetService("HttpService")
+	local LocalPlayer = Players.LocalPlayer
+
+	local ActionDelay = 1
+	local PostMoveDelay = 1
+
+	local cleanups = {}
+	local connections = {}
+	local generation = {}
+	local toggleObjects = {}
+	local lastFire = {}
+	local remoteCache = {}
+	local warnOnce = {}
+	local ownedUnits = {}
+	local throwState = { id = nil, entered = false, launched = false, returned = false, lastReveal = nil, landingZone = nil, landingStage = nil, lastJob = 0 }
+	local towerState = { data = nil, roster = nil, auto = false }
+	local trainingState = { id = nil, covered = false, reps = 0 }
+	local movement = { cancelled = false, tween = nil, marker = nil, manualJob = nil }
+	local sequencer = { queue = {}, running = false, current = nil }
+	local characterState = { walkSpeed = nil }
+	local sellUnitsAboveRarity
+	local FarmState = {
+		flags = {},
+		numbers = {},
+		selections = {},
+		AnimSkip = {},
+		status = "Idle",
+		action = "None",
+	}
+
+	local Handle = {}
+	Handle.Tabs = {}
+	Handle.Tab = nil
+
+	local function onCleanup(fn)
+		table.insert(cleanups, fn)
+	end
+
+	local function track(connection)
+		if connection then
+			table.insert(connections, connection)
+		end
+		return connection
+	end
+
+	local function notify(text, kind)
+		if type(Gui) ~= "table" then
+			return
+		end
+		pcall(function()
+			Gui:Notify(text, kind)
+		end)
+	end
+
+	local function notifyOnce(key, text)
+		if warnOnce[key] then
+			return
+		end
+		warnOnce[key] = true
+		notify(text)
+	end
+
+	Handle.Unload = function()
+		for name in pairs(generation) do
+			generation[name] = (generation[name] or 0) + 1
+		end
+		for _, fn in ipairs(cleanups) do
+			pcall(fn)
+		end
+		table.clear(cleanups)
+		for _, connection in ipairs(connections) do
+			pcall(function()
+				connection:Disconnect()
+			end)
+		end
+		table.clear(connections)
+		table.clear(sequencer.queue)
+		sequencer.running = false
+		sequencer.current = nil
+		if movement.tween then
+			pcall(function()
+				movement.tween:Cancel()
+				movement.tween:Destroy()
+			end)
+			movement.tween = nil
+		end
+		if movement.marker then
+			pcall(function()
+				movement.marker:Destroy()
+			end)
+			movement.marker = nil
+		end
+		movement.manualJob = nil
+		movement.cancelled = true
+		for _, object in ipairs(toggleObjects) do
+			pcall(function()
+				object.Set(object, false)
+			end)
+		end
+	end
+
+	local function setLoop(name, isActive, intervalFn, fn)
+		generation[name] = (generation[name] or 0) + 1
+		local current = generation[name]
+		task.spawn(function()
+			while generation[name] == current do
+				local interval = 1
+				if type(intervalFn) == "function" then
+					local ok, value = pcall(intervalFn)
+					if ok and type(value) == "number" then
+						interval = value
+					end
+				end
+				if interval ~= interval or interval < 0.05 then
+					interval = 0.05
+				end
+				task.wait(interval)
+				if generation[name] ~= current then
+					break
+				end
+				if isActive and not isActive() then
+					continue
+				end
+				local ok, err = pcall(fn)
+				if not ok then
+					notifyOnce("loop:" .. tostring(name), "Loop " .. tostring(name) .. " failed: " .. tostring(err))
+				end
+			end
+		end)
+	end
+
+	local function resolve(root, ...)
+		local current = root
+		for _, part in ipairs({...}) do
+			if type(current) ~= "table" and current == nil then
+				return nil
+			end
+			if current == nil then
+				return nil
+			end
+			current = current:FindFirstChild(part)
+			if current == nil then
+				return nil
+			end
+		end
+		return current
+	end
+
+	local function fire(remote, ...)
+		if remote == nil then
+			return false, nil
+		end
+		local ok, result = pcall(function()
+			if remote:IsA("RemoteFunction") then
+				return remote:InvokeServer(...)
+			end
+			if remote:IsA("RemoteEvent") or remote:IsA("UnreliableRemoteEvent") then
+				remote:FireServer(...)
+				return true
+			end
+			return nil
+		end)
+		if not ok then
+			return false, nil
+		end
+		return true, result
+	end
+
+	local function getCharacter()
+		local char = LocalPlayer and LocalPlayer.Character
+		if char == nil then
+			return nil, nil, nil
+		end
+		local humanoid = char:FindFirstChildOfClass("Humanoid")
+		local root = char:FindFirstChild("HumanoidRootPart")
+		if humanoid == nil or root == nil then
+			return nil, nil, nil
+		end
+		if humanoid.Health <= 0 then
+			return nil, nil, nil
+		end
+		return char, humanoid, root
+	end
+
+	local function formatValue(value)
+		if type(value) == "number" then
+			local ok, formatted = pcall(function()
+				local text = tostring(math.floor(value))
+				local reversed = text:reverse()
+				reversed = reversed:gsub("(%d%d%d)", "%1,")
+				reversed = reversed:gsub("^,", "")
+				return reversed:reverse()
+			end)
+			if ok and type(formatted) == "string" then
+				return formatted
+			end
+			return tostring(value)
+		end
+		if type(value) == "string" then
+			return value
+		end
+		if type(value) == "boolean" then
+			return tostring(value)
+		end
+		if type(value) == "table" then
+			return "table"
+		end
+		return typeof(value)
+	end
+
+	local GameData = {}
+	GameData.GameName = "Throw Anime Dice"
+	GameData.Plots = { Count = 5 }
+	GameData.PlayerData = { StartingCash = 0, StartingEquipLimit = 8 }
+	GameData.Products = {
+		LuckyThrow = 3728521500,
+		OfflineDouble = 3728586858,
+		OfflineDoubleDisplayPrice = 40,
+	}
+	GameData.Balance = {
+		BasePower = 18,
+		MaxPower = 9703,
+		MaxLevel = 1938,
+		SellSeconds = 20,
+		BarXP = { 1, 2, 6, 10, 16, 32, 64, 128, 256, 512 },
+		BarPrices = { 1, 50, 500, 9000, 50000, 450000, 6000000, 38000000, 320000000, 2000000000, 15000000000, 90000000000, 680000000000, 4200000000000, 28000000000000, 170000000000000, 1200000000000000, 7000000000000000, 5e16, 3e17, 2e18, 1.2e19, 8e19, 5e20, 3e21, 1.8e22, 1.2e23, 7e23, 3e24, 3e26, 6e27, 6e28, 5e29, 2.5e30, 9e31, 1.8e33, 1.8e34, 2.2e36, 4.5e37, 4.5e38, 1.5e41, 6e42, 6e43, 2.2e44, 6e44, 2.4e45 },
+		Lengths = { 168, 168, 168, 168, 168, 192, 216, 240, 264, 288, 336, 384, 480, 840, 1080, 1080, 1728, 1728 },
+		Pace = { 0.15, 0.08, 0.3, 0.36, 0.42, 0.5, 0.62, 0.75, 0.9, 1, 1, 1, 1, 1, 1.6, 38.4, 54, 2000, 2000 },
+		ZonePowerTargets = {
+			PirateZone = 100,
+			SoulZone = 280,
+			SlayerZone = 500,
+			FairyZone = 677,
+			DragonZone = 845,
+			PunchZone = 1037,
+			ChainsawZone = 1253,
+			SorcererZone = 1469,
+			GrailZone = 1733,
+		},
+	}
+	GameData.Incomes = {
+		{ 1, 2, 3, 5, 8, 12, 18, 25 },
+		{ 40, 80, 120, 200, 320, 480, 720, 1000 },
+		{ 1500, 3000, 4500, 7500, 12000, 18000, 27000, 38000 },
+		{ 60000, 120000, 180000, 300000, 480000, 720000, 1100000, 1500000 },
+		{ 2500000, 5000000, 7500000, 12000000, 20000000, 30000000, 45000000, 62000000 },
+		{ 100000000, 200000000, 300000000, 500000000, 800000000, 1200000000, 1800000000, 2500000000 },
+		{ 4000000000, 8000000000, 12000000000, 20000000000, 32000000000, 48000000000, 72000000000, 100000000000 },
+		{ 150000000000, 300000000000, 450000000000, 750000000000, 1200000000000, 1800000000000, 2700000000000, 3800000000000 },
+		{ 6000000000000, 12000000000000, 18000000000000, 30000000000000, 48000000000000, 72000000000000, 110000000000000, 150000000000000 },
+		{ 250000000000000, 500000000000000, 750000000000000, 1200000000000000, 2000000000000000, 3000000000000000, 4500000000000000, 6200000000000000 },
+		{ 1e16, 2e16, 3e16, 5e16, 8e16, 1.2e17, 1.8e17, 2.5e17 },
+		{ 4e17, 8e17, 1.2e18, 2e18, 3.2e18, 4.8e18, 7.2e18, 1e19 },
+		{ 1.5e19, 3e19, 4.5e19, 7.5e19, 1.2e20, 1.8e20, 2.7e20, 3.8e20 },
+		{ 2.5e23, 5e23, 1e24, 2e24, 4e24, 8e24, 1.6e25, 3.2e25 },
+		{ 2.5e28, 5e28, 1e29, 2e29, 4e29, 8e29, 1.6e30, 3.2e30 },
+		{ 2e33, 4e33, 8e33, 1.6e34, 3.2e34, 6.4e34, 1.28e35, 2.56e35 },
+		{ 2e38, 4e38, 8e38, 1.6e39, 3.2e39, 6.4e39, 1.28e40, 2.56e40, 5.12e40, 1.024e41, 2.048e41, 4.096e41 },
+		{ 4.096e41, 4.096e41, 4.096e41, 4.096e41, 4.096e41, 4.096e41, 4.096e41, 4.096e41 },
+	}
+	GameData.Titan = {
+		FirstBarTier = 53,
+		MaxBarTier = 58,
+		PreviousMaxLevel = 1938,
+		MaxLevel = 2284,
+		MaxPower = 11433,
+		Length = 1728,
+		BarXPGrowth = 1.277,
+		FinalLevelXP = 8900000000000000,
+		BarPrices = { 1.44e47, 2.16e47, 3.24e47, 4.88e47, 7.32e47, 1.1e48 },
+	}
+	GameData.PostTitan = {
+		MapEnabled = true,
+		MaxBarTier = 73,
+		MaxLevel = 3322,
+		MaxPower = 16623,
+		XPKnots = { { 11433, 1 }, { 11720, 2.1 }, { 13158, 5.05 }, { 14888, 9.5 }, { 16623, 15.3 } },
+	}
+	GameData.Training = {
+		ModelName = "PowerUpgradeBar",
+		AnimationId = "rbxassetid://130814232704934",
+		RepSeconds = 0.5,
+		XPPerRep = 1,
+		PowerPerLevel = 5,
+		BonusInterval = 5,
+		BonusWindow = 2.5,
+		TransitionTime = 0.5,
+		TransitionTimeout = 12,
+		UpgradeBasePrice = 1,
+		UpgradePriceGrowth = 2.5,
+		UpgradeDistance = 6,
+		XPRepsStart = 20,
+		XPRepsEnd = 38,
+		XPEarlyRepsBoost = 20,
+		XPStarterMultiplier = 0.025,
+		XPEarlyMultiplier = 0.12,
+		XPEarlyLevel = 30,
+		XPSecondMultiplier = 0.55,
+		XPSecondLevel = 60,
+		XPEarlyBlendEndLevel = 100,
+		XPLateMultiplier = 2.1,
+		XPLateBlendStartLevel = 30,
+		XPLateBlendEndLevel = 100,
+		AutosaveInterval = 30,
+		LeaseSeconds = 120,
+		DataStoreName = "TrainingProgress_v1",
+	}
+	GameData.Throw = {
+		AreaName = "ThrowArea",
+		BoundaryName = "ThrowLaneBarrier",
+		DiceFolderName = "Dice",
+		DiceName = "Dice",
+		StartingStrength = 0,
+		BaseDistance = 0,
+		DistancePerStrength = 1,
+		MaxDistance = 16619,
+		WindupTime = 0.42,
+		AnimationId = "rbxassetid://110291033690660",
+		AnimationFPS = 60,
+		AnimationHoldFrame = 1,
+		AnimationReleaseFrame = 64,
+		AnimationReleaseTimeout = 8,
+		AnimationStartDelay = 0.6533333333333333,
+		MeterPeriod = 0.9615384615384615,
+		MeterSpeedBias = 0.3,
+		TimingLatencyAllowance = 0.25,
+		ReleaseTime = 0.16,
+		MinFlightTime = 0.688259109311741,
+		MaxFlightTime = 4.858299595141701,
+		ResultHoldTime = 0.5,
+		TransitionTime = 0.5,
+		TransitionTimeout = 12,
+		SpinSpeedMultiplier = 1.15,
+		ArcHeightRatio = 0.084,
+		MinArcHeight = 2.8,
+		MaxArcHeight = 44.8,
+	}
+	GameData.PowerSelection = {
+		MinSelection = 18,
+		MaxStrength = 16623,
+		BasePower = 18,
+	}
+	GameData.RarityOrder = {
+		"Common",
+		"Uncommon",
+		"Rare",
+		"Epic",
+		"Legendary",
+		"Mythic",
+		"Divine",
+		"Cosmic",
+		"Inferno",
+		"Celestial",
+		"Eternal",
+		"Spectral",
+		"Primordial",
+	}
+	GameData.Zones = {
+		{ id = "NinjaZone", name = "Ninja", order = 1 },
+		{ id = "PirateZone", name = "Pirate", order = 2 },
+		{ id = "SoulZone", name = "Soul", order = 3 },
+		{ id = "SlayerZone", name = "Slayer", order = 4 },
+		{ id = "FairyZone", name = "Fairy", order = 5 },
+		{ id = "DragonZone", name = "Dragon", order = 6 },
+		{ id = "PunchZone", name = "Punch", order = 7 },
+		{ id = "ChainsawZone", name = "Chainsaw", order = 8 },
+		{ id = "SorcererZone", name = "Sorcerer", order = 9 },
+		{ id = "GrailZone", name = "Grail", order = 10 },
+		{ id = "GhoulZone", name = "Ghoul", order = 11 },
+		{ id = "StandZone", name = "Stand", order = 12 },
+		{ id = "EclipseZone", name = "Eclipse", order = 13 },
+		{ id = "StrikerZone", name = "Striker", order = 14 },
+		{ id = "SinZone", name = "Sin", order = 15 },
+		{ id = "ShadowZone", name = "Shadow", order = 16 },
+		{ id = "GrimoireZone", name = "Grimoire", order = 17 },
+		{ id = "DanZone", name = "Dan", order = 18 },
+		{ id = "TitanZone", name = "Titan", order = 19 },
+		{ id = "HunterZone", name = "Hunter", order = 20 },
+		{ id = "FireZone", name = "Fire", order = 21 },
+		{ id = "HeroZone", name = "Hero", order = 22 },
+	}
+	GameData.Tower = {
+		Version = 7,
+		TeamSize = 4,
+		EnemiesPerFloor = 1,
+		AttackSeconds = 1.75,
+		CounterAttackDelay = 0.78,
+		CardRetreatDelay = 0.26,
+		ReplacementStartSeconds = 1.04,
+		CardExitSeconds = 0.1,
+		CardEnterSeconds = 0.12,
+		ReplacementPauseSeconds = 1.25,
+		AttackPresentationSeconds = 1.14,
+		MinFloorSeconds = 0.5,
+		MaxFloor = 120,
+		MaxItems = 1000000,
+		Towers = {
+			{ id = "Ninja", name = "Ninja Tower", difficulty = "Easy", zone = "NinjaZone", entryZone = "NinjaZone", targetZone = "PirateZone", progressionZones = { "NinjaZone", "PirateZone" }, rank = 1 },
+			{ id = "Pirate", name = "Pirate Tower", difficulty = "Medium", zone = "SoulZone", entryZone = "SoulZone", targetZone = "FairyZone", progressionZones = { "SoulZone", "SlayerZone", "FairyZone" }, rank = 2 },
+			{ id = "Soul", name = "Soul Tower", difficulty = "Medium", zone = "DragonZone", entryZone = "DragonZone", targetZone = "PunchZone", progressionZones = { "DragonZone", "PunchZone" }, rank = 3 },
+			{ id = "Slayer", name = "Slayer Tower", difficulty = "Medium", zone = "ChainsawZone", entryZone = "ChainsawZone", targetZone = "GrailZone", progressionZones = { "ChainsawZone", "SorcererZone", "GrailZone" }, rank = 4 },
+			{ id = "Fairy", name = "Fairy Tower", difficulty = "Hard", zone = "GhoulZone", entryZone = "GhoulZone", targetZone = "StandZone", progressionZones = { "GhoulZone", "StandZone" }, rank = 5 },
+			{ id = "Dragon", name = "Dragon Tower", difficulty = "Hard", zone = "EclipseZone", entryZone = "EclipseZone", targetZone = "SinZone", progressionZones = { "EclipseZone", "StrikerZone", "SinZone" }, rank = 6 },
+			{ id = "Punch", name = "Punch Tower", difficulty = "Hard", zone = "ShadowZone", entryZone = "ShadowZone", targetZone = "GrimoireZone", progressionZones = { "ShadowZone", "GrimoireZone" }, rank = 7 },
+			{ id = "Chainsaw", name = "Chainsaw Tower", difficulty = "Extreme", zone = "DanZone", entryZone = "DanZone", targetZone = "TitanZone", progressionZones = { "DanZone", "TitanZone" }, rank = 8 },
+			{ id = "Sorcerer", name = "Sorcerer Tower", difficulty = "Extreme", zone = "HunterZone", entryZone = "HunterZone", targetZone = "HeroZone", progressionZones = { "HunterZone", "FireZone", "HeroZone" }, rank = 9 },
+		},
+		EnemyMultipliers = {
+			Dragon = { health = 2, damage = 1.25 },
+			Punch = { health = 2, damage = 1.25 },
+			Chainsaw = { health = 2, damage = 1.25 },
+			Sorcerer = { health = 2, damage = 1.25 },
+		},
+	}
+	GameData.Dice = {
+		{ id = "dice_01", name = "Classic", price = "Free" },
+		{ id = "dice_02", name = "Bronze", price = "$10" },
+		{ id = "dice_21", name = "Bamboo", price = "$150" },
+		{ id = "dice_22", name = "Sandstorm", price = "$500" },
+		{ id = "dice_23", name = "Honeycomb", price = "$5K" },
+		{ id = "dice_24", name = "Coral", price = "$25K" },
+		{ id = "dice_25", name = "Autumn", price = "$500K" },
+		{ id = "dice_26", name = "Candy", price = "$12M" },
+		{ id = "dice_27", name = "Mercury", price = "$60M" },
+		{ id = "dice_03", name = "Golden", price = "$650M" },
+		{ id = "dice_05", name = "Emerald", price = "$3.2B" },
+		{ id = "dice_28", name = "Ruby", price = "$30B" },
+		{ id = "dice_04", name = "Sapphire", price = "$150B" },
+		{ id = "dice_29", name = "Ocean", price = "$1.3T" },
+		{ id = "dice_30", name = "Sakura", price = "$6.8T" },
+		{ id = "dice_06", name = "Frost", price = "$57T" },
+		{ id = "dice_13", name = "Diamond", price = "$1.5Qa" },
+		{ id = "dice_31", name = "Steampunk", price = "$50Qa" },
+		{ id = "dice_08", name = "Venom", price = "$120Qa" },
+		{ id = "dice_12", name = "Obsidian", price = "$4Qi" },
+		{ id = "dice_09", name = "Thunder", price = "$18Qi" },
+		{ id = "dice_32", name = "Runic", price = "$120Qi" },
+		{ id = "dice_11", name = "Arcane", price = "$700Qi" },
+		{ id = "dice_33", name = "Spirit", price = "$4Sx" },
+		{ id = "dice_34", name = "Dream", price = "$27Sx" },
+		{ id = "dice_07", name = "Inferno", price = "$450Sx" },
+		{ id = "dice_10", name = "Dragon", price = "$1.4Sp" },
+		{ id = "dice_35", name = "Aurora", price = "$3.5Sp" },
+		{ id = "dice_36", name = "Vortex", price = "$2.5Oc" },
+		{ id = "dice_37", name = "Phoenix", price = "$28Oc" },
+		{ id = "dice_38", name = "Solar", price = "$250Oc" },
+		{ id = "dice_39", name = "Meteor", price = "$750No" },
+		{ id = "dice_40", name = "Abyss", price = "$8.5Dc" },
+		{ id = "dice_41", name = "Eclipse", price = "$75Dc" },
+		{ id = "dice_16", name = "Celestial", price = "$18Ud" },
+		{ id = "dice_14", name = "Prismatic", price = "$200Ud" },
+		{ id = "dice_17", name = "Galaxy", price = "$1.8Dd" },
+		{ id = "dice_15", name = "Glitch", price = "$1.2Td" },
+		{ id = "dice_18", name = "Chronos", price = "$20Td" },
+		{ id = "dice_19", name = "Eternity", price = "$400Td" },
+		{ id = "dice_20", name = "Infinity", price = "$9Qad" },
+		{ id = "dice_42", name = "Singularity", price = "" },
+		{ id = "dice_43", name = "Supernova", price = "" },
+		{ id = "dice_44", name = "Empyrean", price = "" },
+		{ id = "dice_45", name = "Genesis", price = "" },
+		{ id = "dice_46", name = "Nebula", price = "" },
+		{ id = "dice_47", name = "BloodMoon", price = "" },
+		{ id = "dice_48", name = "Seraph", price = "" },
+		{ id = "dice_49", name = "Antimatter", price = "" },
+	}
+	GameData.PenUpgrade = {
+		MaxCapacity = 20,
+		CapacityStep = 2,
+		FenceTiers = {
+			{ tier = 20, name = "FenceTier03Diamond" },
+			{ tier = 16, name = "FenceTier02Gold" },
+			{ tier = 12, name = "FenceTier01Timber" },
+		},
+	}
+	GameData.Drops = {
+		FaceWeights = { 45, 25, 15, 9, 5, 1 },
+		EdgeOpacity = 0.32,
+		EdgeWidth = 0.24,
+		MaxMisses = 8,
+	}
+	GameData.Animations = {
+		Roll = {
+			category = "Reveal",
+			completionRemote = "ThrowEvent",
+			completionArgument = "SkipRoll",
+			source = "Players.dodol159.PlayerScripts.Client.ThrowController requestSkip",
+		},
+		Reveal = {
+			category = "Reveal",
+			completionRemote = "ThrowEvent",
+			completionArgument = "Skip",
+			source = "Players.dodol159.PlayerScripts.Client.ThrowController requestSkip",
+		},
+	}
+	GameData.Throwing = {
+		AreaName = "ThrowArea",
+		PadName = "ThrowArea",
+		PadPath = "Workspace.ThrowArea",
+		ZoneMathPath = "ReplicatedStorage.Shared.ZoneMath",
+		MaxPower = 16623,
+		MinPower = 18,
+		MinInterval = 1,
+		Cooldown = 1,
+		Targets = {
+			{ action = "RequestEntry", args = 0 },
+			{ action = "EnterCovered", args = 1 },
+			{ action = "Throw", args = 2 },
+			{ action = "Released", args = 1 },
+			{ action = "ResultShown", args = 1 },
+			{ action = "ReturnArrived", args = 1 },
+		},
+		Pads = {},
+	}
+	GameData.Inferred = {
+		PadRequirementSource = "ZonePowerTargets from ReferenceBalance only covers PirateZone to GrailZone, other zones have no verified power requirement",
+		PenUpgradeKindArgument = "PenUpgradeEvent kind string is not present in the client files, the pen upgrade control is notify only",
+		WorldTwoZones = "World 2 zone list is generated at runtime from WorldTwo and PostTitanContent, only the zone ids are captured here",
+	}
+	GameData.LiveZones = nil
+
+	for _, zone in ipairs(GameData.Zones) do
+		local requirement = GameData.Balance.ZonePowerTargets[zone.id]
+		table.insert(GameData.Throwing.Pads, {
+			zoneId = zone.id,
+			name = zone.name,
+			order = zone.order,
+			minPower = requirement,
+			requirementVerified = requirement ~= nil,
+		})
+	end
+
+	local RemoteSchema = {
+		Throw = { path = "ThrowEvent", kind = "RemoteEvent", minInterval = 0.3, status = "verified", params = {
+			{ name = "action", type = "string", values = { "RequestEntry", "EnterCovered", "Throw", "Released", "ResultShown", "Skip", "SkipRoll", "ReturnArrived", "Cancel", "ThrowAgain", "UseLucky", "StudioRestartThrow", "Sync" } },
+			{ name = "throwId", type = "number" },
+			{ name = "pressedAt", type = "number" },
+		} },
+		PlayerData = { path = "PlayerDataEvent", kind = "RemoteEvent", minInterval = 0.5, status = "verified", params = {
+			{ name = "action", type = "string", values = { "EquipBest", "SetUnitEquipped", "MarkUnitsSeen", "SetThrowPower", "OnlineIncome" } },
+			{ name = "value", type = "any" },
+			{ name = "sequence", type = "number" },
+		} },
+		Notification = { path = "NotificationEvent", kind = "RemoteEvent", minInterval = 0.2, status = "verified", params = {
+			{ name = "message", type = "string" },
+			{ name = "clickable", type = "boolean" },
+			{ name = "actionId", type = "string" },
+		} },
+		UnitBackpack = { path = "UnitBackpackEvent", kind = "RemoteEvent", minInterval = 0.5, status = "verified", params = {
+			{ name = "action", type = "string", values = { "AutoPlace", "Hold", "Select", "Place" } },
+			{ name = "receipt", type = "string" },
+			{ name = "x", type = "number" },
+			{ name = "y", type = "number" },
+			{ name = "z", type = "number" },
+		} },
+		UnitSell = { path = "UnitSellEvent", kind = "RemoteEvent", minInterval = 1, status = "verified", params = {
+			{ name = "action", type = "string", values = { "SellAll", "SellFromUnits" } },
+			{ name = "unitName", type = "string" },
+			{ name = "saleId", type = "string" },
+			{ name = "unitNames", type = "table" },
+		} },
+		UnitMerge = { path = "UnitMergeEvent", kind = "RemoteEvent", minInterval = 1, status = "verified", params = {
+			{ name = "action", type = "string", values = { "Merge" } },
+			{ name = "receipt", type = "string" },
+			{ name = "count", type = "number" },
+		} },
+		UnitGrade = { path = "UnitGradeEvent", kind = "RemoteEvent", minInterval = 1, status = "verified", params = {
+			{ name = "action", type = "string", values = { "Roll", "Settings" } },
+			{ name = "grade", type = "string" },
+			{ name = "value", type = "any" },
+		} },
+		Training = { path = "TrainingEvent", kind = "RemoteEvent", minInterval = 0.4, status = "verified", params = {
+			{ name = "action", type = "string", values = { "Covered", "Bonus", "Cancel", "Stop", "StopCovered", "Sync" } },
+			{ name = "trainingId", type = "number" },
+			{ name = "rep", type = "number" },
+			{ name = "timestamp", type = "number" },
+		} },
+		TrainingUpgrade = { path = "TrainingUpgradeEvent", kind = "RemoteEvent", minInterval = 1, status = "verified", params = {
+			{ name = "bar", type = "Instance" },
+			{ name = "tier", type = "number" },
+		} },
+		UpgradeSuggestion = { path = "UpgradeSuggestionEvent", kind = "RemoteEvent", minInterval = 2, status = "verified", params = {
+			{ name = "kind", type = "string" },
+			{ name = "tier", type = "number" },
+		} },
+		Tower = { path = "TowerEvent", kind = "RemoteEvent", minInterval = 1, status = "verified", params = {
+			{ name = "action", type = "string", values = { "Snapshot", "Start", "Stop", "Auto", "Trait", "Claim", "Buy", "Potion" } },
+			{ name = "towerId", type = "string" },
+			{ name = "payload", type = "any" },
+		} },
+		DiceShop = { path = "DiceShopEvent", kind = "RemoteEvent", minInterval = 1.5, status = "verified", params = {
+			{ name = "diceId", type = "string" },
+		} },
+		AutoThrow = { path = "AutoThrowEvent", kind = "RemoteEvent", minInterval = 1.5, status = "verified", params = {
+			{ name = "action", type = "string", values = { "Start", "Stop", "Target", "Pause", "Purchase", "ClaimThrows" } },
+			{ name = "value", type = "any" },
+		} },
+		AnalyticsView = { path = "AnalyticsViewEvent", kind = "RemoteEvent", minInterval = 1, status = "verified", params = {
+			{ name = "view", type = "string" },
+			{ name = "target", type = "any" },
+		} },
+		IndexClaim = { path = "IndexClaimEvent", kind = "RemoteEvent", minInterval = 1, status = "verified", params = {
+			{ name = "action", type = "string", values = { "ClaimOne", "ClaimAll" } },
+			{ name = "index", type = "number" },
+		} },
+		DailyReward = { path = "DailyRewardEvent", kind = "RemoteEvent", minInterval = 1, status = "verified", params = {
+			{ name = "action", type="string", values = { "Claim" } },
+			{ name = "claims", type = "table" },
+		} },
+		PenUpgrade = { path = "PenUpgradeEvent", kind = "RemoteEvent", minInterval = 2, status = "partially verified", params = {
+			{ name = "kind", type = "string" },
+			{ name = "equipLimit", type = "number" },
+		} },
+		PlayerSettings = { path = "PlayerSettingsEvent", kind = "RemoteEvent", minInterval = 1, status = "partially verified", params = {
+			{ name = "key", type = "string" },
+			{ name = "value", type = "any" },
+		} },
+		Shop = { path = "ShopEvent", kind = "RemoteEvent", minInterval = 1.5, status = "verified", params = {
+			{ name = "action", type = "string" },
+			{ name = "value", type = "any" },
+		} },
+		ShopCommerce = { path = "ShopCommerceEvent", kind = "RemoteEvent", minInterval = 1.5, status = "verified", params = {
+			{ name = "action", type = "string", values = { "Purchase" } },
+			{ name = "productId", type = "string" },
+		} },
+		SpecialDice = { path = "SpecialDiceEvent", kind = "RemoteEvent", minInterval = 1, status = "verified", params = {
+			{ name = "action", type = "string", values = { "Finished" } },
+			{ name = "openingId", type = "string" },
+		} },
+		MergeBox = { path = "MergeBoxEvent", kind = "RemoteEvent", minInterval = 1, status = "verified", params = {
+			{ name = "action", type = "string" },
+			{ name = "value", type = "any" },
+		} },
+		CodeRedeem = { path = "CodeRedeemEvent", kind = "RemoteEvent", minInterval = 3, status = "verified", params = {
+			{ name = "action", type = "string", values = { "Redeem" } },
+			{ name = "code", type = "string" },
+		} },
+		WinterShop = { path = "WinterShopEvent", kind = "RemoteEvent", minInterval = 1.5, status = "verified", params = {
+			{ name = "action", type = "string", values = { "Lucky", "Boost" } },
+			{ name = "value", type = "any" },
+		} },
+		LuckyThrow = { path = "LuckyThrowEvent", kind = "RemoteEvent", minInterval = 2, status = "verified", params = {
+			{ name = "action", type = "string", values = { "Purchase" } },
+		} },
+	}
+
+	local function resolveRemotes()
+		local found = 0
+		local missingNames = {}
+		for key, schema in pairs(RemoteSchema) do
+			local remote = ReplicatedStorage:FindFirstChild(schema.path)
+			if remote ~= nil and (remote:IsA("RemoteEvent") or remote:IsA("RemoteFunction") or remote:IsA("UnreliableRemoteEvent")) then
+				remoteCache[key] = remote
+				found = found + 1
+			else
+				table.insert(missingNames, schema.path)
+			end
+		end
+		return found, missingNames
+	end
+
+	local function gate(key, ...)
+		local schema = RemoteSchema[key]
+		if schema == nil then
+			return false, nil
+		end
+		local remote = remoteCache[key]
+		if remote == nil then
+			return false, nil
+		end
+		local now = os.clock()
+		local minInterval = schema.minInterval or 0.1
+		if lastFire[key] ~= nil and (now - lastFire[key]) < minInterval then
+			return false, nil
+		end
+		lastFire[key] = now
+		return fire(remote, ...)
+	end
+
+	local function currentPower()
+		local value = LocalPlayer and LocalPlayer:GetAttribute("ThrowStrength")
+		if type(value) == "number" then
+			return value
+		end
+		return GameData.Throw.StartingStrength
+	end
+
+	local function padRequirement(zoneId)
+		for _, pad in ipairs(GameData.Throwing.Pads) do
+			if pad.zoneId == zoneId then
+				return pad.minPower, pad.requirementVerified
+			end
+		end
+		return nil, false
+	end
+
+	local function bestPad()
+		local power = currentPower()
+		local best = nil
+		for _, pad in ipairs(GameData.Throwing.Pads) do
+			if pad.minPower ~= nil and pad.minPower <= power then
+				best = pad
+			end
+		end
+		if best == nil then
+			best = GameData.Throwing.Pads[1]
+		end
+		return best
+	end
+
+	local function rarityRank(name)
+		for index, value in ipairs(GameData.RarityOrder) do
+			if value == name then
+				return index
+			end
+		end
+		return nil
+	end
+
+	local function inThrowArea(area, root, humanoid)
+		if area == nil or not area:IsA("BasePart") then
+			return false
+		end
+		if root == nil or humanoid == nil then
+			return false
+		end
+		local localPosition = area.CFrame:PointToObjectSpace(root.Position)
+		local half = area.Size / 2
+		if math.abs(localPosition.X) > half.X then
+			return false
+		end
+		if math.abs(localPosition.Z) > half.Z then
+			return false
+		end
+		if localPosition.Y < -half.Y - 1 then
+			return false
+		end
+		if localPosition.Y > half.Y + (humanoid.HipHeight + root.Size.Y / 2) + 0.5 then
+			return false
+		end
+		return true
+	end
+
+	local function findTrainingBar()
+		local direct = Workspace:FindFirstChild(GameData.Training.ModelName, true)
+		if direct ~= nil and direct:IsA("Model") then
+			return direct
+		end
+		for _, descendant in ipairs(Workspace:GetDescendants()) do
+			if descendant:IsA("Model") and descendant.Name == GameData.Training.ModelName then
+				return descendant
+			end
+		end
+		return nil
+	end
+
+	local function ownedReceipts()
+		local receipts = {}
+		local folder = LocalPlayer and LocalPlayer:FindFirstChild("Units")
+		if folder == nil then
+			return receipts
+		end
+		for _, child in ipairs(folder:GetChildren()) do
+			local receipt = child:GetAttribute("UnitReceipt")
+			if typeof(receipt) == "string" then
+				table.insert(receipts, receipt)
+			end
+		end
+		return receipts
+	end
+
+	local function moveTo(position, options)
+		options = options or {}
+		local method = options.method
+		if method == nil then
+			method = FarmState.selections.MovementMethod or "Click To Move"
+		end
+		if options.force ~= nil then
+			method = options.force
+		end
+		local char, humanoid, root = getCharacter()
+		if char == nil or root == nil or typeof(position) ~= "Vector3" then
+			return false
+		end
+		local arriveDistance = FarmState.numbers.ArrivalDistance or 6
+		local timeout = FarmState.numbers.MoveTimeout or 15
+		local arrived = false
+		if method == "Teleport" then
+			root.CFrame = CFrame.new(position)
+			arrived = true
+		elseif method == "Tween" then
+			local speed = math.max(1, humanoid.WalkSpeed or 1)
+			speed = speed * (FarmState.numbers.TweenSpeedMultiplier or 1)
+			local distance = (root.Position - position).Magnitude
+			local duration = math.max(0.05, distance / speed)
+			if movement.tween ~= nil then
+				pcall(function()
+					movement.tween:Cancel()
+					movement.tween:Destroy()
+				end)
+			end
+			local tween = TweenService:Create(root, TweenInfo.new(duration, Enum.EasingStyle.Linear), { CFrame = CFrame.new(position) })
+			movement.tween = tween
+			tween:Play()
+			local started = os.clock()
+			while tween.Playing and (os.clock() - started) < timeout do
+				if movement.cancelled or getCharacter() == nil then
+					break
+				end
+				task.wait(0.05)
+			end
+			arrived = (root.Position - position).Magnitude <= math.max(arriveDistance, 3)
+		else
+			local deadline = os.clock() + timeout
+			local path = nil
+			if FarmState.flags.UsePathfinding then
+				local created = PathfindingService:CreatePath({
+					AgentRadius = 2,
+					AgentHeight = 5,
+					AgentCanJump = true,
+					AgentCanClimb = true,
+					WaypointSpacing = 6,
+				})
+				pcall(function()
+					created:ComputeAsync(root.Position, position)
+				end)
+				if created.Status == Enum.PathStatus.Success then
+					path = created
+				end
+			end
+			if path ~= nil then
+				for _, waypoint in ipairs(path:GetWaypoints()) do
+					if waypoint.Action == Enum.PathWaypointAction.Jump then
+						humanoid.Jump = true
+					end
+					humanoid:MoveTo(waypoint.Position)
+					local reached = humanoid.MoveToFinished:Wait(3)
+					if not reached then
+						break
+					end
+					if movement.cancelled then
+						break
+					end
+				end
+			else
+				humanoid:MoveTo(position)
+			end
+			local nextIssue = 0
+			while (root.Position - position).Magnitude > arriveDistance and os.clock() < deadline do
+				if movement.cancelled or getCharacter() == nil then
+					break
+				end
+				if os.clock() >= nextIssue then
+					humanoid:MoveTo(position)
+					nextIssue = os.clock() + 1.5
+				end
+				task.wait(0.1)
+			end
+			arrived = (root.Position - position).Magnitude <= arriveDistance
+			if not arrived then
+				return moveTo(position, { force = "Tween" })
+			end
+		end
+		if arrived and (method == "Teleport" or method == "Tween") then
+			local waited = 0
+			while waited < PostMoveDelay do
+				if movement.cancelled or getCharacter() == nil then
+					break
+				end
+				task.wait(0.1)
+				waited = waited + 0.1
+			end
+		end
+		return arrived
+	end
+
+	local function submitJob(job)
+		table.insert(sequencer.queue, job)
+	end
+
+	local function removeJobs(owner)
+		for index = #sequencer.queue, 1, -1 do
+			if sequencer.queue[index].owner == owner then
+				table.remove(sequencer.queue, index)
+			end
+		end
+	end
+
+	local function clearQueue()
+		table.clear(sequencer.queue)
+	end
+
+	local actions = {}
+	local actionIndex = 0
+
+	local function registerAction(action)
+		table.insert(actions, action)
+	end
+
+	setLoop("ActionSequencer", function()
+		return true
+	end, function()
+		return 0.1
+	end, function()
+		if sequencer.running then
+			return
+		end
+		if #sequencer.queue == 0 then
+			return
+		end
+		table.sort(sequencer.queue, function(left, right)
+			return (left.priority or 2) < (right.priority or 2)
+		end)
+		local job = table.remove(sequencer.queue, 1)
+		sequencer.running = true
+		sequencer.current = job
+		FarmState.action = tostring(job.owner)
+
+		FarmState.status = "Running"
+		local ok, err = pcall(job.run)
+		if not ok then
+			notifyOnce("job:" .. tostring(job.owner), "Action " .. tostring(job.owner) .. " failed: " .. tostring(err))
+		end
+		sequencer.running = false
+		sequencer.current = nil
+		FarmState.status = "Idle"
+		FarmState.action = "None"
+		if not job.urgent then
+			task.wait(ActionDelay)
+		end
+	end)
+
+	setLoop("FarmOrchestrator", function()
+		return true
+	end, function()
+		return 0.35
+	end, function()
+		if sequencer.running then
+			return
+		end
+		if #actions == 0 then
+			return
+		end
+		actionIndex = actionIndex + 1
+		if actionIndex > #actions then
+			actionIndex = 1
+		end
+		for offset = 1, #actions do
+			local index = ((actionIndex + offset - 2) % #actions) + 1
+			local action = actions[index]
+			if FarmState.flags[action.name] then
+				local ok, canRun = pcall(action.canRun)
+				if ok and canRun then
+					local busy = false
+					for _, job in ipairs(sequencer.queue) do
+						if job.owner == action.name then
+							busy = true
+							break
+						end
+					end
+					if sequencer.current ~= nil and sequencer.current.owner == action.name then
+						busy = true
+					end
+					if not busy then
+						submitJob({
+							owner = action.name,
+							priority = action.priority or 2,
+							run = action.run,
+						})
+					end
+				end
+			end
+		end
+	end)
+
+	local function applyWalkSpeed()
+		local char, humanoid = getCharacter()
+		if humanoid == nil then
+			return
+		end
+		if characterState.walkSpeed == nil then
+			characterState.walkSpeed = humanoid.WalkSpeed
+			onCleanup(function()
+				if characterState.walkSpeed ~= nil then
+					local live = getCharacter()
+					if live ~= nil then
+						live[2].WalkSpeed = characterState.walkSpeed
+					end
+				end
+				characterState.walkSpeed = nil
+			end)
+		end
+		local multiplier = FarmState.numbers.WalkSpeedMultiplier or 1
+		humanoid.WalkSpeed = characterState.walkSpeed * multiplier
+	end
+
+	setLoop("CharacterController", function()
+		return true
+	end, function()
+		return 0.5
+	end, function()
+		applyWalkSpeed()
+	end)
+
+	local function performThrowJob()
+		throwState.lastJob = os.clock()
+		local char, humanoid, root = getCharacter()
+		if char == nil then
+			return false
+		end
+		local area = Workspace:FindFirstChild(GameData.Throw.AreaName)
+		if area ~= nil and area:IsA("BasePart") then
+			local target = area.Position
+			local method = nil
+			if FarmState.flags.TeleportToThrowPad then
+				method = "Teleport"
+			end
+			moveTo(target, { force = method })
+		end
+		local liveArea = Workspace:FindFirstChild(GameData.Throw.AreaName)
+		if liveArea ~= nil and liveArea:IsA("BasePart") then
+			local deadline = os.clock() + 6
+			while os.clock() < deadline do
+				if inThrowArea(liveArea, root, humanoid) then
+					break
+				end
+				moveTo(liveArea.Position, { force = FarmState.flags.TeleportToThrowPad and "Teleport" or nil })
+				task.wait(0.25)
+			end
+		end
+		if FarmState.flags.MaxPowerThrow then
+			local maxPower = currentPower()
+			gate("PlayerData", "SetThrowPower", { power = maxPower, useMaximum = true }, os.time())
+		end
+		throwState.id = nil
+		throwState.entered = false
+		throwState.launched = false
+		throwState.returned = false
+		local requested = gate("Throw", "RequestEntry")
+		if not requested then
+			return false
+		end
+		local enterDeadline = os.clock() + 10
+		while os.clock() < enterDeadline do
+			if throwState.entered and throwState.id ~= nil then
+				break
+			end
+			task.wait(0.1)
+		end
+		if not throwState.entered or throwState.id == nil then
+			return false
+		end
+		gate("Throw", "EnterCovered", throwState.id)
+		task.wait(0.45)
+		local serverTime = Workspace:GetServerTimeNow()
+		local thrown = gate("Throw", "Throw", throwState.id, serverTime)
+		if not thrown then
+			return false
+		end
+		local launchDeadline = os.clock() + 12
+		while os.clock() < launchDeadline do
+			if throwState.launched then
+				break
+			end
+			task.wait(0.1)
+		end
+		if throwState.launched and throwState.id ~= nil then
+			task.wait(0.35)
+			if FarmState.AnimSkip.SkipRoll then
+				gate("Throw", "SkipRoll", throwState.id)
+			elseif FarmState.AnimSkip.SkipReveal then
+				gate("Throw", "Skip", throwState.id)
+			end
+			task.delay(1.2, function()
+				if throwState.id ~= nil then
+					gate("Throw", "ResultShown", throwState.id)
+				end
+			end)
+		end
+		local returnDeadline = os.clock() + 25
+		while os.clock() < returnDeadline do
+			if throwState.returned then
+				break
+			end
+			task.wait(0.15)
+		end
+		return throwState.returned
+	end
+
+	local function performTrainingJob()
+		local bar = findTrainingBar()
+		if bar == nil then
+			return false
+		end
+		local char, humanoid, root = getCharacter()
+		if char == nil then
+			return false
+		end
+		local grip = bar:FindFirstChild("ActivePullUpBar", true)
+		local target = root.Position
+		if grip ~= nil then
+			local part = grip:FindFirstChild("TrainingGrip")
+			if part ~= nil and part:IsA("BasePart") then
+				target = part.Position
+			end
+		end
+		local area = bar:FindFirstChild("Area", true)
+		if area ~= nil and area:IsA("BasePart") then
+			target = area.Position
+		end
+		local trainingMethod = FarmState.selections.MovementMethod == "Teleport" and "Teleport" or nil
+		moveTo(target, { force = trainingMethod })
+		local deadline = os.clock() + 8
+		while os.clock() < deadline do
+			if trainingState.id ~= nil then
+				break
+			end
+			task.wait(0.15)
+		end
+		if trainingState.id == nil then
+			return false
+		end
+		local covered = gate("Training", "Covered", trainingState.id)
+		if not covered then
+			return false
+		end
+		trainingState.covered = true
+		return true
+	end
+
+	local function performTowerJob()
+		local towerId = FarmState.selections.Tower
+		if typeof(towerId) ~= "string" then
+			return false
+		end
+		local receipts = ownedReceipts()
+		if #receipts == 0 then
+			notifyOnce("tower:roster", "No owned unit receipts found for the tower roster")
+			return false
+		end
+		local roster = {}
+		for index = 1, math.min(GameData.Tower.TeamSize, #receipts) do
+			table.insert(roster, receipts[index])
+		end
+		local started = gate("Tower", "Start", towerId, roster)
+		if not started then
+			return false
+		end
+		gate("Tower", "Auto", true)
+		return true
+	end
+
+	registerAction({
+		name = "AutoTrain",
+		priority = 3,
+		canRun = function()
+			if remoteCache.Training == nil then
+				return false
+			end
+			if getCharacter() == nil then
+				return false
+			end
+			if LocalPlayer:GetAttribute("TrainingActive") == true then
+				return false
+			end
+			return true
+		end,
+		run = function()
+			return performTrainingJob()
+		end,
+	})
+
+	registerAction({
+		name = "AutoThrow",
+		priority = 2,
+		canRun = function()
+			if remoteCache.Throw == nil then
+				return false
+			end
+			if getCharacter() == nil then
+				return false
+			end
+			if LocalPlayer:GetAttribute("TrainingActive") == true then
+				return false
+			end
+			if throwState.id ~= nil and not throwState.returned then
+				return false
+			end
+			local interval = FarmState.numbers.ThrowInterval or GameData.Throwing.MinInterval
+			if os.clock() - throwState.lastJob < interval then
+				return false
+			end
+			return true
+		end,
+		run = function()
+			return performThrowJob()
+		end,
+	})
+
+	registerAction({
+		name = "AutoTower",
+		priority = 4,
+		canRun = function()
+			if remoteCache.Tower == nil then
+				return false
+			end
+			if getCharacter() == nil then
+				return false
+			end
+			if towerState.data ~= nil and towerState.data.run ~= nil then
+				return false
+			end
+			return true
+		end,
+		run = function()
+			return performTowerJob()
+		end,
+	})
+
+	local function setupListeners()
+		local throwRemote = remoteCache.Throw
+		if throwRemote ~= nil then
+			track(throwRemote.OnClientEvent:Connect(function(action, first, second)
+				if action == "Enter" then
+					throwState.id = first
+					throwState.entered = true
+				elseif action == "Rated" then
+					throwState.rated = true
+				elseif action == "Launch" then
+					throwState.launched = true
+					if type(second) == "table" then
+						local reveal = second.reveal
+						if type(reveal) == "table" then
+							throwState.lastReveal = reveal
+							if typeof(reveal.receiptId) == "string" then
+								ownedUnits[reveal.receiptId] = {
+									rarity = reveal.rarity,
+									unitId = reveal.unitId,
+									strength = reveal.strength,
+									income = reveal.incomePerSecond,
+								}
+							end
+						end
+						if type(second.zones) == "table" then
+							GameData.LiveZones = second.zones
+						end
+
+							throwState.landingZone = second.landingZone
+
+							throwState.landingStage = second.landingStage
+					end
+					if throwState.id ~= nil then
+						gate("Throw", "Released", throwState.id)
+					end
+				elseif action == "Return" then
+					throwState.returned = true
+					if FarmState.flags.AutoReturnConfirm and throwState.id ~= nil then
+						gate("Throw", "ReturnArrived", throwState.id)
+					end
+				end
+			end))
+		end
+		local trainingRemote = remoteCache.Training
+		if trainingRemote ~= nil then
+			track(trainingRemote.OnClientEvent:Connect(function(action, first)
+				if action == "Enter" then
+					trainingState.id = first
+					trainingState.covered = false
+				elseif action == "End" then
+					trainingState.id = nil
+					trainingState.covered = false
+				end
+			end))
+		end
+		local towerRemote = remoteCache.Tower
+		if towerRemote ~= nil then
+			track(towerRemote.OnClientEvent:Connect(function(action, payload)
+				if action == "State" and type(payload) == "table" then
+					towerState.data = payload.data
+					towerState.roster = payload.roster
+					towerState.auto = payload.auto
+				end
+			end))
+		end
+	end
+
+	setLoop("TrainingBonus", function()
+		return FarmState.flags.AutoTrain and trainingState.covered
+	end, function()
+		return FarmState.numbers.BonusInterval or GameData.Training.RepSeconds
+	end, function()
+		if trainingState.id == nil then
+			return
+		end
+		trainingState.reps = trainingState.reps + 1
+		gate("Training", "Bonus", trainingState.id, trainingState.reps, os.time())
+	end)
+
+	local function createTab(name)
+		if type(Window) ~= "table" then
+			return nil
+		end
+		local tab = nil
+		local ok, result = pcall(function()
+			return Window:CreateTab({ Name = name })
+		end)
+		if ok and result ~= nil then
+			tab = result
+		end
+		if tab == nil then
+			local okAlt, alt = pcall(function()
+				return Window:AddTab(name)
+			end)
+			if okAlt and alt ~= nil then
+				tab = alt
+			end
+		end
+		if tab ~= nil then
+			table.insert(Handle.Tabs, tab)
+			if Handle.Tab == nil then
+				Handle.Tab = tab
+			end
+		end
+		return tab
+	end
+
+	local function makeToggle(tab, options)
+		local object = tab:CreateToggle(options)
+		table.insert(toggleObjects, object)
+		return object
+	end
+
+	local paragraphs = {}
+	local statisticsDirty = true
+	local leaderstatsFolder = nil
+	local statConnections = {}
+
+
+	local function bindStat(child)
+		if child:IsA("StringValue") or child:IsA("NumberValue") or child:IsA("IntValue") or child:IsA("BoolValue") then
+			table.insert(statConnections, child:GetPropertyChangedSignal("Value"):Connect(function()
+				statisticsDirty = true
+			end))
+		end
+	end
+
+	local function setupStatistics()
+		task.spawn(function()
+			local folder = LocalPlayer:WaitForChild("leaderstats", 30)
+			if folder == nil then
+				return
+			end
+			leaderstatsFolder = folder
+			table.insert(statConnections, folder.ChildAdded:Connect(function(child)
+				bindStat(child)
+				statisticsDirty = true
+			end))
+			table.insert(statConnections, folder.ChildRemoved:Connect(function()
+				statisticsDirty = true
+			end))
+			for _, child in ipairs(folder:GetChildren()) do
+				bindStat(child)
+			end
+			statisticsDirty = true
+		end)
+		table.insert(connections, LocalPlayer.AttributeChanged:Connect(function()
+			statisticsDirty = true
+		end))
+	end
+
+	setLoop("StatisticsRefresh", function()
+		return true
+	end, function()
+		return 0.75
+	end, function()
+		if not statisticsDirty then
+			return
+		end
+		statisticsDirty = false
+		if paragraphs.Leaderstats ~= nil then
+			local lines = {}
+			if leaderstatsFolder ~= nil then
+				local children = leaderstatsFolder:GetChildren()
+				table.sort(children, function(left, right)
+					return left.Name < right.Name
+				end)
+				for _, child in ipairs(children) do
+					local value = child:IsA("StringValue") and child.Value or child:IsA("NumberValue") and child.Value or child:IsA("IntValue") and child.Value or child:IsA("BoolValue") and child.Value or nil
+					table.insert(lines, child.Name .. ": " .. formatValue(value))
+				end
+			end
+			if #lines == 0 then
+				paragraphs.Leaderstats:SetContent("No data")
+			else
+				paragraphs.Leaderstats:SetContent(table.concat(lines, "\n"))
+			end
+		end
+		if paragraphs.Attributes ~= nil then
+			local attributes = LocalPlayer:GetAttributes()
+			local names = {}
+			for name in pairs(attributes) do
+				table.insert(names, name)
+			end
+			table.sort(names, function(left, right)
+				return left < right
+			end)
+			local lines = {}
+			for _, name in ipairs(names) do
+				table.insert(lines, name .. ": " .. formatValue(attributes[name]))
+			end
+			if #lines == 0 then
+				paragraphs.Attributes:SetContent("No data")
+			else
+				paragraphs.Attributes:SetContent(table.concat(lines, "\n"))
+			end
+		end
+	end)
+
+	local function setupClickDestination()
+		local connection = UserInputService.InputBegan:Connect(function(input, processed)
+			if not FarmState.flags.ClickDestination then
+				return
+			end
+			if processed then
+				return
+			end
+			if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
+				return
+			end
+			local camera = Workspace.CurrentCamera
+			if camera == nil then
+				return
+			end
+			local ray = nil
+			if input.UserInputType == Enum.UserInputType.Touch then
+				ray = camera:ScreenPointToRay(input.Position.X, input.Position.Y)
+			else
+				local location = UserInputService:GetMouseLocation()
+				ray = camera:ViewportPointToRay(location.X, location.Y)
+			end
+			if ray == nil then
+				return
+			end
+			local params = RaycastParams.new()
+			params.FilterType = Enum.RaycastFilterType.Exclude
+			params.FilterDescendantsInstances = { LocalPlayer.Character }
+			local result = Workspace:Raycast(ray.Origin, ray.Direction * 1000, params)
+			if result == nil then
+				notifyOnce("click:novalid", "No valid destination")
+				return
+			end
+			local char, humanoid, root = getCharacter()
+			if char == nil then
+				return
+			end
+			local position = result.Position + Vector3.new(0, humanoid.HipHeight + root.Size.Y / 2 + 0.5, 0)
+			if FarmState.flags.ShowDestinationMarker then
+				if movement.marker == nil then
+					local marker = Instance.new("Part")
+					marker.Name = "TADestinationMarker"
+					marker.Anchored = true
+					marker.CanCollide = false
+					marker.CanTouch = false
+					marker.CanQuery = false
+					marker.Material = Enum.Material.Neon
+					marker.Color = Color3.fromRGB(80, 220, 255)
+					marker.Shape = Enum.PartType.Ball
+					marker.Size = Vector3.new(1.5, 1.5, 1.5)
+					marker.Transparency = 0.35
+					marker.Parent = Workspace
+					movement.marker = marker
+					onCleanup(function()
+						if movement.marker ~= nil then
+							pcall(function()
+								movement.marker:Destroy()
+							end)
+							movement.marker = nil
+						end
+					end)
+				end
+				movement.marker.CFrame = CFrame.new(position)
+				movement.marker.Visible = true
+			end
+			movement.manualJob = {
+				owner = "ManualClick",
+				priority = 1,
+				run = function()
+					local moved = moveTo(position)
+					if movement.marker ~= nil then
+						movement.marker.Visible = false
+					end
+					return moved
+				end,
+			}
+			submitJob(movement.manualJob)
+		end)
+		track(connection)
+	end
+
+	local function setup()
+		local found, missingNames = resolveRemotes()
+		setupListeners()
+		setupStatistics()
+		setupClickDestination()
+		local summary = "Remotes resolved: " .. tostring(found) .. " found, " .. tostring(#missingNames) .. " missing"
+		if #missingNames > 0 then
+			local names = {}
+			for index = 1, math.min(3, #missingNames) do
+				table.insert(names, missingNames[index])
+			end
+			summary = summary .. " (" .. table.concat(names, ", ") .. ")"
+		end
+		notify(summary)
+	end
+
+	local setupOk, setupErr = pcall(setup)
+	if not setupOk then
+		notify("Setup failed: " .. tostring(setupErr))
+	end
+
+	local statsTab = createTab("Statistics")
+	if statsTab ~= nil then
+		local _, _, _, leaderParagraph = statsTab:CreateParagraph({ Title = "Leaderstats", Content = "No data" })
+		local _, _, _, attributeParagraph = statsTab:CreateParagraph({ Title = "Player Attributes", Content = "No data" })
+		paragraphs.Leaderstats = leaderParagraph
+		paragraphs.Attributes = attributeParagraph
+	end
+
+	local farmTab = createTab("Auto Farm")
+	local farmStatus = nil
+	if farmTab ~= nil then
+		farmTab:CreateSection({ Name = "Automation", Description = "Master chain and individual automations for Throw Anime Dice." })
+		makeToggle(farmTab, {
+			Name = "Auto Progress",
+			Description = "Master chain. Runs training, throwing and tower steps in the game order.",
+			Flag = "TAD.AutoProgress",
+			CurrentValue = false,
+			Callback = function(state)
+				FarmState.flags.AutoProgress = state
+				if state then
+					FarmState.flags.AutoTrain = true
+					FarmState.flags.AutoThrow = true
+					FarmState.flags.AutoTower = true
+				else
+					FarmState.flags.AutoTrain = false
+					FarmState.flags.AutoThrow = false
+					FarmState.flags.AutoTower = false
+					removeJobs("AutoTrain")
+					removeJobs("AutoThrow")
+					removeJobs("AutoTower")
+				end
+			end,
+		})
+		makeToggle(farmTab, {
+			Name = "Auto Tower",
+			Description = "Starts the selected tower run with the owned unit receipts and enables server auto mode.",
+			Flag = "TAD.AutoTower",
+			CurrentValue = false,
+			Callback = function(state)
+				FarmState.flags.AutoTower = state
+				if not state then
+					gate("Tower", "Stop")
+					removeJobs("AutoTower")
+				end
+			end,
+		})
+		farmTab:CreateDropdown({
+			Name = "Minimum Rarity",
+			Description = "Units below this rarity are skipped by the sell action.",
+			Options = GameData.RarityOrder,
+			CurrentOption = GameData.RarityOrder[1],
+			Flag = "TAD.MinRarity",
+			Callback = function(option)
+				FarmState.selections.MinRarity = option
+			end,
+		})
+		farmTab:CreateButton({
+			Name = "Equip Best Units",
+			Description = "Sends the EquipBest request to the player data remote.",
+			Interact = "Equip Best",
+			Callback = function()
+				gate("PlayerData", "EquipBest")
+			end,
+		})
+		farmTab:CreateButton({
+			Name = "Sell Units Above Rarity",
+			Description = "Sells every owned unit at or above the minimum rarity through the unit sell remote.",
+			Interact = "Sell Units",
+			Callback = function()
+				if type(Gui) == "table" and Gui.ConfirmationAction then
+					Gui:ConfirmationAction({
+						Title = "Sell units",
+						Message = "Sell every owned unit at or above the selected rarity?",
+						ConfirmText = "Sell",
+						CancelText = "Cancel",
+						OnConfirm = function()
+							sellUnitsAboveRarity()
+						end,
+						OnCancel = function() end,
+					})
+				else
+					sellUnitsAboveRarity()
+				end
+			end,
+		})
+		local _, _, _, farmParagraph = farmTab:CreateParagraph({ Title = "Farm Status", Content = "Idle" })
+		farmStatus = farmParagraph
+	end
+
+	local throwTab = createTab("Throwing")
+	local throwStatus = nil
+	if throwTab ~= nil then
+		throwTab:CreateSection({ Name = "Throw Loop", Description = "Throw, confirm and return flow verified on ThrowEvent." })
+		makeToggle(throwTab, {
+			Name = "Auto Throw",
+			Description = "Runs the full throw loop: move to the throw area, request entry, throw at maximum power, confirm and return.",
+			Flag = "TAD.AutoThrow",
+			CurrentValue = false,
+			Callback = function(state)
+				FarmState.flags.AutoThrow = state
+				if not state then
+					removeJobs("AutoThrow")
+				end
+			end,
+		})
+		makeToggle(throwTab, {
+			Name = "Max Power Throw",
+			Description = "Sends SetThrowPower with the maximum server power before every throw.",
+			Flag = "TAD.MaxPowerThrow",
+			CurrentValue = true,
+			Callback = function(state)
+				FarmState.flags.MaxPowerThrow = state
+			end,
+		})
+		makeToggle(throwTab, {
+			Name = "Teleport To Throw Pad",
+			Description = "Moves to the throw area with a teleport instead of the selected movement method.",
+			Flag = "TAD.TeleportToThrowPad",
+			CurrentValue = true,
+			Callback = function(state)
+				FarmState.flags.TeleportToThrowPad = state
+			end,
+		})
+		makeToggle(throwTab, {
+			Name = "Auto Return Confirm",
+			Description = "Confirms the server return with ReturnArrived when the throw lane returns the dice.",
+			Flag = "TAD.AutoReturnConfirm",
+			CurrentValue = true,
+			Callback = function(state)
+				FarmState.flags.AutoReturnConfirm = state
+			end,
+		})
+		local padOptions = { "Best Available" }
+		for _, pad in ipairs(GameData.Throwing.Pads) do
+			table.insert(padOptions, pad.name)
+		end
+		throwTab:CreateDropdown({
+			Name = "Throw Pad",
+			Description = "Target zone for the throw. Best Available uses the highest zone whose verified power target is reached.",
+			Options = padOptions,
+			CurrentOption = "Best Available",
+			Flag = "TAD.ThrowPad",
+			Callback = function(option)
+				FarmState.selections.ThrowPad = option
+			end,
+		})
+		throwTab:CreateSlider({
+			Name = "Throw Interval",
+			Description = "Minimum seconds between two throw jobs.",
+			Range = { 1, 20 },
+			Increment = 0.5,
+			CurrentValue = 3,
+			Suffix = "s",
+			Flag = "TAD.ThrowInterval",
+			Callback = function(value)
+				FarmState.numbers.ThrowInterval = value
+			end,
+		})
+		throwTab:CreateButton({
+			Name = "Throw Now",
+			Description = "Submits one throw job at manual priority.",
+			Interact = "Throw",
+			Callback = function()
+				submitJob({
+					owner = "ManualThrow",
+					priority = 1,
+					run = function()
+						return performThrowJob()
+					end,
+				})
+			end,
+		})
+		throwTab:CreateButton({
+			Name = "Go To Throw Pad",
+			Description = "Submits only the movement to the throw area.",
+			Interact = "Go",
+			Callback = function()
+				submitJob({
+					owner = "ManualMove",
+					priority = 1,
+					run = function()
+						local area = Workspace:FindFirstChild(GameData.Throw.AreaName)
+						if area == nil or not area:IsA("BasePart") then
+							return false
+						end
+						return moveTo(area.Position, { force = FarmState.flags.TeleportToThrowPad and "Teleport" or nil })
+					end,
+				})
+			end,
+		})
+		local _, _, _, throwParagraph = throwTab:CreateParagraph({ Title = "Throw Status", Content = "Idle" })
+		throwStatus = throwParagraph
+	end
+
+	local towerTab = createTab("Tower")
+	local towerStatus = nil
+	if towerTab ~= nil then
+		towerTab:CreateSection({ Name = "Tower Runs", Description = "Server driven tower floors from TowerConfig." })
+		local towerOptions = {}
+		for _, tower in ipairs(GameData.Tower.Towers) do
+			table.insert(towerOptions, tower.name)
+		end
+		towerTab:CreateDropdown({
+			Name = "Tower",
+			Description = "Tower used by the auto tower action.",
+			Options = towerOptions,
+			CurrentOption = towerOptions[1],
+			Flag = "TAD.Tower",
+			Callback = function(option)
+				for _, tower in ipairs(GameData.Tower.Towers) do
+
+					if tower.name == option then
+
+						FarmState.selections.Tower = tower.id
+
+						return
+
+					end
+
+				end
+
+				FarmState.selections.Tower = option
+			end,
+		})
+		towerTab:CreateButton({
+			Name = "Start Tower Run",
+			Description = "Starts the selected tower with the owned unit receipts.",
+			Interact = "Start",
+			Callback = function()
+				submitJob({
+					owner = "ManualTower",
+					priority = 1,
+					run = function()
+						return performTowerJob()
+					end,
+				})
+			end,
+		})
+		towerTab:CreateButton({
+			Name = "Stop Tower Run",
+			Description = "Stops the running tower and clears the auto flag.",
+			Interact = "Stop",
+			Callback = function()
+				gate("Tower", "Stop")
+				gate("Tower", "Auto", false)
+			end,
+		})
+		towerTab:CreateButton({
+			Name = "Reroll Trait",
+			Description = "Sends the trait reroll request with the first roster receipt.",
+			Interact = "Reroll",
+			Callback = function()
+				local receipts = ownedReceipts()
+				if #receipts == 0 then
+					notify("No owned unit receipt available for the trait reroll")
+					return
+				end
+				gate("Tower", "Trait", receipts[1])
+			end,
+		})
+		local _, _, _, towerParagraph = towerTab:CreateParagraph({ Title = "Tower Status", Content = "Idle" })
+		towerStatus = towerParagraph
+	end
+
+	local trainingTab = createTab("Training")
+	local trainingStatus = nil
+	if trainingTab ~= nil then
+		trainingTab:CreateSection({ Name = "Training", Description = "Training bar loop and upgrade requests." })
+		makeToggle(trainingTab, {
+			Name = "Auto Train",
+			Description = "Moves to the training bar, covers the prompt and sends bonus reps.",
+			Flag = "TAD.AutoTrain",
+			CurrentValue = false,
+			Callback = function(state)
+				FarmState.flags.AutoTrain = state
+				if not state then
+					removeJobs("AutoTrain")
+				end
+			end,
+		})
+		trainingTab:CreateSlider({
+			Name = "Bonus Interval",
+			Description = "Seconds between two bonus reps sent to the training remote.",
+			Range = { 0.5, 5 },
+			Increment = 0.1,
+			CurrentValue = GameData.Training.RepSeconds,
+			Suffix = "s",
+			Flag = "TAD.BonusInterval",
+			Callback = function(value)
+				FarmState.numbers.BonusInterval = value
+			end,
+		})
+		trainingTab:CreateButton({
+			Name = "Upgrade Bar",
+			Description = "Sends the training upgrade request with the bar model and the current tier.",
+			Interact = "Upgrade",
+			Callback = function()
+				local bar = findTrainingBar()
+				if bar == nil then
+					notify("Training bar not found")
+					return
+				end
+				local tier = LocalPlayer:GetAttribute("TrainingUpgradeTier")
+				if typeof(tier) ~= "number" then
+					notify("Training upgrade tier is not available")
+					return
+				end
+				gate("TrainingUpgrade", bar, tier)
+			end,
+		})
+		trainingTab:CreateButton({
+			Name = "Suggest Bar Upgrade",
+			Description = "Sends the bar upgrade suggestion event used by the upgrade hint system.",
+			Interact = "Suggest",
+			Callback = function()
+				local tier = LocalPlayer:GetAttribute("TrainingUpgradeTier")
+				gate("UpgradeSuggestion", "Bar", type(tier) == "number" and tier or 1)
+			end,
+		})
+		local _, _, _, trainingParagraph = trainingTab:CreateParagraph({ Title = "Training Status", Content = "Idle" })
+		trainingStatus = trainingParagraph
+	end
+
+	local progressTab = createTab("Progress")
+	if progressTab ~= nil then
+		progressTab:CreateSection({ Name = "Next Goal", Description = "Next unmet requirement computed from the balance tables." })
+		local _, _, _, goalParagraph = progressTab:CreateParagraph({ Title = "Next Goal", Content = "No data" })
+		paragraphs.NextGoal = goalParagraph
+		progressTab:CreateButton({
+			Name = "Claim Index Rewards",
+			Description = "Claims every pending index reward.",
+			Interact = "Claim",
+			Callback = function()
+				gate("IndexClaim", "ClaimAll")
+			end,
+		})
+		progressTab:CreateButton({
+			Name = "Claim Daily Reward",
+			Description = "Claims the daily reward state.",
+			Interact = "Claim",
+			Callback = function()
+				gate("DailyReward", "Claim", {})
+			end,
+		})
+	end
+
+	local shopTab = createTab("Shop and Dice")
+	if shopTab ~= nil then
+		shopTab:CreateSection({ Name = "Dice Shop", Description = "Dice catalog captured from DiceCatalog." })
+		local diceOptions = {}
+		for _, entry in ipairs(GameData.Dice) do
+			table.insert(diceOptions, entry.name)
+		end
+		shopTab:CreateDropdown({
+			Name = "Dice",
+			Description = "Dice to request from the dice shop remote.",
+			Options = diceOptions,
+			CurrentOption = diceOptions[1],
+			Flag = "TAD.Dice",
+			Callback = function(option)
+				FarmState.selections.Dice = option
+			end,
+		})
+		shopTab:CreateDropdown({
+			Name = "Minimum Rarity",
+			Description = "Shared rarity floor used by the sell and auto equip rules.",
+			Options = GameData.RarityOrder,
+			CurrentOption = GameData.RarityOrder[1],
+			Flag = "TAD.MinRarityShop",
+			Callback = function(option)
+				FarmState.selections.MinRarity = option
+			end,
+		})
+		shopTab:CreateButton({
+			Name = "Buy Dice",
+			Description = "Sends the dice id to the dice shop remote.",
+			Interact = "Buy",
+			Callback = function()
+				local name = FarmState.selections.Dice
+				for _, entry in ipairs(GameData.Dice) do
+					if entry.name == name then
+						gate("DiceShop", entry.id)
+						return
+					end
+				end
+				notify("Selected dice is not in the catalog")
+			end,
+		})
+	end
+
+	local animationTab = createTab("Animations")
+	if animationTab ~= nil then
+		animationTab:CreateSection({ Name = "Animation Skip", Description = "Skip methods verified in the client throw controller." })
+		local skipToggles = {}
+		table.insert(skipToggles, makeToggle(animationTab, {
+			Name = "Skip Roll Animation",
+			Description = "Sends SkipRoll with the active throw id. Verified in ThrowController requestSkip.",
+			Flag = "TAD.SkipRoll",
+			CurrentValue = false,
+			Callback = function(state)
+				FarmState.AnimSkip.SkipRoll = state
+			end,
+		}))
+		table.insert(skipToggles, makeToggle(animationTab, {
+			Name = "Skip Reveal Animation",
+			Description = "Sends Skip with the active throw id. Verified in ThrowController requestSkip.",
+			Flag = "TAD.SkipReveal",
+			CurrentValue = false,
+			Callback = function(state)
+				FarmState.AnimSkip.SkipReveal = state
+			end,
+		}))
+		local _, _, _, animationParagraph = animationTab:CreateParagraph({ Title = "Animation Status", Content = "No skips active" })
+		paragraphs.Animation = animationParagraph
+		animationTab:CreateButton({
+			Name = "Restore Animations",
+			Description = "Turns every skip toggle off.",
+			Interact = "Restore",
+			Callback = function()
+
+				for _, object in ipairs(skipToggles) do
+
+					object.Set(object, false)
+
+				end
+			end,
+		})
+	end
+
+	local teleportTab = createTab("Teleport")
+	if teleportTab ~= nil then
+		teleportTab:CreateSection({ Name = "Movement", Description = "Movement engine options." })
+		teleportTab:CreateDropdown({
+			Name = "Movement Method",
+			Description = "How the character reaches a destination.",
+			Options = { "Click To Move", "Teleport", "Tween" },
+			CurrentOption = "Click To Move",
+			Flag = "TAD.MovementMethod",
+			Callback = function(option)
+				FarmState.selections.MovementMethod = option
+			end,
+		})
+		makeToggle(teleportTab, {
+			Name = "Click Destination",
+			Description = "A click on the world sets a destination for the character.",
+			Flag = "TAD.ClickDestination",
+			CurrentValue = false,
+			Callback = function(state)
+				FarmState.flags.ClickDestination = state
+				if not state then
+					movement.manualJob = nil
+					removeJobs("ManualClick")
+				end
+			end,
+		})
+		makeToggle(teleportTab, {
+			Name = "Show Destination Marker",
+			Description = "Shows a marker part at the click destination.",
+			Flag = "TAD.ShowDestinationMarker",
+			CurrentValue = true,
+			Callback = function(state)
+				FarmState.flags.ShowDestinationMarker = state
+				if not state and movement.marker ~= nil then
+					movement.marker.Visible = false
+				end
+			end,
+		})
+		makeToggle(teleportTab, {
+			Name = "Use Pathfinding",
+			Description = "Uses pathfinding waypoints for the click to move method.",
+			Flag = "TAD.UsePathfinding",
+			CurrentValue = false,
+			Callback = function(state)
+				FarmState.flags.UsePathfinding = state
+			end,
+		})
+		teleportTab:CreateSlider({
+			Name = "Tween Speed Multiplier",
+			Description = "Multiplies the current walk speed for tween moves.",
+			Range = { 0.25, 4 },
+			Increment = 0.05,
+			CurrentValue = 1,
+			Suffix = "x",
+			Flag = "TAD.TweenSpeedMultiplier",
+			Callback = function(value)
+				FarmState.numbers.TweenSpeedMultiplier = value
+			end,
+		})
+		teleportTab:CreateSlider({
+			Name = "Arrival Distance",
+			Description = "Distance in studs that counts as arrived.",
+			Range = { 1, 50 },
+			Increment = 1,
+			CurrentValue = 6,
+			Suffix = " studs",
+			Flag = "TAD.ArrivalDistance",
+			Callback = function(value)
+				FarmState.numbers.ArrivalDistance = value
+			end,
+		})
+		teleportTab:CreateSlider({
+			Name = "Move Timeout",
+			Description = "Seconds before a movement is abandoned.",
+			Range = { 1, 60 },
+			Increment = 1,
+			CurrentValue = 15,
+			Suffix = "s",
+			Flag = "TAD.MoveTimeout",
+			Callback = function(value)
+				FarmState.numbers.MoveTimeout = value
+			end,
+		})
+		teleportTab:CreateSlider({
+			Name = "Walk Speed Multiplier",
+			Description = "Scales the character walk speed through the character controller.",
+			Range = { 0.5, 3 },
+			Increment = 0.1,
+			CurrentValue = 1,
+			Suffix = "x",
+			Flag = "TAD.WalkSpeedMultiplier",
+			Callback = function(value)
+				FarmState.numbers.WalkSpeedMultiplier = value
+			end,
+		})
+		local targetOptions = { "Throw Area" }
+		for _, zone in ipairs(GameData.Zones) do
+			table.insert(targetOptions, zone.name)
+		end
+		teleportTab:CreateDropdown({
+			Name = "Teleport Target",
+			Description = "Destination used by the move to selected button.",
+			Options = targetOptions,
+			CurrentOption = "Throw Area",
+			Flag = "TAD.TeleportTarget",
+			Callback = function(option)
+				FarmState.selections.TeleportTarget = option
+			end,
+		})
+		teleportTab:CreateButton({
+			Name = "Move To Selected",
+			Description = "Submits a movement job for the selected target.",
+			Interact = "Move",
+			Callback = function()
+				local target = FarmState.selections.TeleportTarget
+				local position = nil
+				if target == "Throw Area" then
+					local area = Workspace:FindFirstChild(GameData.Throw.AreaName)
+					if area ~= nil and area:IsA("BasePart") then
+						position = area.Position
+					end
+				else
+					for _, zone in ipairs(GameData.Zones) do
+						if zone.name == target then
+							local found = nil
+							for _, descendant in ipairs(Workspace:GetDescendants()) do
+								if descendant.Name == zone.id then
+									found = descendant
+									break
+								end
+							end
+							if found ~= nil then
+								if found:IsA("BasePart") then
+									position = found.Position
+								elseif found:IsA("Model") and found.PrimaryPart ~= nil then
+									position = found.PrimaryPart.Position
+								end
+							end
+							break
+						end
+					end
+				end
+				if position == nil then
+					notify("Target position is not available")
+					return
+				end
+				submitJob({
+					owner = "ManualMove",
+					priority = 1,
+					run = function()
+						return moveTo(position)
+					end,
+				})
+			end,
+		})
+		teleportTab:CreateButton({
+			Name = "Cancel Movement",
+			Description = "Cancels the pending manual click job and stops the current manual move.",
+			Interact = "Cancel",
+			Callback = function()
+				movement.manualJob = nil
+				removeJobs("ManualClick")
+				removeJobs("ManualMove")
+				movement.cancelled = true
+				task.delay(0.2, function()
+					movement.cancelled = false
+				end)
+			end,
+		})
+	end
+
+	local utilsTab = createTab("Utils")
+	if utilsTab ~= nil then
+		utilsTab:CreateSection({ Name = "Utilities", Description = "Global controls." })
+		utilsTab:CreateButton({
+			Name = "Stop All Automation",
+			Description = "Turns every automation off, clears the job queue and bumps every loop generation.",
+			Interact = "Stop All",
+			Callback = function()
+				for _, object in ipairs(toggleObjects) do
+					object.Set(object, false)
+				end
+				FarmState.flags.AutoProgress = false
+				FarmState.flags.AutoTrain = false
+				FarmState.flags.AutoThrow = false
+				FarmState.flags.AutoTower = false
+				clearQueue()
+				for name in pairs(generation) do
+					generation[name] = (generation[name] or 0) + 1
+				end
+				movement.cancelled = true
+				task.delay(0.2, function()
+					movement.cancelled = false
+				end)
+				notify("All automation stopped")
+			end,
+		})
+		local _, _, _, utilsParagraph = utilsTab:CreateParagraph({ Title = "Utils Status", Content = "Ready" })
+		paragraphs.Utils = utilsParagraph
+	end
+
+	local experimentalTab = createTab("Experimental")
+	if experimentalTab ~= nil then
+		experimentalTab:CreateSection({ Name = "Experimental", Description = "Features that may be rejected by the server or need the game pass." })
+		makeToggle(experimentalTab, {
+			Name = "Game Auto Throw",
+			Description = "Uses the game auto throw remote. Requires the AutoThrow unlock attribute to be true.",
+			Flag = "TAD.GameAutoThrow",
+			CurrentValue = false,
+			Callback = function(state)
+				FarmState.flags.GameAutoThrow = state
+				if state then
+					if LocalPlayer:GetAttribute("AutoThrowUnlocked") ~= true then
+						FarmState.flags.GameAutoThrow = false
+						notify("Auto throw is not unlocked on this account")
+						return
+					end
+					gate("AutoThrow", "Start")
+				else
+					gate("AutoThrow", "Stop")
+				end
+			end,
+		})
+		local zoneOptions = {}
+		for _, zone in ipairs(GameData.Zones) do
+			table.insert(zoneOptions, zone.id)
+		end
+		experimentalTab:CreateDropdown({
+			Name = "Auto Throw Target",
+			Description = "Zone id sent to the game auto throw remote.",
+			Options = zoneOptions,
+			CurrentOption = zoneOptions[1],
+			Flag = "TAD.AutoThrowTarget",
+			Callback = function(option)
+				FarmState.selections.AutoThrowTarget = option
+			end,
+		})
+		experimentalTab:CreateButton({
+			Name = "Set Auto Throw Target",
+			Description = "Sends the target zone to the game auto throw remote.",
+			Interact = "Set Target",
+			Callback = function()
+				gate("AutoThrow", "Target", FarmState.selections.AutoThrowTarget)
+			end,
+		})
+		experimentalTab:CreateButton({
+			Name = "Upgrade Pen Capacity",
+			Description = "Pen upgrade kind argument is not present in the client files, so this action only notifies.",
+			Interact = "Upgrade Pen",
+			Callback = function()
+				notify("Unverified: needs more data")
+			end,
+		})
+	end
+
+	sellUnitsAboveRarity = function()
+		local minimum = FarmState.selections.MinRarity or GameData.RarityOrder[1]
+		local threshold = rarityRank(minimum)
+		if threshold == nil then
+			return
+		end
+		local folder = LocalPlayer:FindFirstChild("Units")
+		if folder == nil then
+			notify("No unit folder found")
+			return
+		end
+		local sold = 0
+		for _, child in ipairs(folder:GetChildren()) do
+			local receipt = child:GetAttribute("UnitReceipt")
+			if typeof(receipt) ~= "string" then
+				continue
+			end
+			local record = ownedUnits[receipt]
+			if record == nil then
+				continue
+			end
+			local rank = rarityRank(record.rarity)
+			if rank == nil or rank < threshold then
+				continue
+			end
+			if child:GetAttribute("Equipped") == true then
+				continue
+			end
+			local saleId = HttpService:GenerateGUID(false)
+			local sent = gate("UnitSell", "SellFromUnits", child.Name, saleId, { child.Name })
+			if sent then
+				sold = sold + 1
+				task.wait(0.2)
+			end
+		end
+		if sold == 0 then
+			notify("No sellable unit at or above " .. tostring(minimum))
+		else
+			notify("Sold " .. tostring(sold) .. " unit folders")
+		end
+	end
+
+	setLoop("StatusRefresh", function()
+		return true
+	end, function()
+		return 0.6
+	end, function()
+		if farmStatus ~= nil then
+			farmStatus:SetContent("State: " .. tostring(FarmState.status) .. "\nAction: " .. tostring(FarmState.action) .. "\nAuto Progress: " .. tostring(FarmState.flags.AutoProgress == true) .. "\nAuto Train: " .. tostring(FarmState.flags.AutoTrain == true) .. "\nAuto Throw: " .. tostring(FarmState.flags.AutoThrow == true) .. "\nAuto Tower: " .. tostring(FarmState.flags.AutoTower == true))
+		end
+		if throwStatus ~= nil then
+			local pad = FarmState.selections.ThrowPad or "Best Available"
+			if pad == "Best Available" then
+				local resolved = bestPad()
+				if resolved ~= nil then
+					pad = resolved.name
+				end
+			end
+			local requirement = nil
+			for _, padEntry in ipairs(GameData.Throwing.Pads) do
+				if padEntry.name == pad then
+					requirement = padEntry.minPower
+				end
+			end
+			local reveal = throwState.lastReveal
+			local revealText = "None"
+			if type(reveal) == "table" then
+				revealText = tostring(reveal.displayName) .. " (" .. tostring(reveal.rarity) .. ")"
+			end
+			throwStatus:SetContent("Pad: " .. tostring(pad) .. "\nRequired power: " .. tostring(requirement) .. "\nLanded zone: " .. tostring(throwState.landingZone) .. " stage " .. tostring(throwState.landingStage) .. "\nLive zone stages: " .. tostring(type(GameData.LiveZones) == "table" and #GameData.LiveZones or 0) .. "\nThrow id: " .. tostring(throwState.id) .. "\nPower: " .. tostring(currentPower()) .. "\nLast drop: " .. revealText .. "\nLanded: " .. tostring(throwState.returned))
+		end
+		if towerStatus ~= nil then
+			local data = towerState.data
+			local floor = 0
+			local best = 0
+			if type(data) == "table" then
+				if type(data.run) == "table" then
+					floor = data.run.floor or 0
+				end
+				if type(data.best) == "table" then
+					for _, value in pairs(data.best) do
+						if type(value) == "number" and value > best then
+							best = value
+						end
+					end
+				end
+			end
+			local rosterCount = 0
+			if type(towerState.roster) == "table" then
+				rosterCount = #towerState.roster
+			end
+			towerStatus:SetContent("Roster: " .. tostring(rosterCount) .. "\nTower: " .. tostring(FarmState.selections.Tower) .. "\nFloor: " .. tostring(floor) .. "\nBest floor: " .. tostring(best) .. "\nAuto: " .. tostring(towerState.auto == true))
+		end
+		if trainingStatus ~= nil then
+			trainingStatus:SetContent("Training id: " .. tostring(trainingState.id) .. "\nCovered: " .. tostring(trainingState.covered == true) .. "\nReps sent: " .. tostring(trainingState.reps) .. "\nLevel: " .. tostring(LocalPlayer:GetAttribute("TrainingLevel")) .. "\nTier: " .. tostring(LocalPlayer:GetAttribute("TrainingUpgradeTier")))
+		end
+		if paragraphs.NextGoal ~= nil then
+			local tier = LocalPlayer:GetAttribute("TrainingUpgradeTier")
+			local cash = LocalPlayer:GetAttribute("Cash")
+			local power = currentPower()
+			local lines = {}
+			if type(tier) == "number" then
+				local price = GameData.Balance.BarPrices[tier + 1]
+				if type(price) == "number" then
+					local remaining = math.max(0, price - (type(cash) == "number" and cash or 0))
+					table.insert(lines, "Next bar tier: " .. tostring(tier + 1) .. " price " .. formatValue(price) .. " cash " .. formatValue(cash) .. " remaining " .. formatValue(remaining))
+				end
+			end
+			local nextZone = nil
+			for _, pad in ipairs(GameData.Throwing.Pads) do
+				if pad.minPower ~= nil and pad.minPower > power then
+					nextZone = pad
+					break
+				end
+			end
+			if nextZone ~= nil then
+				table.insert(lines, "Next zone: " .. nextZone.name .. " power " .. tostring(nextZone.minPower) .. " current " .. tostring(power) .. " remaining " .. tostring(nextZone.minPower - power))
+			end
+			if #lines == 0 then
+				lines = { "No verified requirement reached" }
+			end
+			paragraphs.NextGoal:SetContent(table.concat(lines, "\n"))
+		end
+		if paragraphs.Animation ~= nil then
+			local active = {}
+			for name, value in pairs(FarmState.AnimSkip) do
+				if value == true then
+					table.insert(active, name)
+				end
+			end
+			table.sort(active)
+			if #active == 0 then
+				paragraphs.Animation:SetContent("No skips active")
+			else
+				paragraphs.Animation:SetContent("Active skips: " .. table.concat(active, ", "))
+			end
+		end
+		if paragraphs.Utils ~= nil then
+			paragraphs.Utils:SetContent("Remotes resolved: " .. tostring((function()
+				local count = 0
+				for _ in pairs(remoteCache) do
+					count = count + 1
+				end
+				return count
+			end)()) .. "\nGeneration loops: " .. tostring((function()
+				local count = 0
+				for _ in pairs(generation) do
+					count = count + 1
+				end
+				return count
+			end)()))
+		end
+	end)
+
+	local globalEnv = nil
+	local envOk, envValue = pcall(function()
+		return getgenv()
+	end)
+	if envOk and type(envValue) == "table" then
+		globalEnv = envValue
+	end
+	if globalEnv == nil then
+		globalEnv = _G
+	end
+	local previous = globalEnv["TAD_Framework"]
+	if type(previous) == "table" and type(previous.Unload) == "function" then
+		pcall(function()
+			previous.Unload()
+		end)
+	end
+	globalEnv["TAD_Framework"] = Handle
+
+	return Handle
+end
+
+return Framework
