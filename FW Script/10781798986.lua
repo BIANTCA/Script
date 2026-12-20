@@ -15,13 +15,13 @@ function Framework.AddScript(Window, Gui)
 		SkipSeconds = 20,
 		MaxTries = 5,
 		EmptyLeaveSeconds = 6,
-		TreadmillIdleSeconds = 5,
+		TrainingIdleSeconds = 5,
 		ExitCooldown = 3
 	}
 
-	local Priority = {ManualButton = 90, ReturnBase = 70, Upgrade = 60, Treadmill = 10}
+	local Priority = {ManualButton = 90, ReturnBase = 70, Upgrade = 60, Training = 10}
 	local MovementMethods = {"Teleport", "Click To Move", "Tween"}
-	local TeleportTargets = {"Own Base", "Treadmill", "Base Upgrade Sign", "Treadmill Upgrade Sign"}
+	local TeleportTargets = {"Own Base", "Training", "Base Upgrade Sign", "Training Upgrade Sign"}
 	local TargetModes = {"Highest Rarity", "Best Income", "Nearest"}
 	local FallbackRarities = {"Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Secret", "Divine"}
 
@@ -52,12 +52,12 @@ function Framework.AddScript(Window, Gui)
 	local lastLucky = 0
 	local lastIndexClaim = 0
 	local lastEquip = 0
-	local lastTreadmillTap = nil
+	local lastTrainingTap = nil
 	local noTargetSince = nil
 	local aimId = nil
 	local aimSince = 0
 	local selectedTarget = "Own Base"
-	local upgradeCooldown = {Base = 0, Treadmill = 0}
+	local upgradeCooldown = {Base = 0, Training = 0}
 	local claimCooldown = {Daily = 0, Playtime = 0}
 	local missingRemotes = {}
 
@@ -76,7 +76,7 @@ function Framework.AddScript(Window, Gui)
 		upgradeDelay = 2,
 		claimDelay = 5,
 		autoThrow = false,
-		autoTreadmill = false,
+		autoTraining = false,
 		leaveWhenEmpty = true,
 		baitChoice = "Cricket",
 		lastError = "None"
@@ -84,7 +84,7 @@ function Framework.AddScript(Window, Gui)
 
 	local flags = {
 		UpgradeBase = false,
-		UpgradeTreadmill = false,
+		UpgradeTraining = false,
 		ClaimDaily = false,
 		ClaimPlaytime = false,
 		ClaimIndex = false
@@ -371,10 +371,10 @@ function Framework.AddScript(Window, Gui)
 		return nil
 	end
 
-	local function getTreadmillPart()
+	local function getTrainingPart()
 		local base = getBase()
-		local treadmill = base and base:FindFirstChild("_Treadmill")
-		local part = treadmill and treadmill:FindFirstChild("BoundingBoxPart", true)
+		local training = base and base:FindFirstChild("_Treadmill")
+		local part = training and training:FindFirstChild("BoundingBoxPart", true)
 		if part and part:IsA("BasePart") then
 			return part
 		end
@@ -721,20 +721,20 @@ function Framework.AddScript(Window, Gui)
 			notifyOnce("no_knife_modules", "Game Modules", "Knife controllers were not found")
 			return
 		end
-		if currentJob and currentJob.owner ~= "Treadmill" then
+		if currentJob and currentJob.owner ~= "Training" then
 			return
 		end
 		local stageValue = stageName()
 		local full = LocalPlayer:GetAttribute("BackpackFull") == true
-		local onTreadmill = LocalPlayer:GetAttribute("OnTreadmill") == true
+		local onTraining = LocalPlayer:GetAttribute("OnTreadmill") == true
 		local target = pickTarget()
 		if target and not full then
 			lastTargetSeen = os.clock()
-			if currentJob and currentJob.owner == "Treadmill" then
-				removeJobs("Treadmill")
+			if currentJob and currentJob.owner == "Training" then
+				removeJobs("Training")
 			end
 		end
-		if onTreadmill then
+		if onTraining then
 			if target and not full and os.clock() - lastExit > Config.ExitCooldown then
 				lastExit = os.clock()
 				fireRemote("ExitTreadmill")
@@ -761,7 +761,7 @@ function Framework.AddScript(Window, Gui)
 		if not target then
 			aimId = nil
 			noTargetSince = noTargetSince or os.clock()
-			if state.autoTreadmill and state.leaveWhenEmpty and os.clock() - noTargetSince > Config.EmptyLeaveSeconds then
+			if state.autoTraining and state.leaveWhenEmpty and os.clock() - noTargetSince > Config.EmptyLeaveSeconds then
 				noTargetSince = nil
 				pcall(stage.leave)
 			end
@@ -798,10 +798,10 @@ function Framework.AddScript(Window, Gui)
 		end
 	end
 
-	local function treadmillJobRun(job)
-		local part = getTreadmillPart()
+	local function trainingJobRun(job)
+		local part = getTrainingPart()
 		if not part then
-			notifyOnce("no_treadmill", "Treadmill Missing", "Your treadmill was not found")
+			notifyOnce("no_training", "Training Missing", "Your training was not found")
 			return false
 		end
 		if LocalPlayer:GetAttribute("OnTreadmill") == true then
@@ -819,12 +819,12 @@ function Framework.AddScript(Window, Gui)
 		return LocalPlayer:GetAttribute("OnTreadmill") == true
 	end
 
-	local function treadmillTick()
+	local function trainingTick()
 		if LocalPlayer:GetAttribute("OnTreadmill") == true or currentJob then
 			return
 		end
 		local full = LocalPlayer:GetAttribute("BackpackFull") == true
-		local allowed = not state.autoThrow or full or os.clock() - lastTargetSeen > Config.TreadmillIdleSeconds
+		local allowed = not state.autoThrow or full or os.clock() - lastTargetSeen > Config.TrainingIdleSeconds
 		if not allowed then
 			return
 		end
@@ -832,7 +832,7 @@ function Framework.AddScript(Window, Gui)
 		if stageValue ~= nil and stageValue ~= "idle" then
 			return
 		end
-		submitJob({owner = "Treadmill", key = "treadmill", priority = Priority.Treadmill, timeout = 25, run = treadmillJobRun})
+		submitJob({owner = "Training", key = "training", priority = Priority.Training, timeout = 25, run = trainingJobRun})
 	end
 
 	local function tapTick()
@@ -840,14 +840,14 @@ function Framework.AddScript(Window, Gui)
 			return
 		end
 		local offer = LocalPlayer:GetAttribute("TreadmillTapOffer")
-		if typeof(offer) ~= "number" or offer == lastTreadmillTap then
+		if typeof(offer) ~= "number" or offer == lastTrainingTap then
 			return
 		end
 		local endsAt = LocalPlayer:GetAttribute("TreadmillTapOfferEndsAt")
 		if typeof(endsAt) ~= "number" or endsAt <= Workspace:GetServerTimeNow() then
 			return
 		end
-		lastTreadmillTap = offer
+		lastTrainingTap = offer
 		fireRemote("TreadmillTap", offer)
 	end
 
@@ -881,7 +881,7 @@ function Framework.AddScript(Window, Gui)
 		if not base or type(progression) ~= "table" then
 			return nil
 		end
-		if kind == "Treadmill" then
+		if kind == "Training" then
 			if base:GetAttribute("TreadmillUnlocked") ~= true then
 				return nil
 			end
@@ -896,8 +896,8 @@ function Framework.AddScript(Window, Gui)
 
 	local function upgradeJobRun(job)
 		local kind = job.kind
-		local signName = kind == "Treadmill" and "TreadmillSign" or "BaseSign"
-		local action = kind == "Treadmill" and "UpgradeTreadmill" or "UpgradeBase"
+		local signName = kind == "Training" and "TreadmillSign" or "BaseSign"
+		local action = kind == "Training" and "UpgradeTreadmill" or "UpgradeBase"
 		local button = getSignButton(signName)
 		if not button then
 			notifyOnce("no_sign_" .. kind, "Upgrade Sign Missing", signName .. " was not found")
@@ -921,7 +921,7 @@ function Framework.AddScript(Window, Gui)
 		if not coins then
 			return
 		end
-		for _, kind in ipairs({"Treadmill", "Base"}) do
+		for _, kind in ipairs({"Training", "Base"}) do
 			if flags["Upgrade" .. kind] and os.clock() >= upgradeCooldown[kind] then
 				local cost = upgradeCost(kind)
 				if cost and coins >= cost then
@@ -1058,25 +1058,25 @@ function Framework.AddScript(Window, Gui)
 		end
 	end
 
-	local function applyTreadmill(active)
-		state.autoTreadmill = active
-		setLoop("AutoTreadmill", active, intervalOf(function()
+	local function applyTraining(active)
+		state.autoTraining = active
+		setLoop("AutoTraining", active, intervalOf(function()
 			return 1
-		end, 0.5), treadmillTick)
+		end, 0.5), trainingTick)
 		if not active then
-			removeJobs("Treadmill")
+			removeJobs("Training")
 		end
 	end
 
 	local function applyTap(active)
-		lastTreadmillTap = nil
-		setLoop("AutoTreadmillTap", active, intervalOf(function()
+		lastTrainingTap = nil
+		setLoop("AutoTrainingTap", active, intervalOf(function()
 			return 0.2
 		end, 0.1), tapTick)
 	end
 
 	local function applyUpgrades()
-		local active = flags.UpgradeBase or flags.UpgradeTreadmill
+		local active = flags.UpgradeBase or flags.UpgradeTraining
 		setLoop("AutoUpgrade", active, intervalOf(function()
 			return state.upgradeDelay
 		end, 1), upgradeTick)
@@ -1138,8 +1138,8 @@ function Framework.AddScript(Window, Gui)
 					return pivot + Vector3.new(0, standOffset() + 2, 0)
 				end
 			end
-		elseif name == "Treadmill" then
-			local part = getTreadmillPart()
+		elseif name == "Training" then
+			local part = getTrainingPart()
 			if part then
 				return part.Position
 			end
@@ -1148,7 +1148,7 @@ function Framework.AddScript(Window, Gui)
 			if button then
 				return button.Position
 			end
-		elseif name == "Treadmill Upgrade Sign" then
+		elseif name == "Training Upgrade Sign" then
 			local button = getSignButton("TreadmillSign")
 			if button then
 				return button.Position
@@ -1286,7 +1286,7 @@ function Framework.AddScript(Window, Gui)
 	local _, _, _, attributeParagraph = statsTab:CreateParagraph({Title = "Player Attributes", Content = "No data"})
 
 	local farmTab = Window:CreateTab("Auto Farm", 4483362458)
-	local trainTab = Window:CreateTab("Treadmill", 4483362458)
+	local trainTab = Window:CreateTab("Training", 4483362458)
 	local progressTab = Window:CreateTab("Progress", 4483362458)
 	local teleportTab = Window:CreateTab("Teleport", 4483362458)
 	local utilsTab = Window:CreateTab("Utils", 4483362458)
@@ -1344,22 +1344,22 @@ function Framework.AddScript(Window, Gui)
 		end})
 	end})
 
-	trainTab:CreateSection({Name = "Treadmill", Description = "Idle income while no animal can be thrown at"})
-	addToggle(trainTab, "AutoTreadmill", {Name = "Auto Treadmill", Description = "Walks onto your treadmill when throwing has nothing to do, and steps off again when a target appears.", Flag = "kt_auto_treadmill", CurrentValue = false, Callback = function(value)
-		applyTreadmill(value == true)
+	trainTab:CreateSection({Name = "Training", Description = "Idle income while no animal can be thrown at"})
+	addToggle(trainTab, "AutoTraining", {Name = "Auto Training", Description = "Walks onto your training when throwing has nothing to do, and steps off again when a target appears.", Flag = "kt_auto_training", CurrentValue = false, Callback = function(value)
+		applyTraining(value == true)
 	end})
-	trainTab:CreateToggle({Name = "Leave Throw Stage When Empty", Description = "Leaves the throw stage after a few seconds without a target so the treadmill can run.", Flag = "kt_leave_empty", CurrentValue = true, Callback = function(value)
+	trainTab:CreateToggle({Name = "Leave Throw Stage When Empty", Description = "Leaves the throw stage after a few seconds without a target so the training can run.", Flag = "kt_leave_empty", CurrentValue = true, Callback = function(value)
 		state.leaveWhenEmpty = value == true
 	end})
-	addToggle(trainTab, "AutoTap", {Name = "Auto Treadmill Tap", Description = "Accepts the treadmill boost offer as soon as it appears.", Flag = "kt_auto_tap", CurrentValue = false, Callback = function(value)
+	addToggle(trainTab, "AutoTap", {Name = "Auto Training Tap", Description = "Accepts the training boost offer as soon as it appears.", Flag = "kt_auto_tap", CurrentValue = false, Callback = function(value)
 		applyTap(value == true)
 	end})
 
 	progressTab:CreateSection({Name = "Next Goal", Description = "Live requirement tracker"})
 	local _, _, _, goalParagraph = progressTab:CreateParagraph({Title = "Next Goal", Content = "No data"})
 	progressTab:CreateSection({Name = "Upgrades", Description = "Walks to the sign and buys the next level when affordable"})
-	addToggle(progressTab, "UpgradeTreadmill", {Name = "Auto Upgrade Treadmill", Description = "Buys the next treadmill level once you can afford it.", Flag = "kt_up_treadmill", CurrentValue = false, Callback = function(value)
-		flags.UpgradeTreadmill = value == true
+	addToggle(progressTab, "UpgradeTraining", {Name = "Auto Upgrade Training", Description = "Buys the next training level once you can afford it.", Flag = "kt_up_training", CurrentValue = false, Callback = function(value)
+		flags.UpgradeTraining = value == true
 		applyUpgrades()
 	end})
 	addToggle(progressTab, "UpgradeBase", {Name = "Auto Upgrade Base", Description = "Buys the next base level once you can afford it.", Flag = "kt_up_base", CurrentValue = false, Callback = function(value)
@@ -1410,7 +1410,7 @@ function Framework.AddScript(Window, Gui)
 		task.spawn(buyBait)
 	end})
 
-	local moduleOrder = {"ClaimDaily", "ClaimPlaytime", "ClaimIndex", "UpgradeTreadmill", "UpgradeBase", "AutoLucky", "AutoEquip", "AutoThrow", "AutoTreadmill", "AutoTap"}
+	local moduleOrder = {"ClaimDaily", "ClaimPlaytime", "ClaimIndex", "UpgradeTraining", "UpgradeBase", "AutoLucky", "AutoEquip", "AutoThrow", "AutoTraining", "AutoTap"}
 
 	local function applyMaster(active)
 		for _, key in ipairs(moduleOrder) do
@@ -1429,14 +1429,14 @@ function Framework.AddScript(Window, Gui)
 		end
 	end
 
-	progressTab:CreateSection({Name = "Master", Description = "Follows claim, spend, throw, treadmill"})
-	local masterToggle = progressTab:CreateToggle({Name = "Auto Progress", Description = "Turns on every claim, upgrade, throw and treadmill module. Selling stays off.", Flag = "kt_auto_progress", CurrentValue = false, Callback = function(value)
+	progressTab:CreateSection({Name = "Master", Description = "Follows claim, spend, throw, training"})
+	local masterToggle = progressTab:CreateToggle({Name = "Auto Progress", Description = "Turns on every claim, upgrade, throw and training module. Selling stays off.", Flag = "kt_auto_progress", CurrentValue = false, Callback = function(value)
 		applyMaster(value == true)
 	end})
 	toggleObjects.AutoProgress = masterToggle
 
 	teleportTab:CreateSection({Name = "Movement", Description = "How the character travels"})
-	addDropdown(teleportTab, {Name = "Movement Method", Description = "Click To Move walks, Tween glides, Teleport jumps instantly. Used for the treadmill and upgrade signs.", Options = MovementMethods, CurrentOption = "Teleport", Flag = "kt_move_method_v2"}, function(option)
+	addDropdown(teleportTab, {Name = "Movement Method", Description = "Click To Move walks, Tween glides, Teleport jumps instantly. Used for the training and upgrade signs.", Options = MovementMethods, CurrentOption = "Teleport", Flag = "kt_move_method_v2"}, function(option)
 		state.method = firstOption(option, MovementMethods, "Teleport")
 	end)
 	teleportTab:CreateSlider({Name = "Movement Speed", Description = "Studs per second for the Tween method. Click To Move uses your own walk speed.", Range = {8, 200}, Increment = 1, CurrentValue = 16, Flag = "kt_move_speed", Callback = function(value)
@@ -1551,7 +1551,7 @@ function Framework.AddScript(Window, Gui)
 				.. "\nKnife equipped: " .. tostring(hasKnife())
 				.. "\nAnimals reachable: " .. reachable .. " of " .. total
 				.. "\nBackpack full: " .. tostring(LocalPlayer:GetAttribute("BackpackFull") == true)
-				.. "\nOn treadmill: " .. tostring(LocalPlayer:GetAttribute("OnTreadmill") == true)
+				.. "\nOn training: " .. tostring(LocalPlayer:GetAttribute("OnTreadmill") == true)
 				.. "\nBackpack pets: " .. (inventory and #inventory:GetChildren() or 0)
 				.. "\nEquipped pets: " .. (equipped and #equipped:GetChildren() or 0)
 				.. "\nLucky casts: " .. tostring(LocalPlayer:GetAttribute("LuckyCasts") or 0)
@@ -1570,11 +1570,11 @@ function Framework.AddScript(Window, Gui)
 			end
 			local base = getBase()
 			local lines = {"Coins: " .. formatNumber(coins)}
-			local treadmillCost = upgradeCost("Treadmill")
-			if treadmillCost then
-				table.insert(lines, "Treadmill level " .. ((tonumber(base and base:GetAttribute("TreadmillLevel")) or 1) + 1) .. ": cost " .. formatNumber(treadmillCost) .. ", remaining " .. formatNumber(math.max(0, treadmillCost - coins)))
+			local trainingCost = upgradeCost("Training")
+			if trainingCost then
+				table.insert(lines, "Training level " .. ((tonumber(base and base:GetAttribute("TreadmillLevel")) or 1) + 1) .. ": cost " .. formatNumber(trainingCost) .. ", remaining " .. formatNumber(math.max(0, trainingCost - coins)))
 			else
-				table.insert(lines, "Treadmill: no further upgrade or locked")
+				table.insert(lines, "Training: no further upgrade or locked")
 			end
 			local baseCost = upgradeCost("Base")
 			if baseCost then
