@@ -20,9 +20,9 @@ function Framework.AddScript(Window, Gui)
 	}
 
 	local Priority = {ManualButton = 90, Upgrade = 60, Treadmill = 10}
-	local MovementMethods = {"Click To Move", "Tween", "Teleport"}
+	local MovementMethods = {"Teleport", "Click To Move", "Tween"}
 	local TeleportTargets = {"Own Base", "Treadmill", "Base Upgrade Sign", "Treadmill Upgrade Sign"}
-	local TargetModes = {"Best Income", "Highest Rarity", "Nearest"}
+	local TargetModes = {"Highest Rarity", "Best Income", "Nearest"}
 	local FallbackRarities = {"Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Secret", "Divine"}
 
 	local connections = {}
@@ -62,12 +62,12 @@ function Framework.AddScript(Window, Gui)
 	local missingRemotes = {}
 
 	local state = {
-		method = "Click To Move",
+		method = "Teleport",
 		moveSpeed = 16,
 		arriveDistance = 4,
 		moveTimeout = 15,
 		pathfinding = false,
-		targetMode = "Best Income",
+		targetMode = "Highest Rarity",
 		minRank = 0,
 		sellRank = 0,
 		aimDelay = 0.6,
@@ -690,7 +690,7 @@ function Framework.AddScript(Window, Gui)
 					end
 					local key
 					if state.targetMode == "Highest Rarity" then
-						key = rank
+						key = rank * 1e12 + speciesIncome(animal.speciesId)
 					elseif state.targetMode == "Nearest" then
 						key = -distance
 					else
@@ -1276,8 +1276,8 @@ function Framework.AddScript(Window, Gui)
 	addToggle(farmTab, "AutoThrow", {Name = "Auto Throw", Description = "Equips the knife, enters the throw stage from anywhere, aims and throws at the best reachable animal. Stops while your backpack is full.", Flag = "kt_auto_throw", CurrentValue = false, Callback = function(value)
 		applyThrow(value == true)
 	end})
-	addDropdown(farmTab, {Name = "Target Mode", Description = "Best Income picks the highest income animal, Highest Rarity the rarest, Nearest the closest.", Options = TargetModes, CurrentOption = "Best Income", MultipleOptions = false, Flag = "kt_target_mode"}, function(option)
-		state.targetMode = firstOption(option, TargetModes, "Best Income")
+	addDropdown(farmTab, {Name = "Target Mode", Description = "Best Income picks the highest income animal, Highest Rarity the rarest, Nearest the closest.", Options = TargetModes, CurrentOption = "Highest Rarity", MultipleOptions = false, Flag = "kt_target_mode_v2"}, function(option)
+		state.targetMode = firstOption(option, TargetModes, "Highest Rarity")
 	end)
 	addDropdown(farmTab, {Name = "Minimum Rarity", Description = "Animals below this rarity are ignored. Any throws at everything.", Options = MinRarityOptions, CurrentOption = "Any", MultipleOptions = false, Flag = "kt_min_rarity"}, function(option)
 		local value = singleOption(option)
@@ -1421,8 +1421,8 @@ function Framework.AddScript(Window, Gui)
 	toggleObjects.AutoProgress = masterToggle
 
 	teleportTab:CreateSection({Name = "Movement", Description = "How the character travels"})
-	addDropdown(teleportTab, {Name = "Movement Method", Description = "Click To Move walks, Tween glides, Teleport jumps instantly. Used for the treadmill and upgrade signs.", Options = MovementMethods, CurrentOption = "Click To Move", Flag = "kt_move_method"}, function(option)
-		state.method = firstOption(option, MovementMethods, "Click To Move")
+	addDropdown(teleportTab, {Name = "Movement Method", Description = "Click To Move walks, Tween glides, Teleport jumps instantly. Used for the treadmill and upgrade signs.", Options = MovementMethods, CurrentOption = "Teleport", Flag = "kt_move_method_v2"}, function(option)
+		state.method = firstOption(option, MovementMethods, "Teleport")
 	end)
 	teleportTab:CreateSlider({Name = "Movement Speed", Description = "Studs per second for the Tween method. Click To Move uses your own walk speed.", Range = {8, 200}, Increment = 1, CurrentValue = 16, Flag = "kt_move_speed", Callback = function(value)
 		state.moveSpeed = tonumber(value) or 16
