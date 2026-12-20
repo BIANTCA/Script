@@ -70,8 +70,8 @@ function Framework.AddScript(Window, Gui)
 		targetMode = "Highest Rarity",
 		minRank = 0,
 		sellRank = 0,
-		aimDelay = 0.6,
-		throwDelay = 0.15,
+		aimDelay = 1,
+		throwDelay = 1,
 		equipDelay = 20,
 		upgradeDelay = 2,
 		claimDelay = 5,
@@ -1304,12 +1304,6 @@ function Framework.AddScript(Window, Gui)
 		local value = singleOption(option)
 		state.minRank = value and rarityOrder[value] or 0
 	end)
-	farmTab:CreateSlider({Name = "Aim Delay", Description = "Seconds spent aiming at a target before the throw.", Range = {0.55, 3}, Increment = 0.05, CurrentValue = 0.6, Suffix = "s", Flag = "kt_aim_delay", Callback = function(value)
-		state.aimDelay = tonumber(value) or 0.6
-	end})
-	farmTab:CreateSlider({Name = "Throw Loop Delay", Description = "Seconds between throw decisions.", Range = {0.05, 1}, Increment = 0.05, CurrentValue = 0.15, Suffix = "s", Flag = "kt_throw_delay", Callback = function(value)
-		state.throwDelay = tonumber(value) or 0.15
-	end})
 	farmTab:CreateSection({Name = "Pets And Luck", Description = "Backpack pets and lucky casts"})
 	addToggle(farmTab, "AutoEquip", {Name = "Auto Equip Best Pets", Description = "Sends the game's Equip Best action while your backpack holds pets.", Flag = "kt_auto_equip", CurrentValue = false, Callback = function(value)
 		applyEquip(value == true)
