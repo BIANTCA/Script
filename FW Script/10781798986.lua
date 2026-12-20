@@ -19,7 +19,7 @@ function Framework.AddScript(Window, Gui)
 		ExitCooldown = 3
 	}
 
-	local Priority = {ManualButton = 90, Upgrade = 60, Treadmill = 10}
+	local Priority = {ManualButton = 90, ReturnBase = 70, Upgrade = 60, Treadmill = 10}
 	local MovementMethods = {"Teleport", "Click To Move", "Tween"}
 	local TeleportTargets = {"Own Base", "Treadmill", "Base Upgrade Sign", "Treadmill Upgrade Sign"}
 	local TargetModes = {"Highest Rarity", "Best Income", "Nearest"}
@@ -1022,18 +1022,39 @@ function Framework.AddScript(Window, Gui)
 		end
 	end
 
+	local targetPosition
+
+	local function returnToBase()
+		if not targetPosition("Own Base") then
+			return
+		end
+		submitJob({owner = "ReturnBase", key = "base", priority = Priority.ReturnBase, timeout = state.moveTimeout + 10, run = function(job)
+			leaveActivities(job)
+			if job.cancelled then
+				return false
+			end
+			local position = targetPosition("Own Base")
+			if not position then
+				return false
+			end
+			return moveTo(position, {job = job})
+		end})
+	end
+
 	local function applyThrow(active)
+		local wasActive = state.autoThrow
 		state.autoThrow = active
 		aimId = nil
 		noTargetSince = nil
 		setLoop("AutoThrow", active, intervalOf(function()
 			return state.throwDelay
 		end, 0.05), throwTick)
-		if not active then
+		if not active and wasActive then
 			local stage = getController("KnifeStage")
 			if stage and stageName() == "aiming" then
 				pcall(stage.leave)
 			end
+			returnToBase()
 		end
 	end
 
@@ -1106,7 +1127,7 @@ function Framework.AddScript(Window, Gui)
 		end)
 	end
 
-	local function targetPosition(name)
+	targetPosition = function(name)
 		if name == "Own Base" then
 			local base = getBase()
 			if base then
