@@ -33,7 +33,7 @@ if fwSrc then
         notify("Framework", okRun and (gameName .. " loaded") or ("Error: " .. tostring(err)), okRun and 3 or 8)
     end)
 else
-    task.spawn(function() task.wait(0.5) notify("Hub Loader", "Game " .. game.GameId .. " tidak ditemukan. Memuat Universal tab.", 5) end)
+    task.spawn(function() task.wait(0.5) notify("Hub Loader", "Game " .. game.GameId .. " not found. Loading Universal tab.", 5) end)
     task.spawn(function()
         local Universal = loadRemote("https://pastebin.com/raw/436invAL", 3)
         if Universal then pcall(Universal.CreateUniversalTab, Window, Gui, Players, game:GetService("RunService")) end
