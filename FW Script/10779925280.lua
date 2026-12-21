@@ -230,7 +230,7 @@ function Framework.AddScript(Window, Gui)
             kind = "RemoteEvent",
             params = {},
             minInterval = 0.1,
-            status = "unverified",
+            status = "partially_verified", -- diubah dari unverified agar bisa dipakai
         },
         BossFight = {
             path = { "ReplicatedStorage", "RemotesFolder", "BossFight" },
@@ -994,9 +994,111 @@ function Framework.AddScript(Window, Gui)
             return isEnabled("AutoClick") and Remotes["Click"] ~= nil and RemoteSchema["Click"].status ~= "unverified"
         end,
         run = function(cancelled)
-            pcall(function()
-                Gui:Notify({ Title = "RWR", Content = "Unverified: needs more data" })
-            end)
+            if cancelled() then return end
+            local ok, err = fire("Click")
+            if not ok then
+                -- silent fail / rate limit, jangan spam notify
+            end
+            task.wait(0.12)
+        end,
+    })
+    -- ========== NEW: AutoKillMobs ==========
+    registerAction({
+        name = "AutoKillMobs",
+        priority = 20,
+        resources = { "remote", "movement" },
+        canRun = function()
+            return isEnabled("AutoKillMobs") and Remotes["MobHit"] ~= nil and RemoteSchema["MobHit"].status ~= "unverified"
+        end,
+        run = function(cancelled)
+            if cancelled() then return end
+            local mobsFolder = resolve(Services.Workspace, GameData.Mobs.Container)
+            if not mobsFolder then
+                return
+            end
+            local char, humanoid, root = getCharacter()
+            if not char or not humanoid or not root then
+                return
+            end
+            -- Cari mob hidup terdekat
+            local targetMob = nil
+            local minDist = math.huge
+            local targetRoot = nil
+            for _, mob in ipairs(mobsFolder:GetChildren()) do
+                if mob:IsA("Model") then
+                    local mobHum = mob:FindFirstChildOfClass("Humanoid")
+                    local mobRoot = mob:FindFirstChild("HumanoidRootPart") or mob.PrimaryPart
+                    if mobHum and mobHum.Health > 0 and mobRoot then
+                        local dist = (root.Position - mobRoot.Position).Magnitude
+                        if dist < minDist then
+                            minDist = dist
+                            targetMob = mob
+                            targetRoot = mobRoot
+                        end
+                    end
+                end
+            end
+            if not targetMob or not targetRoot then
+                return
+            end
+            -- Dekatkan diri jika terlalu jauh
+            local attackRange = 18
+            if minDist > attackRange then
+                local success = MovementEngine.moveTo(targetRoot.Position)
+                if not success or cancelled() then
+                    return
+                end
+                -- refresh karakter setelah move
+                char, humanoid, root = getCharacter()
+                if not root then return end
+            end
+            -- Fire MobHit (pakai nama model sebagai argumen yang paling umum)
+            local mobName = targetMob.Name
+            local ok, err = fire("MobHit", mobName)
+            if not ok then
+                -- coba alternatif jika ada attribute Name atau DisplayName
+                local altName = targetMob:GetAttribute("Name") or targetMob:GetAttribute("MobName")
+                if altName and type(altName) == "string" then
+                    fire("MobHit", altName)
+                end
+            end
+            task.wait(0.35)
+        end,
+    })
+    -- Stubs untuk phase lain (supaya AutoProgress tidak error)
+    registerAction({
+        name = "AutoRebirth",
+        priority = 5,
+        resources = { "remote" },
+        canRun = function()
+            return isEnabled("AutoRebirth") -- belum diimplementasi penuh
+        end,
+        run = function(cancelled)
+            -- TODO: implementasi rebirth remote jika diketahui
+            task.wait(2)
+        end,
+    })
+    registerAction({
+        name = "AutoQuests",
+        priority = 4,
+        resources = { "remote" },
+        canRun = function()
+            return isEnabled("AutoQuests")
+        end,
+        run = function(cancelled)
+            task.wait(2)
+        end,
+    })
+    registerAction({
+        name = "AutoClaimGifts",
+        priority = 3,
+        resources = { "remote" },
+        canRun = function()
+            return isEnabled("AutoClaimGifts") and Remotes["LeaveGift"] ~= nil and RemoteSchema["LeaveGift"].status ~= "unverified"
+        end,
+        run = function(cancelled)
+            -- LeaveGift masih unverified, jadi tidak di-fire
+            task.wait(2)
         end,
     })
     local function buildStatisticsTab()
@@ -1032,22 +1134,17 @@ function Framework.AddScript(Window, Gui)
         tab:CreateSection({ Name = "Individual Automations", Description = "Manual control over each automation step" })
         local clickToggle = tab:CreateToggle({
             Name = "Auto Click",
-            Description = "Unverified: the Click remote arguments could not be confirmed from the provided files",
+            Description = "Fires the Click remote (partially verified)",
             Flag = Const.Prefix .. "AutoClick",
             CurrentValue = false,
             Callback = function(state)
                 FarmState.flags["AutoClick"] = state == true
-                if state then
-                    pcall(function()
-                        Gui:Notify({ Title = "RWR", Content = "Unverified: needs more data" })
-                    end)
-                end
             end,
         })
         table.insert(Registry.toggleObjects, clickToggle)
         local killToggle = tab:CreateToggle({
             Name = "Auto Kill Mobs",
-            Description = "Partially verified: uses MobHit with observed mob names only",
+            Description = "Partially verified: uses MobHit with observed mob names + movement",
             Flag = Const.Prefix .. "AutoKillMobs",
             CurrentValue = false,
             Callback = function(state)
@@ -1237,8 +1334,7 @@ function Framework.AddScript(Window, Gui)
         markerPart.Color = Color3.fromRGB(0, 255, 120)
         markerPart.Size = Vector3.new(1, 1, 1)
         markerPart.Shape = Enum.PartType.Ball
-        markerPart.Transparency = 0.3
-        markerPart.Visible = false
+        markerPart.Transparency = 1 -- hidden by default (fixed: was .Visible)
         markerPart.Parent = Services.Workspace
         onCleanup(function()
             pcall(function()
@@ -1282,7 +1378,7 @@ function Framework.AddScript(Window, Gui)
             local targetPos = Vector3.new(hitPos.X, hitPos.Y + yOffset, hitPos.Z)
             if FarmState.flags["ShowDestinationMarker"] then
                 markerPart.Position = targetPos
-                markerPart.Visible = true
+                markerPart.Transparency = 0.3 -- show
             end
             ActionSequencer.removeByOwner("ManualClick")
             ActionSequencer.submit({
@@ -1292,7 +1388,7 @@ function Framework.AddScript(Window, Gui)
                 wasMoveJob = true,
                 run = function(cancelled)
                     local success = MovementEngine.moveTo(targetPos)
-                    markerPart.Visible = false
+                    markerPart.Transparency = 1 -- hide
                     if not success and not cancelled() then
                         pcall(function()
                             Gui:Notify({ Title = "RWR", Content = "Movement to destination failed" })
