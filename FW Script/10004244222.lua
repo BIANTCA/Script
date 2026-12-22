@@ -20814,6 +20814,63 @@ function Framework.AddScript(Window, Gui)
 			return bestName
 		end
 
+		local touchFunction = nil
+		pcall(function()
+			if firetouchinterest then
+				touchFunction = firetouchinterest
+			end
+		end)
+
+		local function gateFireWait(key, shouldStop, ...)
+			local entry = RemoteSchema[key]
+			while entry and lastFire[key] and os.clock() - lastFire[key] < entry.minInterval do
+				if shouldStop() then
+					return false
+				end
+				task.wait(0.05)
+			end
+			return gateFire(key, ...)
+		end
+
+		local function touchButton(button)
+			if not touchFunction or typeof(button) ~= "Instance" or not button:IsA("BasePart") then
+				return false
+			end
+			if not button:FindFirstChild("TouchInterest") then
+				return false
+			end
+			local _, _, rootPart = getCharacter()
+			if not rootPart then
+				return false
+			end
+			local okTouch = pcall(function()
+				touchFunction(rootPart, button, 0)
+				task.wait(0.1)
+				touchFunction(rootPart, button, 1)
+			end)
+			return okTouch
+		end
+
+		local function reachButton(button, shouldStop)
+			if touchButton(button) then
+				return true, true
+			end
+			local position = getPosition(button)
+			local _, _, rootPart = getCharacter()
+			if not position or not rootPart then
+				return false, false
+			end
+			if not Engine.Origin then
+				Engine.Origin = rootPart.Position
+			end
+			releaseCharacter()
+			local offset = 5
+			if button:IsA("BasePart") then
+				offset = button.Size.X / 2 + 3
+			end
+			return moveTo(groundAt(position + Vector3.new(offset, 0, 0)), shouldStop), false
+		end
+
 		local function killOnPause(name)
 			FarmState.Paused[name] = true
 		end
@@ -20910,6 +20967,20 @@ function Framework.AddScript(Window, Gui)
 						if Live.Kick.Ended and Live.Kick.Success then
 							Live.Counters.Kicks = Live.Counters.Kicks + 1
 						end
+						local settleUntil = os.clock() + 5
+						while os.clock() < settleUntil and not shouldStop() do
+							local _, _, settleRoot = getCharacter()
+							if settleRoot and not settleRoot.Anchored then
+								break
+							end
+							task.wait(0.2)
+						end
+						if not shouldStop() then
+							local returnPosition = groundPoint(readyZone)
+							if not walkTo(returnPosition, shouldStop) and not shouldStop() then
+								moveTo(returnPosition, shouldStop)
+							end
+						end
 					end }
 			end,
 		})
@@ -20997,34 +21068,39 @@ function Framework.AddScript(Window, Gui)
 				return false
 			end,
 			makeJob = function()
-				return { owner = "Collect", target = "collect", class = "Chain", moves = true, requeueOnCancel = true,
+				return { owner = "Collect", target = "collect", class = "Chain", moves = false, requeueOnCancel = true,
 					run = function(shouldStop)
 						local scan = scanPlot()
 						if not scan then
 							return
 						end
-						local bestSlot = nil
-						local bestCoins = 0
+						local list = {}
 						for number, slot in pairs(scan.slots) do
-							local coins = slotCoins(slot)
-							if slot.model and slot.button and coins > bestCoins and not isBlacklisted("collect" .. number) then
-								bestCoins = coins
-								bestSlot = slot
+							if slot.model and slot.button and slotCoins(slot) > 0 and not isBlacklisted("collect" .. number) then
+								table.insert(list, slot)
 							end
 						end
-						if not bestSlot then
-							return
+						table.sort(list, function(a, b)
+							return a.number < b.number
+						end)
+						for _, slot in ipairs(list) do
+							if shouldStop() then
+								break
+							end
+							local reached, touched = reachButton(slot.button, shouldStop)
+							if reached then
+								local needsRemote = true
+								if touched then
+									waitSteps(0.6, shouldStop)
+									needsRemote = slotCoins(slot) > 0
+								end
+								if needsRemote then
+									gateFireWait("B_Collect", shouldStop, slot.number)
+								end
+								Live.Counters.Collects = Live.Counters.Collects + 1
+							end
+							blacklist("collect" .. slot.number)
 						end
-						local position = getPosition(bestSlot.button)
-						if not position or not moveTo(groundAt(position), shouldStop) then
-							blacklist("collect" .. bestSlot.number)
-							return
-						end
-						local okFire = gateFire("B_Collect", bestSlot.number)
-						if okFire then
-							Live.Counters.Collects = Live.Counters.Collects + 1
-						end
-						blacklist("collect" .. bestSlot.number)
 					end }
 			end,
 		})
@@ -21040,35 +21116,42 @@ function Framework.AddScript(Window, Gui)
 				return scan ~= nil and upgradeCandidate(scan) ~= nil
 			end,
 			makeJob = function()
-				return { owner = "Upgrade", target = "upgrade", class = "Chain", moves = true, requeueOnCancel = true,
+				return { owner = "Upgrade", target = "upgrade", class = "Chain", moves = false, requeueOnCancel = true,
 					run = function(shouldStop)
-						local scan = scanPlot()
-						local slot = scan and upgradeCandidate(scan) or nil
-						if not slot then
-							return
-						end
-						local startLevel = tonumber(slot.model:GetAttribute("Level")) or 1
-						local anchor = slot.button or slot.part
-						local position = getPosition(anchor)
-						if not position or not moveTo(groundAt(position), shouldStop) then
-							return
-						end
-						if not gateFire("B_Upgrade", slot.number) then
-							return
-						end
-						local waitUntil = os.clock() + StallTimeout
-						local changed = false
-						while os.clock() < waitUntil and not shouldStop() do
-							if slot.model and slot.model.Parent and (tonumber(slot.model:GetAttribute("Level")) or 1) > startLevel then
-								changed = true
+						while not shouldStop() do
+							local scan = scanPlot()
+							local slot = scan and upgradeCandidate(scan) or nil
+							if not slot then
 								break
 							end
-							task.wait(0.2)
-						end
-						if changed then
-							Live.Counters.Upgrades = Live.Counters.Upgrades + 1
-						else
-							blacklist("upgrade" .. slot.number)
+							local startLevel = tonumber(slot.model:GetAttribute("Level")) or 1
+							local reached, touched = reachButton(slot.button or slot.part, shouldStop)
+							if not reached then
+								blacklist("upgrade" .. slot.number)
+							else
+								if touched then
+									waitSteps(0.3, shouldStop)
+								end
+								if not gateFireWait("B_Upgrade", shouldStop, slot.number) then
+									blacklist("upgrade" .. slot.number)
+								else
+									local waitUntil = os.clock() + StallTimeout
+									local changed = false
+									while os.clock() < waitUntil and not shouldStop() do
+										if slot.model and slot.model.Parent and (tonumber(slot.model:GetAttribute("Level")) or 1) > startLevel then
+											changed = true
+											break
+										end
+										task.wait(0.2)
+									end
+									if changed then
+										Live.Counters.Upgrades = Live.Counters.Upgrades + 1
+										waitSteps(0.3, shouldStop)
+									else
+										blacklist("upgrade" .. slot.number)
+									end
+								end
+							end
 						end
 					end }
 			end,
@@ -21782,10 +21865,10 @@ function Framework.AddScript(Window, Gui)
 		farmTab:CreateSection({ Name = "Master", Description = "Follows earn, spend, unlock, rebirth" })
 		flagToggle(farmTab, "Auto Progress", "Runs the whole chain in order: tutorial, kick, place, collect, upgrade, buy weights, speed, rebirth and train. Rebirth runs only when its requirement is met. Individual toggles keep working when this is off.", "Master", false)
 		farmTab:CreateSection({ Name = "Brainrots", Description = "Kick, place, collect, upgrade" })
-		flagToggle(farmTab, "Auto Kick", "Walks to workspace.Areas.KickReady, kicks through the game's GameHandler or ref_KickEvent, runs to workspace.Zones.CollectZone and collects (GameHandler.lua).", "Kick", false)
+		flagToggle(farmTab, "Auto Kick", "Walks to workspace.Areas.KickReady, kicks through the game's GameHandler or ref_KickEvent, runs to workspace.Zones.CollectZone, collects, then walks back to workspace.Areas.KickReady (GameHandler.lua).", "Kick", false)
 		flagToggle(farmTab, "Auto Place Brainrots", "Equips the best held brainrot and places it in a free plot slot with rev_S_Interact (PlacementController.lua).", "Place", false)
-		flagToggle(farmTab, "Auto Collect Cash", "Stands on a slot button that holds cash and fires rev_B_Collect (PlacedVisualizer.lua).", "Collect", false)
-		flagToggle(farmTab, "Auto Upgrade Brainrots", "Upgrades the cheapest affordable placed brainrot with rev_B_Upgrade using the game's GetCostForUpgrade (PlacedVisualizer.lua).", "Upgrade", false)
+		flagToggle(farmTab, "Auto Collect Cash", "Touches each slot button that holds cash with its TouchInterest when it exists, without stepping on it, then fires rev_B_Collect only if cash is still there (PlacedVisualizer.lua).", "Collect", false)
+		flagToggle(farmTab, "Auto Upgrade Brainrots", "Keeps upgrading the cheapest affordable placed brainrot with rev_B_Upgrade until your cash is not enough, using the slot button TouchInterest when it exists and the game's GetCostForUpgrade (PlacedVisualizer.lua).", "Upgrade", false)
 		selectionDropdown(farmTab, "Minimum Rarity", "Only brainrots at or above this rarity are placed. Order comes from RarityData.AllRarities. The lowest rarity means no filter.", "MinRarity", GameData.RarityOrder, GameData.RarityOrder[1], "MinimumRarity")
 		farmTab:CreateButton({
 			Name = "Equip Best", Description = "Fires rev_EBRequest, the game's own Equip Best button (NewInventory.lua). The game limits it to once per 15 seconds.", Interact = "Equip",
