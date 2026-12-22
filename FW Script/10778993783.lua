@@ -7721,6 +7721,7 @@ function Framework.AddScript(Window, Gui)
 	local FlagPrefix = "LAFA_"
 	local PriorityChain = 1
 	local PriorityManual = 2
+	local LaunchRatingValue = 20
 
 	local Handle = {Tabs = {}, Tab = nil}
 	local connections = {}
@@ -7782,11 +7783,10 @@ function Framework.AddScript(Window, Gui)
 			AutoProgress = false, AutoTrain = false, AutoLaunch = false, AutoPlaceBest = false, AutoSpin = false,
 			AutoClaim = false, AutoBuyGear = false, AutoBuyFood = false, AutoBuyArmy = false, AutoBuyPen = false,
 			AutoBubble = false, ClickDestination = false, ShowMarker = true, UsePathfinding = false,
-			AntiAfk = false, WalkSpeedOverride = false,
+			AntiAfk = false, WalkSpeedOverride = false, LineGlowLock = false,
 		},
 		selections = {
 			MovementMethod = "Click To Move", Destination = "Training Spot", MinRarity = RarityOrderList[1],
-			LaunchRating = "18",
 		},
 		numbers = {
 			LaunchDelay = 4, PlaceBestDelay = 15, BuyDelay = 2, SpinDelay = 3, ClaimDelay = 30, BubbleDelay = 6,
@@ -7803,7 +7803,6 @@ function Framework.AddScript(Window, Gui)
 	local GameData = {Inferred = {}}
 	local toggleObjects = {}
 	local gateNotified = {}
-	local setupFailed = false
 
 	local function notifyOnce(key, title, content)
 		if gateNotified[key] then
@@ -7986,7 +7985,7 @@ function Framework.AddScript(Window, Gui)
 			Spin = {remote = "Func", params = {fixedParam("action", "Spin")}, minInterval = 1, status = "verified"},
 			Launch = {
 				remote = "Func", minInterval = 1, status = "partially verified",
-				params = {fixedParam("action", "Launch"), param("rating", "number", {12, 18})},
+				params = {fixedParam("action", "Launch"), param("rating", "number", {12, 18, 20})},
 			},
 			Intro = {remote = "Event", params = {fixedParam("action", "Intro")}, minInterval = 1, status = "unverified"},
 			FightDone = {remote = "Event", params = {fixedParam("action", "FightDone")}, minInterval = 1, status = "unverified"},
@@ -8076,6 +8075,7 @@ function Framework.AddScript(Window, Gui)
 	end
 
 	local liveData = nil
+	local statsDirty = true
 
 	local function leaderValue(name)
 		local leaderstats = LocalPlayer:FindFirstChild("leaderstats")
@@ -8115,10 +8115,6 @@ function Framework.AddScript(Window, Gui)
 		return false
 	end
 
-	local function rarityRank(rarityName)
-		return table.find(GameData.RarityOrder or RarityOrderList, rarityName)
-	end
-
 	local function setupGameData()
 		local tierList, tierMap = {}, {}
 		for moduleName, builder in pairs(GearTierBuilders) do
@@ -8152,6 +8148,7 @@ function Framework.AddScript(Window, Gui)
 			SessionPlaceId = 84484905459364,
 			SessionGameId = 10778993783,
 		}
+		GameData.UserSpecified = {LaunchRating = LaunchRatingValue, LineGlowPath = {"Map", "Terrain", "LineGlow", "LineGlowStrip"}}
 		GameData.SettingKeys = {"Music", "Sfx", "Fx", "HideOthers", "HideAll", "Potato"}
 		GameData.Animations = {
 			Effects = {
@@ -8370,7 +8367,7 @@ function Framework.AddScript(Window, Gui)
 		local alive = options.alive or function()
 			return not unloaded
 		end
-		local method = FarmState.selections.MovementMethod
+		local method = options.method or FarmState.selections.MovementMethod
 		local timeout = FarmState.numbers.MoveTimeout
 		if not getCharacter() then
 			return false
@@ -8401,8 +8398,8 @@ function Framework.AddScript(Window, Gui)
 
 	local CharacterController = {requests = {}, applied = setmetatable({}, {__mode = "k"})}
 
-	function CharacterController.request(owner, property, value)
-		CharacterController.requests[owner] = {property = property, value = value}
+	function CharacterController.request(owner, property, value, targetName)
+		CharacterController.requests[owner] = {property = property, value = value, target = targetName or "Humanoid"}
 	end
 
 	function CharacterController.release(owner)
@@ -8410,10 +8407,10 @@ function Framework.AddScript(Window, Gui)
 	end
 
 	function CharacterController.restoreAll()
-		for humanoid, saved in pairs(CharacterController.applied) do
+		for instance, saved in pairs(CharacterController.applied) do
 			for property, original in pairs(saved) do
 				pcall(function()
-					humanoid[property] = original
+					instance[property] = original
 				end)
 			end
 		end
@@ -8421,36 +8418,54 @@ function Framework.AddScript(Window, Gui)
 	end
 
 	function CharacterController.apply()
-		local _, humanoid = getCharacter()
+		local _, humanoid, rootPart = getCharacter()
 		if not humanoid then
 			return
 		end
-		local desired = {}
+		local targets = {Humanoid = humanoid, RootPart = rootPart}
+		local desired = {Humanoid = {}, RootPart = {}}
 		for _, request in pairs(CharacterController.requests) do
-			desired[request.property] = request.value
+			desired[request.target][request.property] = request.value
 		end
-		local saved = CharacterController.applied[humanoid]
-		if not saved then
-			saved = {}
-			CharacterController.applied[humanoid] = saved
-		end
-		for property, value in pairs(desired) do
-			if saved[property] == nil then
-				saved[property] = humanoid[property]
+		for targetName, instance in pairs(targets) do
+			local saved = CharacterController.applied[instance]
+			if not saved then
+				saved = {}
+				CharacterController.applied[instance] = saved
 			end
-			if humanoid[property] ~= value then
-				humanoid[property] = value
+			for property, value in pairs(desired[targetName]) do
+				if saved[property] == nil then
+					saved[property] = instance[property]
+				end
+				if instance[property] ~= value then
+					instance[property] = value
+				end
 			end
-		end
-		for property, original in pairs(saved) do
-			if desired[property] == nil then
-				humanoid[property] = original
-				saved[property] = nil
+			for property, original in pairs(saved) do
+				if desired[targetName][property] == nil then
+					instance[property] = original
+					saved[property] = nil
+				end
 			end
 		end
 	end
 
 	onCleanup(CharacterController.restoreAll)
+
+	local lineGlowState = {base = nil, lockedRoot = nil}
+
+	onCleanup(function()
+		local base = lineGlowState.base
+		lineGlowState.base = nil
+		lineGlowState.lockedRoot = nil
+		local _, _, rootPart = getCharacter()
+		if base and rootPart then
+			pcall(function()
+				rootPart.Anchored = false
+				rootPart.CFrame = base
+			end)
+		end
+	end)
 
 	local function removeJobsOf(owner)
 		for index = #jobQueue, 1, -1 do
@@ -8628,7 +8643,7 @@ function Framework.AddScript(Window, Gui)
 	addAction({
 		name = "Train", flag = "AutoTrain", chain = true, priority = 2, mode = "job", resources = {"character"},
 		canRun = function()
-			return getCharacter() ~= nil and not isTraining()
+			return getCharacter() ~= nil and not isTraining() and not FarmState.flags.LineGlowLock
 		end,
 		run = function(alive)
 			fireClientCommand("startTraining")
@@ -8652,6 +8667,69 @@ function Framework.AddScript(Window, Gui)
 		end,
 	})
 
+	local function lineGlowTarget()
+		local strip = resolve(Workspace, table.unpack(GameData.UserSpecified.LineGlowPath))
+		local _, humanoid, rootPart = getCharacter()
+		if not strip or not rootPart then
+			return nil
+		end
+		local standHeight = humanoid.HipHeight + rootPart.Size.Y / 2
+		if strip:IsA("BasePart") then
+			return strip.Position + Vector3.new(0, strip.Size.Y / 2 + standHeight, 0)
+		end
+		if strip:IsA("Model") then
+			return strip:GetPivot().Position + Vector3.new(0, standHeight, 0)
+		end
+		return nil
+	end
+
+	addAction({
+		name = "Line Glow Lock", flag = "LineGlowLock", chain = false, priority = 0, mode = "job", resources = {"character"},
+		canRun = function()
+			local _, _, rootPart = getCharacter()
+			return rootPart ~= nil and lineGlowState.lockedRoot ~= rootPart
+		end,
+		run = function(alive)
+			local _, _, rootPart = getCharacter()
+			if not rootPart then
+				return
+			end
+			local target = lineGlowTarget()
+			if not target then
+				notifyThrottled("lineglow_missing", "Line Glow", "Workspace.Map.Terrain.LineGlow.LineGlowStrip was not found", 10)
+				return
+			end
+			CharacterController.release("LineGlowLock")
+			if not lineGlowState.base then
+				lineGlowState.base = rootPart.CFrame
+			end
+			local reached = MovementEngine.moveTo(target, {alive = alive, method = "Teleport"})
+			local _, _, currentRoot = getCharacter()
+			if reached and currentRoot then
+				lineGlowState.lockedRoot = currentRoot
+				CharacterController.request("LineGlowLock", "Anchored", true, "RootPart")
+				FarmState.lastResult = "Locked at Line Glow"
+			end
+		end,
+		keepPosition = true,
+		timeout = 20,
+		onDisable = function()
+			CharacterController.release("LineGlowLock")
+			lineGlowState.lockedRoot = nil
+			local base = lineGlowState.base
+			lineGlowState.base = nil
+			if base then
+				submitJob({
+					owner = "LineGlowReturn", priority = PriorityManual, keepPosition = true, timeout = 20,
+					run = function(alive)
+						CharacterController.apply()
+						MovementEngine.moveTo(base.Position, {alive = alive, method = "Teleport"})
+					end,
+				})
+			end
+		end,
+	})
+
 	addAction({
 		name = "Launch", flag = "AutoLaunch", chain = true, priority = 3, mode = "direct", resources = {"remote"},
 		interval = function()
@@ -8661,8 +8739,7 @@ function Framework.AddScript(Window, Gui)
 			return liveData ~= nil
 		end,
 		run = function()
-			local rating = tonumber(FarmState.selections.LaunchRating)
-			recordResult("Launch", RemoteGate.call("Launch", rating))
+			recordResult("Launch", RemoteGate.call("Launch", LaunchRatingValue))
 		end,
 	})
 
@@ -9168,6 +9245,10 @@ function Framework.AddScript(Window, Gui)
 			if gameProcessed or not FarmState.flags.ClickDestination then
 				return
 			end
+			if FarmState.flags.LineGlowLock then
+				notifyThrottled("locked_click", "Click Destination", "Movement is locked by Line Glow Lock", 5)
+				return
+			end
 			local isMouse = input.UserInputType == Enum.UserInputType.MouseButton1
 			local isTouch = input.UserInputType == Enum.UserInputType.Touch
 			if not (isMouse or isTouch) then
@@ -9263,7 +9344,7 @@ function Framework.AddScript(Window, Gui)
 
 	local automationFlagNames = {
 		"AutoProgress", "AutoTrain", "AutoLaunch", "AutoPlaceBest", "AutoSpin", "AutoClaim", "AutoBuyGear", "AutoBuyFood",
-		"AutoBuyArmy", "AutoBuyPen", "AutoBubble", "ClickDestination",
+		"AutoBuyArmy", "AutoBuyPen", "AutoBubble", "ClickDestination", "LineGlowLock",
 	}
 
 	local function stopAll()
@@ -9388,13 +9469,8 @@ function Framework.AddScript(Window, Gui)
 		)
 		addToggle(
 			farmTab, "Auto Launch",
-			"Invokes Remotes.Func Launch with the rating below. Partially verified: values come from the spy log only, the server may reject it.",
+			"Invokes Remotes.Func Launch with rating 20. Partially verified: the spy log only shows 12 and 18, so the server may reject 20.",
 			"AutoLaunch", true
-		)
-		addDropdown(
-			farmTab, "Launch Rating",
-			"Rating argument sent with Launch. Only the two values seen in the spy log are offered.",
-			"LaunchRating", {"18", "12"}, "18"
 		)
 		addSlider(farmTab, "Launch Delay", "Seconds between launches. Never below the remote minimum interval.", "LaunchDelay", {1, 30}, 0.5, "s")
 		addToggle(farmTab, "Auto Place Best", "Fires PlaceBest when an unplaced animal can fill a slot or beats a placed one. Verified in Client.", "AutoPlaceBest", true)
@@ -9427,12 +9503,13 @@ function Framework.AddScript(Window, Gui)
 			{"HideOthers", "Hide Other Players", "Turns the game's HideOthers setting on (Client2 settings). Visual only."},
 		}) do
 			local category = entry[1]
-			table.insert(animationToggleObjects, animationTab:CreateToggle({
+			local animationToggle = animationTab:CreateToggle({
 				Name = entry[2], Description = entry[3], Flag = FlagPrefix .. "Anim" .. category, CurrentValue = false,
 				Callback = function(state)
 					FarmState.AnimSkip[category] = state == true
 				end,
-			}))
+			})
+			table.insert(animationToggleObjects, animationToggle)
 		end
 		local _, _, _, animationController = animationTab:CreateParagraph({Title = "Animation Status", Content = "No data"})
 		paragraphControllers.Animation = animationController
@@ -9456,6 +9533,11 @@ function Framework.AddScript(Window, Gui)
 			teleportTab, "Movement Method", "Click To Move walks, Teleport is instant, Tween glides at your current speed.",
 			"MovementMethod", {"Click To Move", "Teleport", "Tween"}, "Click To Move"
 		)
+		addToggle(
+			teleportTab, "Line Glow Lock",
+			"Teleports to Workspace.Map.Terrain.LineGlow.LineGlowStrip and anchors the character there. Turning it off unanchors and returns to the base position. Path supplied by you, not found in the files.",
+			"LineGlowLock", true
+		)
 		addToggle(teleportTab, "Click Destination", "When on, the next screen click or tap sets a destination. Ignores clicks on UI.", "ClickDestination", true)
 		addToggle(teleportTab, "Show Destination Marker", "Shows a marker until the move and its post-move delay finish.", "ShowMarker", false)
 		addToggle(teleportTab, "Use Pathfinding", "Click To Move follows PathfindingService waypoints.", "UsePathfinding", false)
@@ -9470,6 +9552,10 @@ function Framework.AddScript(Window, Gui)
 			Name = "Move To Selected", Description = "Submits a manual movement job to the selected destination.", Interact = "Move",
 			Callback = function()
 				if not debounced("move_selected", 1) then
+					return
+				end
+				if FarmState.flags.LineGlowLock then
+					notifyThrottled("locked_move", "Teleport", "Movement is locked by Line Glow Lock", 5)
 					return
 				end
 				local name = FarmState.selections.Destination
@@ -9573,7 +9659,6 @@ function Framework.AddScript(Window, Gui)
 	local function runSetup(label, setupFunction)
 		local ok, errorMessage = pcall(setupFunction)
 		if not ok then
-			setupFailed = true
 			pcall(function()
 				Gui:Notify({Title = "Setup Error: " .. label, Content = tostring(errorMessage), Duration = 6})
 			end)
