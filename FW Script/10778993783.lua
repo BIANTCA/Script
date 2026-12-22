@@ -8149,7 +8149,6 @@ function Framework.AddScript(Window, Gui)
 			SessionGameId = 10778993783,
 		}
 		GameData.UserSpecified = {LaunchRating = LaunchRatingValue, LineGlowPath = {"Map", "Terrain", "LineGlow", "LineGlowStrip"},
-			LaunchLinePath = {"Map", "Terrain", "LaunchLine"},
 		}
 		GameData.SettingKeys = {"Music", "Sfx", "Fx", "HideOthers", "HideAll", "Potato"}
 		GameData.Animations = {
@@ -8646,7 +8645,6 @@ function Framework.AddScript(Window, Gui)
 		name = "Train", flag = "AutoTrain", chain = true, priority = 2, mode = "job", resources = {"character"},
 		canRun = function()
 			return getCharacter() ~= nil and not isTraining() and not FarmState.flags.LineGlowLock
-				and not (FarmState.flags.AutoLaunch or FarmState.flags.AutoProgress)
 		end,
 		run = function(alive)
 			fireClientCommand("startTraining")
@@ -8735,35 +8733,6 @@ function Framework.AddScript(Window, Gui)
 				})
 			end
 		end,
-	})
-
-	addAction({
-		name = "Launch Position", flag = "AutoLaunch", chain = true, priority = 1, mode = "job", resources = {"character"},
-		canRun = function()
-			if FarmState.flags.LineGlowLock then
-				return false
-			end
-			local _, _, rootPart = getCharacter()
-			local target = standPosition(GameData.UserSpecified.LaunchLinePath)
-			if not rootPart then
-				return false
-			end
-			if not target then
-				notifyThrottled("launchline_missing", "Auto Launch", "Workspace.Map.Terrain.LaunchLine was not found", 15)
-				return false
-			end
-			return horizontalDistance(rootPart.Position, target) > 6
-		end,
-		run = function(alive)
-			local target = standPosition(GameData.UserSpecified.LaunchLinePath)
-			if target and alive() then
-				if MovementEngine.moveTo(target, {alive = alive, method = "Teleport"}) then
-					FarmState.lastResult = "Teleported to LaunchLine"
-				end
-			end
-		end,
-		keepPosition = true,
-		timeout = 20,
 	})
 
 	addAction({
@@ -9505,7 +9474,7 @@ function Framework.AddScript(Window, Gui)
 		)
 		addToggle(
 			farmTab, "Auto Launch",
-			"Teleports to Workspace.Map.Terrain.LaunchLine (path supplied by you), then invokes Remotes.Func Launch with rating 20. Takes priority over Auto Train. Partially verified: the spy log only shows 12 and 18, so the server may reject 20.",
+			"Stand at the edge of the launch zone before turning this on. Invokes Remotes.Func Launch with rating 20. Partially verified: the spy log only shows 12 and 18, so the server may reject 20.",
 			"AutoLaunch", true
 		)
 		addSlider(farmTab, "Launch Delay", "Seconds between launches. Never below the remote minimum interval.", "LaunchDelay", {1, 30}, 0.5, "s")
