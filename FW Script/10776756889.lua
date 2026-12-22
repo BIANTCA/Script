@@ -96,6 +96,9 @@ function Framework.AddScript(Window, Gui)
 		SelectedTarget = "Sword Shop",
 		SellKeepRare = true,
 		StrikesPerMinute = 8,
+		LeaveAfterStrike = true,
+		LeaveDelay = 1,
+		TeleportBaseOnLeave = true,
 		EquipInterval = 30,
 		SellInterval = 20,
 		Stop = 0
@@ -23072,7 +23075,7 @@ function Framework.AddScript(Window, Gui)
 	local Pending = {}
 	local Status = {
 		Field = "Idle", Train = "Idle", Strike = "Idle", Job = "Idle", Movement = "Idle", Sword = "Idle",
-		LastStrike = "None", Bubble = nil, LastError = "None", Queue = 0
+		LastStrike = "None", LeaveAt = nil, Bubble = nil, LastError = "None", Queue = 0
 	}
 	local Bubbles = {}
 	local QuestSnapshot = nil
@@ -23756,6 +23759,28 @@ function Framework.AddScript(Window, Gui)
 		end, 4, job)
 	end
 
+	function Jobs.leaveAfterStrike(job)
+		if getAttr("FieldMode") ~= nil then
+			RemoteGate.wait("FieldLeave")
+			RemoteGate.send("FieldLeave")
+			waitFor(function()
+				return getAttr("FieldMode") == nil
+			end, 4, job)
+		end
+		if job.cancelled or not FarmState.TeleportBaseOnLeave then
+			return
+		end
+		local center = plotArea()
+		if not center then
+			return
+		end
+		task.wait(1.5)
+		local _, _, root = getCharacter()
+		if root and getAttr("FieldMode") == nil and (root.Position - center).Magnitude > 80 then
+			MovementEngine.moveTo(center + Vector3.new(0, 3, 0), job, 8, "Teleport")
+		end
+	end
+
 	local Modes = {clock = 0, current = "Train"}
 
 	function Modes.desired()
@@ -23794,6 +23819,18 @@ function Framework.AddScript(Window, Gui)
 		local inTrain = getAttr("Training") == true
 		if inField and inTrain then
 			ActionSequencer.submit({name = "EmergencyLeaveTrain", priority = Priority.Emergency, restore = false, run = Jobs.leaveTrain})
+			return
+		end
+		if Status.LeaveAt and FarmState.LeaveAfterStrike then
+			if inField and os.clock() >= Status.LeaveAt then
+				Status.LeaveAt = nil
+				ActionSequencer.submit({name = "LeaveAfterStrike", priority = Priority.Emergency, restore = false, run = Jobs.leaveAfterStrike})
+				return
+			elseif not inField then
+				Status.LeaveAt = nil
+			end
+		end
+		if ActionSequencer.current and ActionSequencer.current.name == "LeaveAfterStrike" then
 			return
 		end
 		if effective("AutoSword") and not inField then
@@ -23892,6 +23929,9 @@ function Framework.AddScript(Window, Gui)
 		if ok then
 			Pending[id] = os.clock()
 			table.insert(strikeStamps, os.clock())
+			if FarmState.LeaveAfterStrike and not Status.LeaveAt then
+				Status.LeaveAt = os.clock() + FarmState.LeaveDelay
+			end
 			Status.Strike = "Striking " .. tostring(id)
 		end
 	end
@@ -24170,6 +24210,9 @@ function Framework.AddScript(Window, Gui)
 	toggle(farmTab, "Auto Strike", "Strikes open animals inside your reach while in the field.", "hg_auto_strike", "AutoStrike", true)
 	dropdown(farmTab, "Minimum Rarity", "Animals below this rarity are ignored.", "hg_min_rarity", "MinRarity", RarityOptions, "Common")
 	dropdown(farmTab, "Target Priority", "Nearest picks the closest animal, Highest Rarity the rarest.", "hg_target_priority", "TargetPriority", TargetPriorities, "Highest Rarity")
+	toggle(farmTab, "Leave Field After Strike", "Leaves the field shortly after a strike is sent, then re-enters if Auto Enter Field is on.", "hg_leave_after", "LeaveAfterStrike", true)
+	slider(farmTab, "Leave Delay", "Seconds between the strike and leaving the field.", "hg_leave_delay", "LeaveDelay", {0.5, 10}, 0.5, 1, "s")
+	toggle(farmTab, "Teleport To Base On Leave", "Teleports to your pen if the game did not already send you home after leaving.", "hg_tp_base_leave", "TeleportBaseOnLeave", true)
 	slider(farmTab, "Edge Safety", "Studs kept inside your reach edge before striking.", "hg_edge_safety", "EdgeSafety", {0, 20}, 0.5, 2, " studs")
 	slider(farmTab, "Max Strikes Per Minute", "Client limit is 8 per minute (inferred server limit).", "hg_strikes_pm", "StrikesPerMinute", {1, 30}, 1, 8)
 	slider(farmTab, "Mob Timeout", "Seconds to wait for a strike result before retrying.", "hg_mob_timeout", "MobTimeout", {1, 10}, 0.5, 2, "s")
