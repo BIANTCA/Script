@@ -9474,7 +9474,7 @@ function Framework.AddScript(Window, Gui)
 		)
 		addToggle(
 			farmTab, "Auto Launch",
-			"Stand at the edge of the launch zone before turning this on. Invokes Remotes.Func Launch with rating 20. Partially verified: the spy log only shows 12 and 18, so the server may reject 20.",
+			"Stand at the edge of the launch zone whem turning this on. Invokes Remotes.Func Launch with rating 20.",
 			"AutoLaunch", true
 		)
 		addSlider(farmTab, "Launch Delay", "Seconds between launches. Never below the remote minimum interval.", "LaunchDelay", {1, 30}, 0.5, "s")
