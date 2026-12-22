@@ -65,7 +65,7 @@ function Framework.AddScript(Window, Gui)
 	local FarmState = {
 		AutoProgress = false,
 		AutoField = false,
-		AutoStrike = false,
+		AutoStrike = true,
 		AutoTrain = false,
 		AutoTrainBuy = false,
 		AutoBoost = false,
@@ -78,7 +78,7 @@ function Framework.AddScript(Window, Gui)
 		AntiAfk = false,
 		SkipFilms = false,
 		ModeSlice = 60,
-		TargetPriority = "Nearest",
+		TargetPriority = "Highest Rarity",
 		MinRarity = "Common",
 		EdgeSafety = 2,
 		StrikeInterval = 0.5,
@@ -24167,9 +24167,9 @@ function Framework.AddScript(Window, Gui)
 	local _, _, _, farmParagraph = farmTab:CreateParagraph({Title = "Farm Status", Content = "No data"})
 	farmTab:CreateSection({Name = "Field Hunting", Description = "Enter the field and strike walking animals"})
 	toggle(farmTab, "Auto Enter Field", "Walks to the field zone and enters it when you own a sword.", "hg_auto_field", "AutoField")
-	toggle(farmTab, "Auto Strike", "Strikes open animals inside your reach while in the field.", "hg_auto_strike", "AutoStrike")
+	toggle(farmTab, "Auto Strike", "Strikes open animals inside your reach while in the field.", "hg_auto_strike", "AutoStrike", true)
 	dropdown(farmTab, "Minimum Rarity", "Animals below this rarity are ignored.", "hg_min_rarity", "MinRarity", RarityOptions, "Common")
-	dropdown(farmTab, "Target Priority", "Nearest picks the closest animal, Highest Rarity the rarest.", "hg_target_priority", "TargetPriority", TargetPriorities, "Nearest")
+	dropdown(farmTab, "Target Priority", "Nearest picks the closest animal, Highest Rarity the rarest.", "hg_target_priority", "TargetPriority", TargetPriorities, "Highest Rarity")
 	slider(farmTab, "Edge Safety", "Studs kept inside your reach edge before striking.", "hg_edge_safety", "EdgeSafety", {0, 20}, 0.5, 2, " studs")
 	slider(farmTab, "Max Strikes Per Minute", "Client limit is 8 per minute (inferred server limit).", "hg_strikes_pm", "StrikesPerMinute", {1, 30}, 1, 8)
 	slider(farmTab, "Mob Timeout", "Seconds to wait for a strike result before retrying.", "hg_mob_timeout", "MobTimeout", {1, 10}, 0.5, 2, "s")
