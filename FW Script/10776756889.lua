@@ -23758,6 +23758,19 @@ function Framework.AddScript(Window, Gui)
 		end, 4, job)
 	end
 
+	local function strikeCooldown()
+		local now = os.clock()
+		for index = #strikeStamps, 1, -1 do
+			if now - strikeStamps[index] > 60 then
+				table.remove(strikeStamps, index)
+			end
+		end
+		if #strikeStamps >= FarmState.StrikesPerMinute then
+			return math.max(0, strikeStamps[1] + 60 - now)
+		end
+		return 0
+	end
+
 	function Jobs.leaveAfterStrike(job)
 		if getAttr("FieldMode") ~= nil then
 			RemoteGate.wait("FieldLeave")
@@ -23785,6 +23798,9 @@ function Framework.AddScript(Window, Gui)
 	function Modes.desired()
 		local wantTrain = effective("AutoTrain")
 		local wantField = effective("AutoField")
+		if wantField and effective("AutoStrike") and strikeCooldown() > 0 then
+			wantField = false
+		end
 		local hasSword = type(getAttr("Sword")) == "number" and getAttr("Sword") >= 1
 		if wantField and not hasSword then
 			wantField = false
@@ -23829,7 +23845,11 @@ function Framework.AddScript(Window, Gui)
 				Status.LeaveAt = nil
 			end
 		end
-		if ActionSequencer.current and ActionSequencer.current.name == "LeaveAfterStrike" then
+		if ActionSequencer.current and (ActionSequencer.current.name == "LeaveAfterStrike" or ActionSequencer.current.name == "LeaveForCooldown") then
+			return
+		end
+		if inField and effective("AutoField") and effective("AutoStrike") and strikeCooldown() > 0 then
+			ActionSequencer.submit({name = "LeaveForCooldown", priority = Priority.Emergency, restore = false, run = Jobs.leaveAfterStrike})
 			return
 		end
 		if effective("AutoSword") and not inField then
