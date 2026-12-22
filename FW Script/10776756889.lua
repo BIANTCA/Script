@@ -76,16 +76,15 @@ function Framework.AddScript(Window, Gui)
 		AutoQuest = false,
 		AutoOffline = false,
 		AntiAfk = false,
-		SkipFilms = false,
+		SkipFilms = true,
 		ModeSlice = 60,
 		TargetPriority = "Highest Rarity",
 		MinRarity = "Common",
 		EdgeSafety = 2,
 		StrikeInterval = 0.5,
 		MobTimeout = 2,
-		StartingStage = 1,
 		LoopLastStage = true,
-		MovementMethod = "Click To Move",
+		MovementMethod = "Teleport",
 		ClickDestination = false,
 		ShowMarker = true,
 		UsePathfinding = false,
@@ -23868,6 +23867,7 @@ function Framework.AddScript(Window, Gui)
 
 	local function pickStrikeTarget()
 		local now = serverNow()
+		local ahead = now + 0.25
 		local _, _, root = getCharacter()
 		local range = tonumber(getAttr("Range")) or 0
 		local edge = Formulas.reachEdge(range)
@@ -23875,26 +23875,27 @@ function Framework.AddScript(Window, Gui)
 		if getAttr("FieldMode") ~= nil and zoneEdge then
 			edge = math.min(edge, zoneEdge)
 		end
+		local limit = edge - FarmState.EdgeSafety
+		local fieldStage = tonumber(getAttr("FieldStage"))
 		local minIndex = rarityIndex[FarmState.MinRarity] or 1
 		local best, bestScore = nil, -math.huge
 		for id, walker in pairs(Herd) do
-			local pendingAt = Pending[id]
-			if (not pendingAt or os.clock() - pendingAt > FarmState.MobTimeout) and walker.Stage >= FarmState.StartingStage then
-				local tier = Formulas.tier(walker.Stage, walker.Slot)
-				local index = rarityIndex[tier] or 1
-				if index >= minIndex and Formulas.inOpen(walker, now) then
-					local position = Formulas.walkerPosition(walker, now)
-					if position and position.Z < edge - FarmState.EdgeSafety then
-						local distance = root and (position - root.Position).Magnitude or 0
-						local score
-						if FarmState.TargetPriority == "Highest Rarity" then
-							score = index * 100000 - distance
-						else
-							score = -distance
-						end
-						if score > bestScore then
-							best, bestScore = id, score
-						end
+			local tier = Formulas.tier(walker.Stage, walker.Slot)
+			local index = rarityIndex[tier] or 1
+			if index >= minIndex and Formulas.inOpen(walker, now) and Formulas.inOpen(walker, ahead) then
+				local position = Formulas.walkerPosition(walker, now)
+				local future = Formulas.walkerPosition(walker, ahead)
+				if position and future and position.Z < limit and future.Z < limit then
+					local distance = root and (position - root.Position).Magnitude or 0
+					local score = -distance
+					if FarmState.TargetPriority == "Highest Rarity" then
+						score = index * 100000 - distance
+					end
+					if fieldStage and walker.Stage == fieldStage then
+						score += 1e9
+					end
+					if score > bestScore then
+						best, bestScore = id, score
 					end
 				end
 			end
@@ -23907,7 +23908,20 @@ function Framework.AddScript(Window, Gui)
 			Status.Strike = "Idle"
 			return
 		end
+		if Status.Field == "Denied" or Status.Field == "Home" then
+			Status.Strike = "Waiting for field"
+			return
+		end
 		local now = os.clock()
+		for id, sentAt in pairs(Pending) do
+			if now - sentAt > FarmState.MobTimeout then
+				Pending[id] = nil
+			end
+		end
+		if next(Pending) ~= nil then
+			Status.Strike = "Waiting for result"
+			return
+		end
 		for index = #strikeStamps, 1, -1 do
 			if now - strikeStamps[index] > 60 then
 				table.remove(strikeStamps, index)
@@ -24191,7 +24205,6 @@ function Framework.AddScript(Window, Gui)
 	local trainTab = Window:CreateTab("Training", 4483362458)
 	local progressTab = Window:CreateTab("Progress", 4483362458)
 	local shopTab = Window:CreateTab("Shop And Pets", 4483362458)
-	local stagesTab = Window:CreateTab("Stages", 4483362458)
 	local animTab = Window:CreateTab("Animations", 4483362458)
 	local teleportTab = Window:CreateTab("Teleport", 4483362458)
 	local utilsTab = Window:CreateTab("Utils", 4483362458)
@@ -24254,16 +24267,9 @@ function Framework.AddScript(Window, Gui)
 	toggle(shopTab, "Keep Rare Animals", "Skips mutated, large or mystery animals when selling.", "hg_sell_keep_rare", "SellKeepRare", true)
 	slider(shopTab, "Sell Interval", "Seconds between sell passes.", "hg_sell_interval", "SellInterval", {5, 300}, 5, 20, "s")
 
-	stagesTab:CreateSection({Name = "Field Lanes", Description = "Stages are reached by Range"})
-	local _, _, _, stageParagraph = stagesTab:CreateParagraph({Title = "Stage Status", Content = "No data"})
-	slider(stagesTab, "Starting Stage", "Animals on lower stages are ignored.", "hg_start_stage", "StartingStage", {1, 18}, 1, 1)
-	unverifiedToggle(stagesTab, "Auto Stage", "hg_auto_stage", "No stage clear remote was found.")
-	unverifiedToggle(stagesTab, "Auto Advance", "hg_auto_advance", "No stage advance remote was found.")
-	unverifiedToggle(stagesTab, "Kill All Mobs", "hg_kill_all", "Auto Strike covers striking; no separate action exists.")
-
 	animTab:CreateSection({Name = "Skip", Description = "Only verified mechanics"})
 	local _, _, _, animParagraph = animTab:CreateParagraph({Title = "Animation Status", Content = "Idle"})
-	toggle(animTab, "Skip Strike Films", "Fast forwards catch films when the skip screen appears. The server still enforces a 3 second minimum.", "hg_skip_films", "SkipFilms")
+	toggle(animTab, "Skip Strike Films", "Fast forwards catch films when the skip screen appears. The server still enforces a 3 second minimum.", "hg_skip_films", "SkipFilms", true)
 	dropdown(animTab, "Skip Method", "Fast Forward Film Clock raises the film clock rate.", "hg_skip_method", "SkipMethod", SkipMethods, "Fast Forward Film Clock")
 	animTab:CreateButton({Name = "Restore Animations", Description = "Restores the film clock rate and sound immediately.", Interact = "Restore", Callback = function()
 		AnimationSkipEngine.restore()
@@ -24271,7 +24277,7 @@ function Framework.AddScript(Window, Gui)
 	end})
 
 	teleportTab:CreateSection({Name = "Movement", Description = "How the character travels"})
-	dropdown(teleportTab, "Movement Method", "Click To Move walks, Teleport jumps, Tween glides.", "hg_move_method", "MovementMethod", MovementMethods, "Click To Move")
+	dropdown(teleportTab, "Movement Method", "Click To Move walks, Teleport jumps, Tween glides.", "hg_move_method", "MovementMethod", MovementMethods, "Teleport")
 	toggle(teleportTab, "Click Destination", "Click the ground to move there with the selected method.", "hg_click_dest", "ClickDestination", false)
 	toggle(teleportTab, "Show Destination Marker", "Shows a marker at the destination while moving.", "hg_show_marker", "ShowMarker", true)
 	toggle(teleportTab, "Use Pathfinding", "Applies to Click To Move only.", "hg_pathfinding", "UsePathfinding")
@@ -24461,12 +24467,6 @@ function Framework.AddScript(Window, Gui)
 			.. "\nLast error: " .. Status.LastError
 	end
 
-	local function stageText()
-		local range = tonumber(getAttr("Range")) or 0
-		local edge = Formulas.reachEdge(range)
-		return "Reachable stage: " .. Formulas.stageAt(edge - 0.01) .. "\nReach edge: " .. formatNumber(edge) .. "\nStarting stage filter: " .. FarmState.StartingStage .. "\nMin rarity: " .. FarmState.MinRarity
-	end
-
 	local function interval(value)
 		return function()
 			return value
@@ -24489,7 +24489,6 @@ function Framework.AddScript(Window, Gui)
 	setLoop("StatusPanels", true, interval(1), function()
 		setParagraph(farmParagraph, farmText())
 		setParagraph(goalParagraph, goalText())
-		setParagraph(stageParagraph, stageText())
 		setParagraph(animParagraph, "Film skip active: " .. tostring(AnimationSkipEngine.active) .. "\nFilm screen present: " .. tostring(LocalPlayer:FindFirstChildOfClass("PlayerGui") ~= nil and LocalPlayer:FindFirstChildOfClass("PlayerGui"):FindFirstChild("FilmSkip") ~= nil))
 	end)
 
@@ -24511,7 +24510,7 @@ function Framework.AddScript(Window, Gui)
 		end
 	end)
 
-	Handle.Tabs = {statsTab, farmTab, trainTab, progressTab, shopTab, stagesTab, animTab, teleportTab, utilsTab, experimentalTab}
+	Handle.Tabs = {statsTab, farmTab, trainTab, progressTab, shopTab, animTab, teleportTab, utilsTab, experimentalTab}
 	Handle.Tab = farmTab
 
 	return Handle
