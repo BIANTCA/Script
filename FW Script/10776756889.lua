@@ -94,7 +94,7 @@ function Framework.AddScript(Window, Gui)
 		SkipMethod = "Fast Forward Film Clock",
 		SelectedTarget = "Sword Shop",
 		SellKeepRare = true,
-		StrikesPerMinute = 8,
+		StrikesPerMinute = 15,
 		LeaveAfterStrike = true,
 		LeaveDelay = 1,
 		TeleportBaseOnLeave = true,
@@ -24224,12 +24224,7 @@ function Framework.AddScript(Window, Gui)
 	dropdown(farmTab, "Minimum Rarity", "Animals below this rarity are ignored.", "hg_min_rarity", "MinRarity", RarityOptions, "Common")
 	dropdown(farmTab, "Target Priority", "Nearest picks the closest animal, Highest Rarity the rarest.", "hg_target_priority", "TargetPriority", TargetPriorities, "Highest Rarity")
 	toggle(farmTab, "Leave Field After Strike", "Leaves the field shortly after a strike is sent, then re-enters if Auto Enter Field is on.", "hg_leave_after", "LeaveAfterStrike", true)
-	slider(farmTab, "Leave Delay", "Seconds between the strike and leaving the field.", "hg_leave_delay", "LeaveDelay", {0.5, 10}, 0.5, 1, "s")
 	toggle(farmTab, "Teleport To Base On Leave", "Teleports to your pen if the game did not already send you home after leaving.", "hg_tp_base_leave", "TeleportBaseOnLeave", true)
-	slider(farmTab, "Edge Safety", "Studs kept inside your reach edge before striking.", "hg_edge_safety", "EdgeSafety", {0, 20}, 0.5, 2, " studs")
-	slider(farmTab, "Max Strikes Per Minute", "Client limit is 8 per minute (inferred server limit).", "hg_strikes_pm", "StrikesPerMinute", {1, 30}, 1, 8)
-	slider(farmTab, "Mob Timeout", "Seconds to wait for a strike result before retrying.", "hg_mob_timeout", "MobTimeout", {1, 10}, 0.5, 2, "s")
-	slider(farmTab, "Mode Slice", "Seconds spent in each mode when training and field are both on.", "hg_mode_slice", "ModeSlice", {20, 600}, 10, 60, "s")
 
 	trainTab:CreateSection({Name = "Training", Description = "Training station income"})
 	toggle(trainTab, "Auto Train", "Walks to your station and starts training.", "hg_auto_train", "AutoTrain")
