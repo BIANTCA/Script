@@ -23928,9 +23928,15 @@ function Framework.AddScript(Window, Gui)
 			end
 		end
 		if #strikeStamps >= FarmState.StrikesPerMinute then
-			Status.Strike = "Waiting for rate limit"
+			local remaining = math.max(0, math.ceil(strikeStamps[1] + 60 - now))
+			Status.Strike = "Waiting for rate limit (" .. remaining .. "s)"
+			if not Status.RateNotified then
+				Status.RateNotified = true
+				notify("Strike", "Waiting for rate limit. Ready in " .. remaining .. " seconds", math.max(2, remaining))
+			end
 			return
 		end
+		Status.RateNotified = nil
 		if not RemoteGate.ready("Strike") then
 			return
 		end
