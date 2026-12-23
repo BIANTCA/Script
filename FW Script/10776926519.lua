@@ -43,12 +43,14 @@ function Framework.AddScript(Window, Gui)
 		inGroup = nil,
 		lastNotice = "None",
 		currentAction = "Idle",
-		status = "Idle"
+		status = "Idle",
+		perfectThrows = 0
 	}
 
 	local StatsState = { dirty = true, leaderstats = nil, statConnections = {} }
 	local PlotState = { plotsFolder = nil, plot = nil }
 	local PlotPoll = { folderResolved = false }
+	local HookState = { installed = false, original = nil }
 
 	local GameData = {}
 
@@ -289,6 +291,15 @@ function Framework.AddScript(Window, Gui)
 	end
 
 	GameData.Inferred = {}
+
+	GameData.Meter = {
+		gui = "HeroThrowGui",
+		path = { "Meter", "Body", "Marker", "TextLabel" },
+		perfectScore = "+20",
+		perfect = 0.92,
+		maxPower = 1,
+		speed = 0.7
+	}
 
 	GameData.RarityOrder = {
 		"Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Secret",
@@ -716,6 +727,7 @@ function Framework.AddScript(Window, Gui)
 	local ChainActions = {
 		Tutorial = true,
 		Throw = true,
+		BestPlace = true,
 		PlaceHeroes = true,
 		BagBuy = true,
 		BuyFood = true,
@@ -772,6 +784,15 @@ function Framework.AddScript(Window, Gui)
 			pcall(fn)
 		end
 		table.clear(cleanups)
+		if HookState.installed == true and HookState.original ~= nil then
+			pcall(function()
+				if type(hookmetamethod) == "function" then
+					hookmetamethod(game, "__namecall", HookState.original)
+				end
+			end)
+			HookState.installed = false
+			HookState.original = nil
+		end
 		Sequencer.running = nil
 		FarmState.currentAction = "Idle"
 	end
@@ -915,6 +936,64 @@ function Framework.AddScript(Window, Gui)
 				end
 			end))
 		end
+	end)
+
+	local function installPerfectThrowHook()
+		if HookState.installed == true then
+			return true
+		end
+		local okCheck, hasHook = pcall(function()
+			return type(hookmetamethod) == "function"
+		end)
+		if okCheck ~= true or hasHook ~= true then
+			return false
+		end
+		local activeOriginal = nil
+		local okInstall, original = pcall(function()
+			return hookmetamethod(game, "__namecall", function(self, ...)
+				if FarmState.flags.autoPerfectThrow == true then
+					local throwInstance = RemoteSchema.Throw.instance
+					if throwInstance ~= nil and self == throwInstance then
+						local method = nil
+						local okMethod, currentMethod = pcall(function()
+							if type(getnamecallmethod) == "function" then
+								return getnamecallmethod()
+							end
+							return nil
+						end)
+						if okMethod == true then
+							method = currentMethod
+						end
+						if method == nil or method == "InvokeServer" then
+							local args = table.pack(...)
+							if args.n >= 1 and type(args[1]) == "number" and args[1] < GameData.Meter.maxPower then
+								args[1] = GameData.Meter.maxPower
+								FarmState.perfectThrows = FarmState.perfectThrows + 1
+								if activeOriginal ~= nil then
+									return activeOriginal(self, table.unpack(args, 1, args.n))
+								end
+							end
+						end
+					end
+				end
+				if activeOriginal ~= nil then
+					return activeOriginal(self, ...)
+				end
+				return nil
+			end)
+		end)
+		if okInstall == true and type(original) == "function" then
+			HookState.original = original
+			activeOriginal = original
+			HookState.installed = true
+			notifyOnce("Auto Perfect Throw hook active: every throw is sent with maximum power.", "hookok")
+			return true
+		end
+		return false
+	end
+
+	task.spawn(function()
+		installPerfectThrowHook()
 	end)
 
 	function Stats.attachLeaderstats(leaderstats)
@@ -1777,6 +1856,89 @@ function Framework.AddScript(Window, Gui)
 		return false
 	end
 
+	local function placeBackpackBest(job)
+		local plot = refreshPlot()
+		local origin = getPlotOrigin(plot)
+		if plot == nil or origin == nil then
+			return 0
+		end
+		local char, humanoid = getCharacter()
+		if char == nil then
+			return 0
+		end
+		local tools = backpackHeroTools()
+		if #tools == 0 then
+			return 0
+		end
+		local heroes = {}
+		local eggs = {}
+		for _, tool in ipairs(tools) do
+			if tool:GetAttribute("EggId") ~= nil then
+				table.insert(eggs, tool)
+			else
+				table.insert(heroes, tool)
+			end
+		end
+		table.sort(heroes, function(a, b)
+			local heroA = GameData.Roster.find(a.Name)
+			local heroB = GameData.Roster.find(b.Name)
+			local rarityA = heroA ~= nil and heroA.rarity or 0
+			local rarityB = heroB ~= nil and heroB.rarity or 0
+			return rarityA > rarityB
+		end)
+		local ordered = {}
+		for _, tool in ipairs(heroes) do
+			table.insert(ordered, tool)
+		end
+		for _, tool in ipairs(eggs) do
+			table.insert(ordered, tool)
+		end
+		local depth = plot:GetAttribute("Depth") or 48
+		local maxRowZ = math.max(8, depth - 8)
+		local placed = 0
+		for _, tool in ipairs(ordered) do
+			if job ~= nil and job.cancelled == true then
+				break
+			end
+			if shuttingDown == true then
+				break
+			end
+			local isEgg = tool:GetAttribute("EggId") ~= nil
+			if plotPenHasSpace(plot, isEgg) then
+				local char2, humanoid2 = getCharacter()
+				if char2 == nil then
+					break
+				end
+				local offsetX = ((placed % 5) - 2) * 8
+				local rowZ = 8 + (placed // 5) * 8
+				if rowZ > maxRowZ then
+					rowZ = maxRowZ
+				end
+				local placeTarget = Vector3.new(origin.X + offsetX, GameData.Throw.TOP, origin.Z - rowZ)
+				pcall(function()
+					humanoid2:EquipTool(tool)
+				end)
+				task.wait(0.3)
+				local ok = fireRemote("Place", tool, placeTarget)
+				if ok == true then
+					placed = placed + 1
+					task.wait(1.1)
+				else
+					pcall(function()
+						humanoid2:UnequipTools()
+					end)
+					break
+				end
+			else
+				break
+			end
+		end
+		if placed > 0 then
+			notify(placed .. " heroes or eggs placed in the pen.", "place")
+		end
+		return placed
+	end
+
 	function Actions.Tutorial(job)
 		local player = Svc.Players.LocalPlayer
 		local stepValue = player:GetAttribute("Tutorial")
@@ -1911,52 +2073,14 @@ function Framework.AddScript(Window, Gui)
 		waitForAttribute(job, function()
 			return player:GetAttribute("HudMode") == nil
 		end, 90)
+		if isEnabled("BestPlace") == true and job.cancelled ~= true then
+			FarmState.currentAction = "Placing caught heroes"
+			placeBackpackBest(job)
+		end
 	end
 
 	function Actions.PlaceHeroes(job)
-		local plot = refreshPlot()
-		local origin = getPlotOrigin(plot)
-		if plot == nil or origin == nil then
-			return
-		end
-		local char, humanoid = getCharacter()
-		if char == nil then
-			return
-		end
-		local tools = backpackHeroTools()
-		local placed = 0
-		for _, tool in ipairs(tools) do
-			if job.cancelled == true or shuttingDown == true then
-				break
-			end
-			local isEgg = tool:GetAttribute("EggId") ~= nil
-			if plotPenHasSpace(plot, isEgg) then
-				local char2, humanoid2 = getCharacter()
-				if char2 == nil then
-					break
-				end
-				pcall(function()
-					humanoid2:EquipTool(tool)
-				end)
-				task.wait(0.3)
-				local placeTarget = Vector3.new(origin.X, GameData.Throw.TOP, origin.Z - 14)
-				local ok = fireRemote("Place", tool, placeTarget)
-				if ok == true then
-					placed = placed + 1
-					task.wait(1.1)
-				else
-					pcall(function()
-						humanoid2:UnequipTools()
-					end)
-					break
-				end
-			else
-				break
-			end
-		end
-		if placed > 0 then
-			notify(placed .. " heroes or eggs placed in the pen.", "place")
-		end
+		placeBackpackBest(job)
 	end
 
 	function Actions.BagBuy(job)
@@ -2417,6 +2541,57 @@ function Framework.AddScript(Window, Gui)
 		end)
 	end
 
+	do
+		local meterLabel = nil
+		local lastClickAt = 0
+		setLoop("PerfectThrowWatch", function()
+			return FarmState.flags.autoPerfectThrow == true and HookState.installed ~= true
+		end, function()
+			return 0.05
+		end, function()
+			if meterLabel == nil or meterLabel.Parent == nil then
+				local playerGui = Svc.Players.LocalPlayer:FindFirstChild("PlayerGui")
+				if playerGui == nil then
+					return
+				end
+				local throwGui = playerGui:FindFirstChild(GameData.Meter.gui)
+				if throwGui == nil then
+					return
+				end
+				meterLabel = resolve(throwGui, 0, GameData.Meter.path[1], GameData.Meter.path[2], GameData.Meter.path[3], GameData.Meter.path[4])
+				return
+			end
+			local okText, text = pcall(function()
+				return meterLabel.Text
+			end)
+			if okText ~= true or text ~= GameData.Meter.perfectScore then
+				return
+			end
+			local now = os.clock()
+			if now - lastClickAt < 2 then
+				return
+			end
+			lastClickAt = now
+			local okVirtualUser, VirtualUser = pcall(function()
+				return VirtualUser
+			end)
+			if okVirtualUser ~= true or VirtualUser == nil or type(VirtualUser.CaptureController) ~= "function" then
+				notifyOnce("Auto Perfect Throw needs VirtualUser for the fallback click on this executor.", "perfvu")
+				return
+			end
+			suppressClickUntil = os.clock() + 1
+			pcall(function()
+				VirtualUser:CaptureController()
+			end)
+			if type(VirtualUser.ClickButton) == "function" then
+				pcall(function()
+					VirtualUser:ClickButton(0, 0)
+				end)
+			end
+			FarmState.perfectThrows = FarmState.perfectThrows + 1
+		end)
+	end
+
 	local tabApiLabel = nil
 
 	local function createTab(name)
@@ -2642,8 +2817,30 @@ function Framework.AddScript(Window, Gui)
 			end
 		})
 		makeToggle(tab, {
+			name = "Auto Perfect Throw",
+			description = "Sends every throw with maximum power (1.0), the exact value the game itself sends for a lucky throw, so each throw lands in the perfect zone for the +20 bonus. Uses a namecall hook on the game's own Throw call when your executor supports it, otherwise it clicks at the moment the meter shows +20.",
+			flag = "HT_AutoPerfectThrow",
+			current = true,
+			stopAll = true,
+			defaultOn = true,
+			callback = function(state)
+				FarmState.flags.autoPerfectThrow = state == true
+			end
+		})
+		makeToggle(tab, {
+			name = "Auto Best Place",
+			description = "Right after each throw sequence ends, places the caught heroes into your pen best first: highest rarity heroes first, then eggs. Placement positions spread across the pen using the game's own pen bounds.",
+			flag = "HT_AutoBestPlace",
+			current = true,
+			stopAll = true,
+			defaultOn = true,
+			callback = function(state)
+				FarmState.flags.BestPlace = state == true
+			end
+		})
+		makeToggle(tab, {
 			name = "Auto Place Heroes",
-			description = "Equips hero and egg tools from the backpack and places them in your pen with the game Place remote. Stops when the pen is full.",
+			description = "Equips hero and egg tools from the backpack and places them in your pen best first with the game Place remote. Stops when the pen is full.",
 			flag = "HT_AutoPlace",
 			current = false,
 			stopAll = true,
@@ -3062,7 +3259,7 @@ function Framework.AddScript(Window, Gui)
 		local player = Svc.Players.LocalPlayer
 		if paragraphs.FarmStatus ~= nil then
 			local running = {}
-			local names = { "AutoProgress", "Train", "Throw", "PlaceHeroes", "BagBuy", "SellHeroes", "EquipBest", "BuyFood", "SelectFood", "Expand", "Tutorial", "ClaimRewards", "antiAFK" }
+			local names = { "AutoProgress", "Train", "Throw", "BestPlace", "PlaceHeroes", "BagBuy", "SellHeroes", "EquipBest", "BuyFood", "SelectFood", "Expand", "Tutorial", "ClaimRewards", "autoPerfectThrow", "antiAFK" }
 			for _, name in ipairs(names) do
 				if FarmState.flags[name] == true then
 					table.insert(running, name)
@@ -3078,6 +3275,7 @@ function Framework.AddScript(Window, Gui)
 				.. "\nEnabled: " .. runningText
 				.. "\nTrainSpot: " .. (trainSpot ~= nil and tostring(trainSpot) or "None")
 				.. "\nHudMode: " .. (hudMode ~= nil and tostring(hudMode) or "None")
+				.. "\nPerfect throws: " .. tostring(FarmState.perfectThrows or 0)
 				.. "\nLast notice: " .. FarmState.lastNotice
 			pcall(function()
 				paragraphs.FarmStatus.SetContent(text)
