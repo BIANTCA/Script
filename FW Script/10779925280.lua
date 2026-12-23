@@ -1021,7 +1021,10 @@ function Framework.AddScript(Window, Gui)
 		local standDistance = GameData.World.AutoAttackRange * 0.9
 		while alive() do
 			local left = levelInfo(stage)
-			if left == nil or left <= 0 then
+			if left == nil then
+				return false
+			end
+			if left <= 0 then
 				return true
 			end
 			local _, _, rootPart = getCharacter()
@@ -1090,6 +1093,39 @@ function Framework.AddScript(Window, Gui)
 			return "Need " .. formatNumber(need) .. " power for stage " .. (stage + 1)
 		end
 		return nil
+	end
+
+	local TriggerMap = {["5%"] = 5, ["10%"] = 10, ["20%"] = 20, ["30%"] = 30, ["50%"] = 50, ["70%"] = 70, ["90%"] = 90}
+
+	local function triggerPercent()
+		return TriggerMap[FarmState.selections.HealthTrigger or "20%"] or 20
+	end
+
+	local function healthLow()
+		local _, humanoid = getCharacter()
+		if not humanoid then
+			return false
+		end
+		return humanoid.Health <= humanoid.MaxHealth * (1 - triggerPercent() / 100)
+	end
+
+	function Stage.proceed(alive, stage)
+		local floorY = GameData.World.Area.FloorY
+		local lastOfWorld = GameData.worldOf(stage) * GameData.World.PerWorld
+		if stage >= lastOfWorld or healthLow() then
+			Stage.takePad(alive, stage)
+			if not FarmState.flags.LoopLastStage then
+				FarmState.stagePaused = true
+			end
+			return
+		end
+		local waitedAt = os.clock()
+		while alive() and wallBroken(stage) == false and os.clock() - waitedAt < 4 do
+			alive.wait(0.2)
+		end
+		local _, wall = GameData.bounds(stage)
+		alive.moveTo(Vector3.new(wall + 8, floorY, GameData.zOf(stage)))
+		Stage.reset()
 	end
 
 	local function tutorialStep()
@@ -1371,8 +1407,22 @@ function Framework.AddScript(Window, Gui)
 		end,
 		run = function(alive)
 			local stage = Stage.current()
-			if stage then
-				Stage.clear(alive, stage)
+			if not stage then
+				return
+			end
+			local cleared = Stage.clear(alive, stage)
+			if cleared and isEnabled("AdvanceStage") and not FarmState.stagePaused then
+				local confirmed = 0
+				for _ = 1, 2 do
+					local left = levelInfo(stage)
+					if (left ~= nil and left <= 0) or wallBroken(stage) == true then
+						confirmed += 1
+					end
+					alive.wait(0.25)
+				end
+				if confirmed >= 2 then
+					Stage.proceed(alive, stage)
+				end
 			end
 		end,
 	}
@@ -1389,26 +1439,14 @@ function Framework.AddScript(Window, Gui)
 			if not stage or not Stage.isCleared(stage) then
 				return false
 			end
-			local reason = Stage.blockedReason(stage)
-			FarmState.status.advance = reason
-			if reason then
-				return FarmState.flags.LoopLastStage == true and reason ~= "Next stage requirement unknown"
-			end
+			FarmState.status.advance = Stage.blockedReason(stage)
 			return true
 		end,
 		run = function(alive)
 			local stage = Stage.current()
-			if not stage then
-				return
+			if stage then
+				Stage.proceed(alive, stage)
 			end
-			local lastOfWorld = GameData.worldOf(stage) * GameData.World.PerWorld
-			if stage >= lastOfWorld or Stage.blockedReason(stage) then
-				Stage.takePad(alive, stage)
-				return
-			end
-			local _, wall = GameData.bounds(stage)
-			alive.moveTo(Vector3.new(wall + 8, GameData.World.Area.FloorY, GameData.zOf(stage)))
-			Stage.reset()
 		end,
 	}
 
@@ -1829,12 +1867,7 @@ function Framework.AddScript(Window, Gui)
 		return table.concat(lines, "\n")
 	end
 
-	local TriggerMap = {["5%"] = 5, ["10%"] = 10, ["20%"] = 20, ["30%"] = 30, ["50%"] = 50, ["70%"] = 70, ["90%"] = 90}
 	local ResumeMap = {["50%"] = 0.5, ["75%"] = 0.75, ["90%"] = 0.9, ["100%"] = 1}
-
-	local function triggerPercent()
-		return TriggerMap[FarmState.selections.HealthTrigger or "20%"] or 20
-	end
 
 	local Health = {flag = false, armed = true, humanoid = nil, connection = nil}
 
@@ -2091,14 +2124,14 @@ function Framework.AddScript(Window, Gui)
 		local function resume()
 			FarmState.stagePaused = false
 		end
-		addToggle(tab, "AutoStage", "Auto Stage", "Enters the arena, kills all mobs, confirms the clear and advances. Source: AutoModesClient, MobsClient, Stages.", false, {onChange = resume})
+		addToggle(tab, "AutoStage", "Auto Stage", "Enters the arena, kills all mobs and moves on at once. Low health after a clear sends you to the Win Pad of that stage. Source: AutoModesClient, MobsClient, Stages.", false, {onChange = resume})
 		addToggle(tab, "KillAll", "Kill All Mobs", "Kills every mob in the current stage using the game's own auto attack range. Source: MobsClient.", false, {onChange = resume})
-		addToggle(tab, "AutoAdvance", "Auto Advance", "Advances once the stage is cleared and the next recommended power is met. Source: StageBarriersClient, Stages.", false, {onChange = resume})
+		addToggle(tab, "AutoAdvance", "Auto Advance", "Moves to the next stage right after the clear. If health is at or below the Health Loss Trigger, or it is the last stage of the world, it takes the Win Pad of that stage instead. Source: StageBarriersClient, AutoModesClient.", false, {onChange = resume})
 		addDropdown(tab, "StartingStage", "Starting Stage", "Lowest stage that Kill All Mobs works on.", stageOptions, stageOptions[1])
-		addToggle(tab, "LoopLastStage", "Loop Last Stage", "When the next stage needs more power, take the Win Pad of the current stage and farm again.", true, {registry = false})
+		addToggle(tab, "LoopLastStage", "Loop Last Stage", "After a Win Pad finish the stage loop keeps running. When off, Auto Stage pauses after the pad until toggled again.", true, {registry = false})
 		addDropdown(tab, "TargetPriority", "Target Priority", "Only Nearest is supported by the game's target data.", {"Nearest"}, "Nearest")
 		addToggle(tab, "AutoFinish", "Auto Finish", "When health drops below the trigger, runs to the Win Pad of the highest cleared stage. Source: AutoModesClient takePad, Wins.", false)
-		addDropdown(tab, "HealthTrigger", "Health Loss Trigger", "Finish runs when health is at or below 100 minus this percent.", {"5%", "10%", "20%", "30%", "50%", "70%", "90%"}, "20%")
+		addDropdown(tab, "HealthTrigger", "Health Loss Trigger", "Health is low at or below 100 minus this percent. Used by Auto Finish and by Auto Stage after a clear (5% is the most sensitive).", {"5%", "10%", "20%", "30%", "50%", "70%", "90%"}, "20%")
 		addDropdown(tab, "FinishAction", "Finish Action", "Only the Win Pad finish is verified in the files.", {"Win Pad"}, "Win Pad")
 		addToggle(tab, "ResumeAfterFinish", "Resume After Finish", "Continues the stage loop once health recovers.", true, {registry = false})
 		addDropdown(tab, "ResumeHealth", "Resume Health", "Health needed before the stage loop resumes.", {"50%", "75%", "90%", "100%"}, "100%")
