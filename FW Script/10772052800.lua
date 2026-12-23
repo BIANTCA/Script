@@ -11,7 +11,6 @@ local MaxStepAttempts = 2
 function Framework.AddScript(Window, Gui)
 	local Players = game:GetService("Players")
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
-	local RunService = game:GetService("RunService")
 	local TweenService = game:GetService("TweenService")
 	local UserInputService = game:GetService("UserInputService")
 	local PathfindingService = game:GetService("PathfindingService")
@@ -91,11 +90,11 @@ function Framework.AddScript(Window, Gui)
 			UsePathfinding = false,
 		},
 		Selections = {
-			LiftZone = "Highest Auto",
+			LiftZone = "Best Zone",
 			UpgradeTarget = "Auto",
 			EggTarget = "Auto",
 			HatchAmount = "1",
-			MovementMethod = "Click To Move",
+			MovementMethod = "Teleport",
 			MinimumRarity = "Common",
 			TeleportTarget = "Base",
 			MoveTarget = "Seller",
@@ -1701,7 +1700,7 @@ function Framework.AddScript(Window, Gui)
 	addRemote("EquipDumbbell", "DumbbellShopService", "RF", "Equip", "RemoteFunction", {{name = "dumbbellId", type = "number"}}, 0.5, "files")
 	addRemote("BuyUpgrade", "UpgradesService", "RF", "Buy", "RemoteFunction", {{name = "upgradeId", type = "string", values = GameData.Upgrades.Order}}, 0.5, "verified")
 	addRemote("TeleportToBase", "ZoneService", "RF", "TeleportToBase", "RemoteFunction", {}, 1, "verified")
-	addRemote("TeleportToMyZone", "ZoneService", "RF", "TeleportToMyZone", "RemoteFunction", {}, 1, "files")
+	addRemote("TeleportToMyZone", "ZoneService", "RF", "TeleportToMyZone", "RemoteFunction", {}, 1, "verified")
 	addRemote("TeleportToZone", "ZoneService", "RF", "TeleportToZone", "RemoteFunction", {{name = "zoneId", type = "number"}}, 1, "files")
 	addRemote("TeleportToWorld", "ZoneService", "RF", "TeleportToWorld", "RemoteFunction", {{name = "worldIndex", type = "number"}}, 1, "files")
 	addRemote("Hatch", "EggService", "RF", "Hatch", "RemoteFunction", {{name = "eggId", type = "string"}, {name = "amount", type = "number", values = GameData.Eggs.HatchAmounts}}, GameData.Eggs.HatchCooldownSeconds, "verified")
@@ -2263,6 +2262,7 @@ function Framework.AddScript(Window, Gui)
 		local running = Sequencer.running
 		if running and job.priority >= 300 and running.priority < job.priority then
 			running.cancelled = true
+			running.requeued = true
 			Movement.cancel()
 		end
 		return true
@@ -2283,7 +2283,7 @@ function Framework.AddScript(Window, Gui)
 	function Sequencer.cancelRunning()
 		if Sequencer.running then
 			Sequencer.running.cancelled = true
-			Sequencer.running.requeued = true
+			Sequencer.running.requeued = false
 		end
 		Movement.cancel()
 	end
@@ -2346,17 +2346,14 @@ function Framework.AddScript(Window, Gui)
 				job.cancelled = true
 			end
 		end
-		local wasCancelledByPreempt = job.cancelled and job.preempted
 		Sequencer.running = nil
 		FarmState.CurrentAction = "Idle"
 		if job.requeued and not job.requeuedOnce and not unloaded then
 			job.requeuedOnce = true
 			job.requeued = false
+			job.cancelled = false
 			job.submittedAt = os.clock()
 			table.insert(Sequencer.queue, job)
-		end
-		if wasCancelledByPreempt then
-			return
 		end
 		if Movement.delayCredit then
 			Movement.delayCredit = false
@@ -2408,6 +2405,21 @@ function Framework.AddScript(Window, Gui)
 		return true
 	end
 
+	function Jobs.waitUntil(condition, seconds, alive)
+		local waited = 0
+		while waited < seconds do
+			if condition() then
+				return true
+			end
+			if not alive() then
+				return false
+			end
+			task.wait(0.1)
+			waited = waited + 0.1
+		end
+		return condition()
+	end
+
 	function Jobs.endLift(alive)
 		if not Live.LiftActive then
 			return true
@@ -2424,21 +2436,6 @@ function Framework.AddScript(Window, Gui)
 			end
 		end
 		return not Live.LiftActive
-	end
-
-	function Jobs.waitUntil(condition, seconds, alive)
-		local waited = 0
-		while waited < seconds do
-			if condition() then
-				return true
-			end
-			if not alive() then
-				return false
-			end
-			task.wait(0.1)
-			waited = waited + 0.1
-		end
-		return condition()
 	end
 
 	function Jobs.endTraining(alive)
@@ -2458,11 +2455,20 @@ function Framework.AddScript(Window, Gui)
 
 	function Jobs.serverTeleport(alive, key, ...)
 		local ok, result = Jobs.fire(key, ...)
-		if ok and type(result) == "table" and (result.Success == true or result.Reason == "AlreadyThere") then
+		local accepted = ok and (type(result) ~= "table" or result.Success ~= false or result.Reason == "AlreadyThere")
+		if accepted then
 			Movement.postMoveWait(alive)
 			return true
 		end
 		return false
+	end
+
+	function Jobs.teleportToZone(alive, zone)
+		local worldIndex = GameData.World.GetCurrent(LocalPlayer)
+		if GameData.Zones.GetMyZoneId(Live.Strength, worldIndex) == zone.Id and Jobs.serverTeleport(alive, "TeleportToMyZone") then
+			return true
+		end
+		return Jobs.serverTeleport(alive, "TeleportToZone", zone.Id)
 	end
 
 	function Jobs.reach(target, within, alive, standPosition)
@@ -2618,10 +2624,6 @@ function Framework.AddScript(Window, Gui)
 		return false
 	end
 
-	function Jobs.zoneAutoAvailable(zone)
-		return Live.Strength >= zone.AutoLiftFrom or GameData.Lift.CanUseAuto(GameData.Shop.HasAutoTap(LocalPlayer)) and GameData.Shop.HasAutoTap(LocalPlayer) and Live.Strength >= zone.ManualLiftFrom
-	end
-
 	function Jobs.pickLiftZone(forcedZoneId)
 		local worldIndex = GameData.World.GetCurrent(LocalPlayer)
 		local range = GameData.Zones.WorldRange[worldIndex]
@@ -2636,6 +2638,13 @@ function Framework.AddScript(Window, Gui)
 			return nil
 		end
 		local mode = FarmState.Selections.LiftZone
+		if mode == "Best Zone" then
+			local bestZone = GameData.Zones.Get(GameData.Zones.GetMyZoneId(Live.Strength, worldIndex))
+			if bestZone and Live.Strength >= bestZone.ManualLiftFrom then
+				return bestZone
+			end
+			return nil
+		end
 		local chosen = nil
 		for zoneId = range.First, range.Last do
 			local zone = GameData.Zones.Get(zoneId)
@@ -2680,31 +2689,35 @@ function Framework.AddScript(Window, Gui)
 				return false
 			end
 			local pad, stand = Jobs.zoneParts(zoneId)
-			if not pad then
-				return false
-			end
-			local withinStart = GameData.Lift.StartDistance - 2
 			local _, _, rootPart = getCharacter()
 			if not rootPart then
 				return false
 			end
-			if GameData.World.GetFlatDistanceToPart(pad, rootPart.Position) > withinStart then
-				if Live.Strength >= zone.ManualLiftFrom and GameData.World.InWorld(zoneId, GameData.World.GetCurrent(LocalPlayer)) then
-					Jobs.serverTeleport(alive, "TeleportToZone", zoneId)
-				end
-				if not Jobs.reach(pad, withinStart, alive, stand and stand.Position or nil) then
+			local startRange = GameData.Lift.StartDistance - 2
+			local near = pad ~= nil and GameData.World.GetFlatDistanceToPart(pad, rootPart.Position) <= startRange
+			if not near then
+				Jobs.teleportToZone(alive, zone)
+				local _, _, currentRoot = getCharacter()
+				if not currentRoot then
 					return false
+				end
+				if pad and GameData.World.GetFlatDistanceToPart(pad, currentRoot.Position) > GameData.Lift.StartDistance then
+					Jobs.reach(pad, startRange, alive, stand and stand.Position or nil)
 				end
 			end
 			if not alive() then
 				return false
 			end
 			local ok, result = Jobs.fire("StartLift", zoneId)
-			if not ok or type(result) ~= "table" or result.Success ~= true then
+			local accepted = ok and (type(result) ~= "table" or result.Success ~= false)
+			if not accepted then
+				if type(result) == "table" and result.Reason then
+					notifyOnce("startlift", "Lift", tostring(result.Reason), 10)
+				end
 				return false
 			end
 			if not Jobs.waitUntil(function()
-				return Live.LiftActive
+				return Live.LiftActive and Live.LiftZone == zoneId
 			end, 3, alive) then
 				return false
 			end
@@ -2749,6 +2762,14 @@ function Framework.AddScript(Window, Gui)
 		return untilFn ~= nil and untilFn() or false
 	end
 
+	function Jobs.maxOwnedDumbbell()
+		local maxOwned = 1
+		for dumbbellId in pairs(Live.Owned) do
+			maxOwned = math.max(maxOwned, dumbbellId)
+		end
+		return maxOwned
+	end
+
 	function Jobs.nextPurchaseCost()
 		local best = nil
 		local function consider(cost)
@@ -2756,13 +2777,8 @@ function Framework.AddScript(Window, Gui)
 				best = cost
 			end
 		end
-		local worldHighest = GameData.World.GetHighestVisited(LocalPlayer)
-		local maxOwned = 1
-		for dumbbellId in pairs(Live.Owned) do
-			maxOwned = math.max(maxOwned, dumbbellId)
-		end
 		if isEnabled("BuyDumbbell") then
-			local nextDumbbell = GameData.Dumbbells.GetNext(maxOwned, worldHighest)
+			local nextDumbbell = GameData.Dumbbells.GetNext(Jobs.maxOwnedDumbbell(), GameData.World.GetHighestVisited(LocalPlayer))
 			if nextDumbbell then
 				consider(nextDumbbell.Price)
 			end
@@ -2845,7 +2861,7 @@ function Framework.AddScript(Window, Gui)
 		return target ~= nil and Live.Money + Live.LootValue < target
 	end
 
-	local Tutorial = {attempts = {}, paused = {}}
+	local Tutorial = {attempts = {}, paused = {}, Steps = {}}
 
 	function Tutorial.pending()
 		return FarmState.Flags.AutoTutorial or FarmState.Flags.AutoProgress
@@ -2859,7 +2875,6 @@ function Framework.AddScript(Window, Gui)
 		return table.concat({tostring(Live.TutorialStep), tostring(Live.Strength), tostring(Live.Money), tostring(Live.TutorialLifts), tostring(Live.LiftSucceeded)}, "|")
 	end
 
-	Tutorial.Steps = {}
 	local tutorialData = GameData.Tutorial
 
 	local function stepChanged(startStep)
@@ -2973,19 +2988,11 @@ function Framework.AddScript(Window, Gui)
 			if not isEnabled("BuyDumbbell") then
 				return false
 			end
-			local maxOwned = 1
-			for dumbbellId in pairs(Live.Owned) do
-				maxOwned = math.max(maxOwned, dumbbellId)
-			end
-			local nextDumbbell = GameData.Dumbbells.GetNext(maxOwned, GameData.World.GetHighestVisited(LocalPlayer))
+			local nextDumbbell = GameData.Dumbbells.GetNext(Jobs.maxOwnedDumbbell(), GameData.World.GetHighestVisited(LocalPlayer))
 			return nextDumbbell ~= nil and Live.Money >= nextDumbbell.Price
 		end,
 		run = function(alive)
-			local maxOwned = 1
-			for dumbbellId in pairs(Live.Owned) do
-				maxOwned = math.max(maxOwned, dumbbellId)
-			end
-			local nextDumbbell = GameData.Dumbbells.GetNext(maxOwned, GameData.World.GetHighestVisited(LocalPlayer))
+			local nextDumbbell = GameData.Dumbbells.GetNext(Jobs.maxOwnedDumbbell(), GameData.World.GetHighestVisited(LocalPlayer))
 			if nextDumbbell then
 				Jobs.buyDumbbell(alive, nextDumbbell.Id, false)
 			end
@@ -3016,9 +3023,8 @@ function Framework.AddScript(Window, Gui)
 			if not egg then
 				return false
 			end
-			local gateKey = RemoteSchema.Hatch
 			local last = Gate.lastFired.Hatch
-			if last and os.clock() - last < gateKey.dynamicInterval() then
+			if last and os.clock() - last < RemoteSchema.Hatch.dynamicInterval() then
 				return false
 			end
 			return Live.PetCount + amount <= Live.PetMaxStored
@@ -3036,10 +3042,7 @@ function Framework.AddScript(Window, Gui)
 		priority = 100,
 		holdType = true,
 		canRun = function()
-			if not isEnabled("Lift") then
-				return false
-			end
-			if Tutorial.active() then
+			if not isEnabled("Lift") or Tutorial.active() then
 				return false
 			end
 			if Jobs.pickLiftZone() == nil then
@@ -3062,11 +3065,8 @@ function Framework.AddScript(Window, Gui)
 		priority = 100,
 		holdType = true,
 		canRun = function()
-			if not isEnabled("Train") then
+			if not isEnabled("Train") or Tutorial.active() then
 				return false
-			end
-			if isTrainingNow() and Sequencer.running == nil and not Live.LiftActive then
-				return true
 			end
 			if not isEnabled("Lift") or Jobs.pickLiftZone() == nil then
 				return true
@@ -3081,6 +3081,15 @@ function Framework.AddScript(Window, Gui)
 	})
 
 	local Orchestrator = {}
+
+	function Sequencer.prune()
+		for index = #Sequencer.queue, 1, -1 do
+			local job = Sequencer.queue[index]
+			if ActionByName[job.owner] and not isEnabled(job.owner) then
+				table.remove(Sequencer.queue, index)
+			end
+		end
+	end
 
 	function Orchestrator.anyMovingEnabled()
 		for _, name in ipairs(ChainOrder) do
@@ -3137,15 +3146,6 @@ function Framework.AddScript(Window, Gui)
 		table.insert(lines, "Loot: " .. formatNumber(Live.LootCount))
 		table.insert(lines, "Hatched: " .. Live.HatchedCount)
 		FarmState.Status.Farm = table.concat(lines, "\n")
-	end
-
-	function Sequencer.prune()
-		for index = #Sequencer.queue, 1, -1 do
-			local job = Sequencer.queue[index]
-			if ActionByName[job.owner] and not isEnabled(job.owner) then
-				table.remove(Sequencer.queue, index)
-			end
-		end
 	end
 
 	setLoop("FarmOrchestrator", function()
@@ -3351,16 +3351,6 @@ function Framework.AddScript(Window, Gui)
 			end
 			task.wait(0.55)
 		end
-		pull("GetData", function(value)
-			if type(value) == "number" then
-				Live.Money = value
-			end
-		end, "Money")
-		pull("GetData", function(value)
-			if type(value) == "number" then
-				Live.Strength = value
-			end
-		end, "Strength")
 		pull("GetDumbbellState", applyDumbbellState)
 		pull("GetUpgradesState", applyUpgradesState)
 		pull("GetLootSnapshot", applyLootSnapshot)
@@ -3421,6 +3411,36 @@ function Framework.AddScript(Window, Gui)
 			healthCheck()
 			pullInitialState()
 		end)
+	end
+
+	local function startAttributeSync()
+		local function readNumber(attributeName, liveKey)
+			local value = LocalPlayer:GetAttribute(attributeName)
+			if type(value) == "number" then
+				Live[liveKey] = value
+			end
+		end
+		local function readLift()
+			local zoneId = LocalPlayer:GetAttribute(GameData.Lift.ZoneAttribute)
+			if type(zoneId) == "number" then
+				Live.LiftActive = true
+				Live.LiftZone = zoneId
+			else
+				Live.LiftActive = false
+				Live.LiftZone = nil
+				Live.LiftAuto = false
+			end
+		end
+		readNumber("StrengthRaw", "Strength")
+		readNumber("MoneyRaw", "Money")
+		readLift()
+		track(LocalPlayer:GetAttributeChangedSignal("StrengthRaw"):Connect(function()
+			readNumber("StrengthRaw", "Strength")
+		end))
+		track(LocalPlayer:GetAttributeChangedSignal("MoneyRaw"):Connect(function()
+			readNumber("MoneyRaw", "Money")
+		end))
+		track(LocalPlayer:GetAttributeChangedSignal(GameData.Lift.ZoneAttribute):Connect(readLift))
 	end
 
 	local Stats = {dirty = true, folder = nil, statConnections = {}, leaderController = nil, attributeController = nil}
@@ -3751,7 +3771,7 @@ function Framework.AddScript(Window, Gui)
 						notifyOnce("zonelocked", "Teleport", "Requirement not met for " .. zone.Name, 5)
 						return
 					end
-					Jobs.serverTeleport(alive, "TeleportToZone", zone.Id)
+					Jobs.teleportToZone(alive, zone)
 				end
 			end,
 		})
@@ -3858,14 +3878,13 @@ function Framework.AddScript(Window, Gui)
 		tab:CreateSection({Name = "Automation", Description = "All features share one action queue and never collide."})
 		flagToggle(tab, "Auto Progress", "Master switch that follows the game order: tutorial, sell, buy, hatch, lift, train. Source: Phase 4 chain built from Configs.", "AutoProgress", false, false)
 		flagToggle(tab, "Auto Train", "Equips the dumbbell tool so the game starts training by itself. Source: TrainingController.", "AutoTrain", false, false)
-		flagToggle(tab, "Auto Lift", "Starts lifting in the chosen zone, uses auto lift or taps by hand. Source: LiftController and Configs.Lift.", "AutoLift", false, false)
+		flagToggle(tab, "Auto Lift", "Teleports to the lift pad, starts lifting, then uses auto lift or taps by hand. Source: LiftController and Configs.Lift.", "AutoLift", false, false)
 		flagToggle(tab, "Auto Sell", "Sells all loot at the seller when it pays for the next purchase or periodically. Source: SellController.", "AutoSell", false, false)
-		local zoneOptions = {"Highest Auto", "Highest Manual"}
+		local zoneOptions = {"Best Zone", "Highest Auto", "Highest Manual"}
 		for _, zone in ipairs(GameData.Zones.List) do
 			table.insert(zoneOptions, string.format("Zone %d: %s", zone.Id, zone.Name))
 		end
-		selectionDropdown(tab, "Lift Zone", "Zone choice for Auto Lift. Highest Auto picks the best zone that supports auto lifting. Source: Configs.Zones.", "LiftZone", zoneOptions, "Highest Auto", "LiftZone")
-		tab:CreateParagraph({Title = "Farm Status", Content = "No data"})
+		selectionDropdown(tab, "Lift Zone", "Zone choice for Auto Lift. Best Zone teleports to your My Zone, the best pad for your strength. Source: ZoneController and Configs.Zones.", "LiftZoneV2", zoneOptions, "Best Zone", "LiftZone")
 		local _, _, _, statusController = tab:CreateParagraph({Title = "Live Status", Content = "No data"})
 		setLoop("FarmStatusPanel", function()
 			return true
@@ -3945,11 +3964,7 @@ function Framework.AddScript(Window, Gui)
 			return 1
 		end, function()
 			local lines = {}
-			local maxOwned = 1
-			for dumbbellId in pairs(Live.Owned) do
-				maxOwned = math.max(maxOwned, dumbbellId)
-			end
-			local nextDumbbell = GameData.Dumbbells.GetNext(maxOwned, GameData.World.GetHighestVisited(LocalPlayer))
+			local nextDumbbell = GameData.Dumbbells.GetNext(Jobs.maxOwnedDumbbell(), GameData.World.GetHighestVisited(LocalPlayer))
 			if nextDumbbell then
 				table.insert(lines, "Next Dumbbell: " .. nextDumbbell.Name)
 				table.insert(lines, "Dumbbell Price: " .. formatNumber(nextDumbbell.Price))
@@ -4060,7 +4075,7 @@ function Framework.AddScript(Window, Gui)
 			Callback = debounced(submitTeleport),
 		})
 		tab:CreateSection({Name = "Movement", Description = "All character movement goes through one engine."})
-		selectionDropdown(tab, "Movement Method", "How the character moves: walk, instant, or glide. Source: MovementEngine.", "MovementMethod", {"Click To Move", "Teleport", "Tween"}, "Click To Move", "MovementMethod")
+		selectionDropdown(tab, "Movement Method", "How the character moves: instant, walk, or glide. Source: MovementEngine.", "MovementMethodV2", {"Teleport", "Click To Move", "Tween"}, "Teleport", "MovementMethod")
 		local clickToggle = tab:CreateToggle({
 			Name = "Click Destination",
 			Description = "When on, the next click or tap sets a destination and the character moves there.",
@@ -4151,6 +4166,7 @@ function Framework.AddScript(Window, Gui)
 				local running = Sequencer.running
 				if running and (running.owner == "ManualClick" or running.owner == "MoveToSelected") then
 					running.cancelled = true
+					running.requeued = false
 					Movement.cancel()
 				end
 				Movement.hideMarker()
@@ -4232,18 +4248,6 @@ function Framework.AddScript(Window, Gui)
 				})
 			end),
 		})
-		tab:CreateSlider({
-			Name = "Claim Boost Reaction Limit",
-			Description = "Shows how long a training boost offer lives. Source: Configs.TrainingBoost.",
-			Range = {1, 10},
-			Increment = 1,
-			CurrentValue = GameData.TrainingBoost.Offer.LifetimeSeconds,
-			Suffix = " s",
-			Flag = "LFL_BoostInfo",
-			Callback = function()
-				return
-			end,
-		})
 	end
 
 	local setupErrors = {}
@@ -4254,6 +4258,7 @@ function Framework.AddScript(Window, Gui)
 		end
 	end
 
+	runSetup("Attributes", startAttributeSync)
 	runSetup("Runtime", startRuntime)
 	runSetup("Click", startClickInput)
 	runSetup("Statistics", buildStatisticsTab)
