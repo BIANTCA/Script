@@ -1123,8 +1123,9 @@ function Framework.AddScript(Window, Gui)
 		while alive() and wallBroken(stage) == false and os.clock() - waitedAt < 4 do
 			alive.wait(0.2)
 		end
-		local _, wall = GameData.bounds(stage)
-		alive.moveTo(Vector3.new(wall + 8, floorY, GameData.zOf(stage)))
+		local nextStage = stage + 1
+		local nextStart, nextWall = GameData.bounds(nextStage)
+		alive.moveTo(Vector3.new((nextStart + nextWall) / 2, floorY, GameData.zOf(nextStage)))
 		Stage.reset()
 	end
 
