@@ -154,31 +154,22 @@ function Framework.AddScript(Window, Gui)
 		local result
 		local kind = RemoteSchema[path].kind
 		if kind == "RemoteFunction" then
-			local invokeDone = Instance.new("BindableEvent")
 			local response
 			local args = table.pack(...)
 			task.spawn(function()
 				local okI, res = pcall(function()
 					return remote:InvokeServer(table.unpack(args, 1, args.n))
 				end)
-				if okI then
-					response = { ok = true, value = res }
-				else
-					response = { ok = false, value = res }
-				end
-				invokeDone:Fire()
+				response = { ok = okI, value = res }
 			end)
-			local waited = 0
-			while response == nil and waited < InvokeTimeout do
-				invokeDone.Event:Wait()
-				waited = waited + InvokeTimeout
+			local deadline = os.clock() + InvokeTimeout
+			while not response and os.clock() < deadline and not Handle.Unloaded do
+				task.wait(0.05)
 			end
-			invokeDone:Destroy()
-			if response == nil then
+			if not response then
 				return false, "timeout"
 			end
-			result = response
-			return result.ok, result.value
+			return response.ok, response.value
 		else
 			local fireArgs = table.pack(...)
 			local okF, err = pcall(function()
@@ -1165,11 +1156,12 @@ GameData.Footballs = {
 			job.token = { cancelled = false }
 			job.submittedAt = os.clock()
 			table.insert(queue, job)
+			local now = os.clock()
 			table.sort(queue, function(a, b)
 				local ap = a.priority or 5
 				local bp = b.priority or 5
-				local aw = os.clock() - a.submittedAt
-				local bw = os.clock() - b.submittedAt
+				local aw = now - a.submittedAt
+				local bw = now - b.submittedAt
 				local apBoost = ap + math.min(2, aw / 10)
 				local bpBoost = bp + math.min(2, bw / 10)
 				if apBoost == bpBoost then
@@ -1257,7 +1249,7 @@ GameData.Footballs = {
 		local marker = nil
 
 		local function ensureMarker()
-			if marker and marker.Parent then
+			if marker then
 				return marker
 			end
 			marker = Instance.new("Part")
@@ -1342,6 +1334,7 @@ GameData.Footballs = {
 				arrived = reached
 				done = true
 			end))
+			humanoid:MoveTo(position)
 			local startedAt = os.clock()
 			local reissueAt = os.clock() + 1.5
 			while not done do
@@ -1397,14 +1390,6 @@ GameData.Footballs = {
 						tween:Cancel()
 					end)
 					return false
-				end
-				if os.clock() - startAt > 1 then
-					local newSpeed = currentSpeed()
-					if newSpeed > 0 then
-						speed = newSpeed * FarmState.numbers.TweenSpeed
-						distance = (root.Position - position).Magnitude
-						duration = math.max(0.05, distance / speed)
-					end
 				end
 				task.wait(0.1)
 			end
@@ -1566,11 +1551,9 @@ GameData.Footballs = {
 		local rebirths = tonumber(getAttr("Rebirths")) or 0
 		local best = nil
 		for padName, pad in pairs(GameData.Training.Pads) do
-			if pad.productId == nil and rebirths >= requiredRebirths(padName) then
-				if not best or pad.order > best.order then
-					best = pad
-					best.name = padName
-				end
+			if padUnlocked(padName) and (not best or pad.order > best.order) then
+				best = pad
+				best.name = padName
 			end
 		end
 		if best then
@@ -1833,15 +1816,13 @@ GameData.Footballs = {
 			return a.order < b.order
 		end)
 		local coins = getCoins()
+		local pick = worldEggs[1]
 		for _, entry in ipairs(worldEggs) do
 			if coins >= entry.price then
-				return entry.id
+				pick = entry
 			end
 		end
-		if #worldEggs > 0 then
-			return worldEggs[1].id
-		end
-		return nil
+		return pick and pick.id
 	end
 	bestEgg = bestEggImpl
 
@@ -1859,13 +1840,6 @@ GameData.Footballs = {
 		end, function()
 			return 0.3
 		end, function()
-			if getAttr("IsTrainMode") == true and getAttr("TutorialStep") ~= nil and tutorialActive() then
-				local step = tonumber(getAttr("TutorialStep")) or 0
-				local need = GameData.Progression.Tutorial.steps[step]
-				if need ~= "Train" then
-					return
-				end
-			end
 			roundRobin = roundRobin + 1
 			local candidates = {}
 			for _, action in ipairs(ActionOrder) do
@@ -1901,6 +1875,9 @@ GameData.Footballs = {
 				end
 			end
 			local startAt = tonumber(getAttr("TimedStart")) or 0
+			if startAt <= 0 then
+				return
+			end
 			local bonus = tonumber(getAttr("TimedBonus")) or 0
 			local now = Workspace:GetServerTimeNow()
 			local elapsed = now - startAt + bonus
@@ -2082,7 +2059,12 @@ GameData.Footballs = {
 			Flag = flagPrefix .. "StopTraining",
 			CurrentValue = false,
 			Callback = function(state)
-				FarmState.flags.StopTraining = state
+				if state then
+					FarmState.flags.Train = false
+					FarmState.flags.AutoProgress = false
+					sequencer.removeOwner("Train")
+					fire("Net.Training_Cancel")
+				end
 			end,
 		}))
 		Handle.FarmToggles = farmToggles
@@ -2137,6 +2119,9 @@ GameData.Footballs = {
 			CurrentValue = false,
 			Callback = function(state)
 				FarmState.flags.AutoRebirthNative = state
+				if not state then
+					fire("Net.AutoRebirthState", false)
+				end
 			end,
 		}))
 		Handle.ProgressToggles = progressToggles
@@ -2313,7 +2298,8 @@ GameData.Footballs = {
 				FarmState.flags.AutoTutorial = state
 			end,
 		})
-		local skipTutToggle = tab:CreateToggle({
+		local skipTutToggle
+		skipTutToggle = tab:CreateToggle({
 			Name = "Skip Tutorial",
 			Description = "Not available: the game does not offer this skip",
 			Flag = flagPrefix .. "SkipTutorialNotify",
@@ -2356,7 +2342,8 @@ GameData.Footballs = {
 				FarmState.flags.AutoSpin = state
 			end,
 		})
-		local cooldownToggle = tab:CreateToggle({
+		local cooldownToggle
+		cooldownToggle = tab:CreateToggle({
 			Name = "Auto Skip Cooldown",
 			Description = "Not available: the game does not offer this skip",
 			Flag = flagPrefix .. "AutoSkipCooldownNotify",
@@ -2400,7 +2387,8 @@ GameData.Footballs = {
 		local tab = Window:CreateTab({ Name = "Animations" })
 		table.insert(Handle.Tabs, tab)
 		tab:CreateSection({ Name = "Verified Categories", Description = "All listed sequences are server timed or server acknowledged, skips stay visual only" })
-		local introToggle = tab:CreateToggle({
+		local introToggle
+		introToggle = tab:CreateToggle({
 			Name = "Skip Intro Cutscene",
 			Description = "Not available: the game only records IntroState skip itself, no client safe method",
 			Flag = flagPrefix .. "SkipIntroNotify",
@@ -2415,7 +2403,8 @@ GameData.Footballs = {
 				end
 			end,
 		})
-		local hatchToggle = tab:CreateToggle({
+		local hatchToggle
+		hatchToggle = tab:CreateToggle({
 			Name = "Skip Hatch Animation",
 			Description = "Not available: hatch length is server controlled, Fast Hatch is a gamepass",
 			Flag = flagPrefix .. "SkipHatchNotify",
@@ -2430,7 +2419,8 @@ GameData.Footballs = {
 				end
 			end,
 		})
-		local trainToggle = tab:CreateToggle({
+		local trainToggle
+		trainToggle = tab:CreateToggle({
 			Name = "Skip Training Kick Animation",
 			Description = "Server sends Training_Kick at its own 1 second interval, skipping visuals only",
 			Flag = flagPrefix .. "SkipKickNotify",
@@ -2664,21 +2654,13 @@ GameData.Footballs = {
 				})
 			end,
 		})
-		setLoop("AntiAFKLoop", function()
-			return FarmState.flags.AntiAFK
-		end, function()
-			return 120
-		end, function()
-			pcall(function()
-				local vu = typeof(VirtualUser) == "table" and VirtualUser or nil
-				if vu then
-					vu:CaptureController()
-					vu:ClickButton1(Vector2.new())
-				else
-					UserInputService:GetMouseLocation()
-				end
-			end)
-		end)
+		track(LocalPlayer.Idled:Connect(function()
+			if FarmState.flags.AntiAFK then
+				local vu = game:GetService("VirtualUser")
+				vu:CaptureController()
+				vu:ClickButton2(Vector2.new())
+			end
+		end))
 	end
 
 	local function setupRemoteResolution()
@@ -2814,7 +2796,10 @@ GameData.Footballs = {
 			if processedByUI or not FarmState.flags.ClickDestination then
 				return
 			end
-			submitClick(position)
+			local pos = toWorldPosition(position, true)
+			if pos then
+				submitClick(pos)
+			end
 		end))
 	end
 
