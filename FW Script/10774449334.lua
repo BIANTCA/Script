@@ -64,6 +64,7 @@ function Framework.AddScript(Window, Gui)
 
 	local notifyOnce = {}
 	local function notify(text, key)
+		warn("[RFC] " .. tostring(text))
 		if key then
 			if notifyOnce[key] then
 				return
