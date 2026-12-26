@@ -12,16 +12,16 @@ function Framework.AddScript(Window, Gui)
 	local Pathfinding = game:GetService("PathfindingService")
 	local LP = Players.LocalPlayer
 
-	local C = {ActionDelay = 1, PostMoveDelay = 1, InvokeTimeout = 5, JobTimeout = 60, PowerStepCap = 150, DockHold = 0.8}
+	local C = {ActionDelay = 1, PostMoveDelay = 1, InvokeTimeout = 5, JobTimeout = 60, PowerStepCap = 150, DockHold = 0.8, HaulRetry = 10}
 	local P = {Manual = 3, Progress = 2, Chain = 1}
 
 	local Farm = {
-		flags = {master = false, openBoard = false, acceptJob = false, trailerPick = false, dockAction = false},
+		flags = {money = false, master = false, openBoard = false, acceptJob = false, trailerPick = false, dockAction = false},
 		sel = {priority = "Highest Pay", jobType = "Any", destination = "Any", trailer = "First", vehicle = "None", site = "None", method = "Teleport"},
 		num = {speed = 1, arrive = 5, timeout = 30},
 		anim = {popup = false},
 		power = {battery = false, particles = false, effects = false, quality = false, freeze = false, render = false, fps = "Default"},
-		move = {marker = true, path = false, click = false},
+		move = {marker = true, path = false, click = false, flip = false},
 		action = "Idle",
 	}
 
@@ -31,6 +31,7 @@ function Framework.AddScript(Window, Gui)
 			steps = {"unido", "spawn_pulsado", "camion_sacado", "llego_tablero", "tablero_abierto", "trabajo_aceptado", "enganchado", "salio_sede", "mitad_ruta", "llego_destino", "entregado", "completado", "segundo_trabajo", "segunda_entrega", "volvio"}},
 		MissionAttr = "EnMision",
 		SiteFolder = "TrailerJob_System",
+		VehicleFolder = "Garaje_Vehiculos",
 		TruckSlot = 1,
 		JobTypes = {Quick = "rapido", Advanced = "avanzado"},
 		DockTypes = {cargar = true, entregar = true},
@@ -64,7 +65,7 @@ function Framework.AddScript(Window, Gui)
 
 	local cleanups, gen, remotes, lastFire, notified = {}, {}, {}, {}, {}
 	local queue, current = {}, nil
-	local state = {zone = nil, openedSite = nil, openedAt = 0, offers = nil, offersAt = 0, picker = nil, dock = nil, dockAt = 0, xp = nil, fleet = {}, popupAt = nil, popups = 0, dirty = true}
+	local state = {zone = nil, openedSite = nil, openedAt = 0, offers = nil, offersAt = 0, picker = nil, dock = nil, dockAt = 0, xp = nil, fleet = {}, classes = {}, popupAt = nil, popups = 0, dirty = true, mission = nil, haulAt = 0, earned = 0, deliveries = 0}
 	local ui = {autoToggles = {}, skipToggles = {}, powerToggles = {}}
 
 	local function notify(title, content)
@@ -150,7 +151,9 @@ function Framework.AddScript(Window, Gui)
 	end
 
 	local function isEnabled(name)
-		return Farm.flags[name] or (name ~= "master" and Farm.flags.master)
+		if name == "money" then return Farm.flags.money end
+		if name == "master" then return Farm.flags.master end
+		return Farm.flags[name] or Farm.flags.master or Farm.flags.money
 	end
 
 	local function submit(job)
@@ -370,6 +373,161 @@ function Framework.AddScript(Window, Gui)
 		return best
 	end
 
+	local function siteModels()
+		local folder = workspace:FindFirstChild(GameData.SiteFolder)
+		local map, names = {}, {}
+		if folder then
+			for _, child in ipairs(folder:GetChildren()) do
+				local name = GameData.Sites[child.Name]
+				if name and not map[name] then
+					map[name] = child
+					table.insert(names, name)
+				end
+			end
+		end
+		table.sort(names)
+		if #names == 0 then names[1] = "None" end
+		return map, names
+	end
+	local function sitePart(site)
+		if not site then return nil end
+		local zone = site:FindFirstChild("JobZone") or site:FindFirstChild("SiteMarker") or site
+		return zone:IsA("PVInstance") and zone or zone:FindFirstChildWhichIsA("BasePart", true)
+	end
+
+	local function getTruck()
+		local _, hum = getCharacter()
+		local seat = hum and hum.SeatPart
+		local folder = workspace:FindFirstChild(GameData.VehicleFolder)
+		if not (seat and folder and seat.Name == "DriveSeat" and seat:IsDescendantOf(folder)) then return nil end
+		local model = seat
+		while model.Parent ~= folder do model = model.Parent end
+		return model
+	end
+	local function rootModel(inst)
+		local folder = workspace:FindFirstChild(GameData.VehicleFolder)
+		while inst and inst.Parent and inst.Parent ~= workspace and inst.Parent ~= folder do inst = inst.Parent end
+		if inst and inst.Parent and inst:IsA("Model") and not inst:FindFirstChildOfClass("Humanoid") then return inst end
+		return nil
+	end
+	local function findTrailer(truck)
+		for _, d in ipairs(truck:GetDescendants()) do
+			if d:IsA("BasePart") then
+				for _, joint in ipairs(d:GetJoints()) do
+					local ends = {}
+					if joint:IsA("Constraint") then
+						ends.a = joint.Attachment0 and joint.Attachment0.Parent
+						ends.b = joint.Attachment1 and joint.Attachment1.Parent
+					elseif joint:IsA("WeldConstraint") or joint:IsA("JointInstance") then
+						ends.a, ends.b = joint.Part0, joint.Part1
+					end
+					for _, part in pairs(ends) do
+						if part:IsA("BasePart") and not part.Anchored and not part:IsDescendantOf(truck) then
+							local model = rootModel(part)
+							if model and model ~= truck then return model end
+						end
+					end
+				end
+			end
+		end
+		return nil
+	end
+	local function destination()
+		local mission = state.mission
+		if not mission then return nil end
+		if typeof(mission.muelleCF) == "CFrame" then return mission.muelleCF end
+		if typeof(mission.destinoPos) == "Vector3" then return CFrame.new(mission.destinoPos) end
+		local folder = workspace:FindFirstChild(GameData.SiteFolder)
+		local site = folder and folder:FindFirstChild(tostring(mission.destinoId))
+		if not site then return nil end
+		local part = site:IsA("PVInstance") and site or site:FindFirstChildWhichIsA("BasePart", true)
+		return part and part:GetPivot() or nil
+	end
+	local function placeRig(truck, trailer, target)
+		local anchor = trailer or truck
+		local center, size = anchor:GetBoundingBox()
+		local from = center.Position
+		pcall(function() LP:RequestStreamAroundAsync(target.Position, 5) end)
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = {truck, trailer, LP.Character}
+		params.RespectCanCollide = true
+		local function ground(pos)
+			local hit = workspace:Raycast(pos + Vector3.new(0, 12, 0), Vector3.new(0, -200, 0), params)
+			return hit and hit.Position.Y
+		end
+		local here = ground(from)
+		local height = here and math.clamp(from.Y - here, 2, 20) or size.Y / 2
+		local heading = trailer and (truck:GetBoundingBox().Position - from) or truck:GetPivot().LookVector
+		local facing = target.LookVector
+		if Farm.move.flip then facing = -facing end
+		heading = Vector3.new(heading.X, 0, heading.Z)
+		facing = Vector3.new(facing.X, 0, facing.Z)
+		if heading.Magnitude < 0.1 or facing.Magnitude < 0.1 then return false end
+		local goal = Vector3.new(target.Position.X, (ground(target.Position) or target.Position.Y) + height + 0.5, target.Position.Z)
+		local delta = CFrame.lookAt(goal, goal + facing.Unit) * CFrame.lookAt(from, from + heading.Unit):Inverse()
+		local models = {truck, trailer}
+		local pivots = {}
+		for i, model in ipairs(models) do pivots[i] = model:GetPivot() end
+		for i, model in ipairs(models) do model:PivotTo(delta * pivots[i]) end
+		for _, model in ipairs(models) do
+			for _, part in ipairs(model:GetDescendants()) do
+				if part:IsA("BasePart") then
+					part.AssemblyLinearVelocity = Vector3.zero
+					part.AssemblyAngularVelocity = Vector3.zero
+				end
+			end
+		end
+		return true
+	end
+	local function haul(alive)
+		state.haulAt = os.clock()
+		local mission = state.mission
+		if not mission then return end
+		local truck = getTruck()
+		if not truck then
+			once("seat" .. tostring(mission.id), "Auto Get Money", "Sit in your truck driver seat")
+			return
+		end
+		local trailer = findTrailer(truck)
+		if not trailer then
+			once("hitch" .. tostring(mission.id), "Auto Get Money", "Hitch the trailer to continue")
+			return
+		end
+		local target = destination()
+		if not target then
+			once("target" .. tostring(mission.id), "Auto Get Money", "Destination position not found")
+			return
+		end
+		if flat(trailer:GetBoundingBox().Position, target.Position) < 8 then return end
+		if alive() and placeRig(truck, trailer, target) then pause(3, alive) end
+	end
+	local function approachBoard(alive)
+		state.haulAt = os.clock()
+		local truck = getTruck()
+		local origin = truck and truck:GetPivot().Position
+		if not origin then
+			local _, _, root = getCharacter()
+			if not root then return end
+			origin = root.Position
+		end
+		local best, bestDistance
+		for _, site in pairs((siteModels())) do
+			local part = sitePart(site)
+			if part then
+				local distance = (part:GetPivot().Position - origin).Magnitude
+				if not bestDistance or distance < bestDistance then best, bestDistance = part, distance end
+			end
+		end
+		if not best or not alive() then return end
+		if truck then
+			placeRig(truck, findTrailer(truck), best:GetPivot())
+			pause(3, alive)
+		else
+			moveTo(best:GetPivot().Position + Vector3.new(0, 5, 0), alive, {})
+		end
+	end
+
 	local Actions = {
 		{name = "dockAction", canRun = function() return state.dock ~= nil and os.clock() - state.dockAt >= C.DockHold end,
 			target = function() return state.dock.siteId end,
@@ -394,6 +552,15 @@ function Framework.AddScript(Window, Gui)
 			run = function(alive)
 				local site = state.zone
 				if site and gate("AbrirTableroZona", alive) then state.openedSite, state.openedAt = site, os.clock() end
+			end},
+		{name = "money", canRun = function()
+				if os.clock() - state.haulAt < C.HaulRetry then return false end
+				if inMission() then return state.mission ~= nil and state.dock == nil end
+				return state.zone == nil and pickOffer() == nil
+			end,
+			target = function() return inMission() and tostring(state.mission.id) or "board" end,
+			run = function(alive)
+				if inMission() then haul(alive) else approachBoard(alive) end
 			end},
 	}
 
@@ -525,7 +692,7 @@ function Framework.AddScript(Window, Gui)
 	end)
 
 	local function receiptStep()
-		if not (Farm.anim.popup and state.popupAt) then return end
+		if not ((Farm.anim.popup or Farm.flags.money) and state.popupAt) then return end
 		if os.clock() - state.popupAt > 60 then state.popupAt = nil return end
 		local node = LP:FindFirstChild("PlayerGui")
 		for _, name in ipairs({"Mission_UI", "MissionResumen_Frame", "ResumePanel", "Acciones_Frame", "Continue"}) do
@@ -666,17 +833,21 @@ function Framework.AddScript(Window, Gui)
 
 	local function farmTab()
 		local tab = newTab("Auto Farm")
-		tab:CreateSection("Jobs")
-		local function auto(name, key)
+		local function auto(name, key, description)
 			table.insert(ui.autoToggles, toggle(tab, name, "te2_" .. key, false, function(v)
 				Farm.flags[key] = v
 				if not v then
 					dropQueued(function(j) return j.priority == P.Chain and not isEnabled(j.owner) end)
-				elseif key == "openBoard" or key == "master" then
+				elseif key == "openBoard" or key == "master" or key == "money" then
 					state.openedSite = nil
+					state.haulAt = 0
 				end
-			end))
+			end, description))
 		end
+		tab:CreateSection("Money")
+		auto("Auto Get Money", "money", "Sit in your truck and hitch the trailer")
+		toggle(tab, "Flip Dock Direction", "te2_flip", false, function(v) Farm.move.flip = v end, "Use if the trailer parks backwards")
+		tab:CreateSection("Jobs")
 		auto("Auto Progress", "master")
 		auto("Auto Open Job Board", "openBoard")
 		auto("Auto Accept Job", "acceptJob")
@@ -740,8 +911,13 @@ function Framework.AddScript(Window, Gui)
 		button(tab, "Refresh Vehicle List", "Refresh", function() send("Pedir") end)
 		button(tab, "Spawn Vehicle", "Spawn", function()
 			local key = selected()
-			if key then send("Sacar", key, GameData.TruckSlot) end
-		end, "Spawns the selected vehicle")
+			if not key then return end
+			if state.classes[Farm.sel.vehicle] ~= "tractor" then
+				notify("Garage", "Only trucks can be spawned here")
+				return
+			end
+			send("Sacar", key, GameData.TruckSlot)
+		end, "Spawns the selected truck")
 		button(tab, "Store Vehicle", "Store", function()
 			local key = selected()
 			if key then
@@ -782,23 +958,6 @@ function Framework.AddScript(Window, Gui)
 		end)
 	end
 
-	local function siteModels()
-		local folder = workspace:FindFirstChild(GameData.SiteFolder)
-		local map, names = {}, {}
-		if folder then
-			for _, child in ipairs(folder:GetChildren()) do
-				local name = GameData.Sites[child.Name]
-				if name and not map[name] then
-					map[name] = child
-					table.insert(names, name)
-				end
-			end
-		end
-		table.sort(names)
-		if #names == 0 then names[1] = "None" end
-		return map, names
-	end
-
 	local function teleportTab()
 		local tab = newTab("Teleport")
 		dropdown(tab, "Movement Method", "te2_method", {"Click To Move", "Teleport", "Tween"}, "Teleport", function(v) Farm.sel.method = v end)
@@ -826,8 +985,7 @@ function Framework.AddScript(Window, Gui)
 				notify("Teleport", "Site is not loaded")
 				return
 			end
-			local zone = site:FindFirstChild("JobZone") or site:FindFirstChild("SiteMarker") or site
-			local part = zone:IsA("PVInstance") and zone or zone:FindFirstChildWhichIsA("BasePart", true)
+			local part = sitePart(site)
 			if part then
 				moveJob("moveSite", part:GetPivot().Position + Vector3.new(0, 5, 0), false)
 			else
@@ -927,6 +1085,12 @@ function Framework.AddScript(Window, Gui)
 		listen(M .. "AbrirTablero", function(data)
 			if type(data) == "table" and type(data.siteId) == "string" then state.offers, state.offersAt = data, os.clock() end
 		end)
+		listen(M .. "EstadoMision", function(data)
+			local cargo = type(data) == "table" and type(data.cargas) == "table" and data.cargas[1] or nil
+			state.mission = cargo
+			state.haulAt = 0
+			if not cargo then state.dock = nil end
+		end)
 		listen(M .. "AccionSitio", function(data)
 			if type(data) == "table" and data.titulo and GameData.DockTypes[data.tipo] then
 				state.dock, state.dockAt = data, os.clock()
@@ -940,18 +1104,23 @@ function Framework.AddScript(Window, Gui)
 		listen(M .. "XPGanada", function(_, total)
 			if type(total) == "number" then state.xp = total end
 		end)
-		listen(M .. "ResumenEntrega", function() state.popupAt = os.clock() end)
+		listen(M .. "ResumenEntrega", function(data)
+			state.popupAt = os.clock()
+			state.deliveries = state.deliveries + 1
+			if type(data) == "table" and type(data.total) == "number" then state.earned = state.earned + data.total end
+		end)
 		listen(G .. "Estado", function(data)
 			if type(data) ~= "table" or type(data.flota) ~= "table" then return end
-			local fleet, names = {}, {}
+			local fleet, classes, names = {}, {}, {}
 			for key, v in pairs(data.flota) do
 				local label = tostring(v.modelo) .. " | " .. tostring(v.placaNumero or key)
 				fleet[label] = key
+				classes[label] = v.clase
 				table.insert(names, label)
 			end
 			table.sort(names)
 			if #names == 0 then names[1] = "None" end
-			state.fleet = fleet
+			state.fleet, state.classes = fleet, classes
 			ui.vehicle:Refresh(names, true)
 			Farm.sel.vehicle = ui.vehicle:State()
 		end)
@@ -970,7 +1139,7 @@ function Framework.AddScript(Window, Gui)
 			goal = goal .. "\nCurrent XP: shown after next delivery"
 		end
 		local offer = pickOffer()
-		local job = "Action: " .. Farm.action .. "\nOn a job: " .. (inMission() and "yes" or "no") .. "\nBest offer: " .. (offer and (tostring(offer.freightNombre) .. " to " .. tostring(offer.destinoNombre)) or "none")
+		local job = "Action: " .. Farm.action .. "\nOn a job: " .. (inMission() and "yes" or "no") .. "\nBest offer: " .. (offer and (tostring(offer.freightNombre) .. " to " .. tostring(offer.destinoNombre)) or "none") .. "\nDeliveries: " .. state.deliveries .. "\nEarned: $" .. math.floor(state.earned)
 		local active = LP:GetAttribute(GameData.Tutorial.activeAttr) == true
 		local step = tonumber(LP:GetAttribute(GameData.Tutorial.stepAttr))
 		local skip = "Tutorial active: " .. (active and "yes" or "no") .. "\nStep: " .. tostring(step or "unknown") .. " of " .. #GameData.Tutorial.steps .. "\nAvailable skip: " .. (active and "Skip Tutorial (rule a)" or "none")
