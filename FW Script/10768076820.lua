@@ -207,24 +207,27 @@ function Framework.AddScript(Window, Gui)
 	local function walk(pos, alive)
 		local _, hum, root = getCharacter()
 		if not hum then return false end
-		local points = {pos}
+		local points = {{position = pos}}
 		if Farm.move.path then
 			local path = Pathfinding:CreatePath()
 			local ok = pcall(function() path:ComputeAsync(root.Position, pos) end)
 			if ok and path.Status == Enum.PathStatus.Success then
 				points = {}
-				for _, w in ipairs(path:GetWaypoints()) do table.insert(points, w.Position) end
+				for _, w in ipairs(path:GetWaypoints()) do
+					table.insert(points, {position = w.Position, jump = w.Action == Enum.PathWaypointAction.Jump})
+				end
 			end
 		end
 		local stop = os.clock() + Farm.num.timeout
 		moving = true
 		for i, point in ipairs(points) do
 			local issued = 0
-			while flat(root.Position, point) > (i == #points and Farm.num.arrive or 3) do
+			if point.jump then hum.Jump = true end
+			while flat(root.Position, point.position) > (i == #points and Farm.num.arrive or 3) do
 				if not alive() or hum.Health <= 0 or os.clock() > stop then return false end
 				if os.clock() - issued > 1.5 then
 					issued = os.clock()
-					hum:MoveTo(point)
+					hum:MoveTo(point.position)
 				end
 				task.wait(0.1)
 			end
@@ -235,29 +238,44 @@ function Framework.AddScript(Window, Gui)
 	local function glide(pos, alive)
 		local _, hum, root = getCharacter()
 		if not hum then return false end
-		if tween then tween:Cancel() tween:Destroy() end
+		if tween then
+			tween:Cancel()
+			tween:Destroy()
+			tween = nil
+		end
 		local speed = math.max(1, hum.WalkSpeed)
+		local active
 		local function start()
 			local duration = (pos - root.Position).Magnitude / (speed * Farm.num.speed)
-			tween = TweenService:Create(root, TweenInfo.new(duration, Enum.EasingStyle.Linear), {CFrame = CFrame.new(pos)})
-			tween:Play()
+			active = TweenService:Create(root, TweenInfo.new(duration, Enum.EasingStyle.Linear), {CFrame = CFrame.new(pos)})
+			tween = active
+			active:Play()
 		end
 		start()
 		local checked, begun = false, os.clock()
-		while tween and tween.PlaybackState ~= Enum.PlaybackState.Completed do
-			if not alive() or hum.Health <= 0 then stopMove() return false end
+		while true do
+			if tween ~= active then return false end
+			if not alive() or hum.Health <= 0 or active.PlaybackState == Enum.PlaybackState.Cancelled then
+				stopMove()
+				return false
+			end
+			if active.PlaybackState == Enum.PlaybackState.Completed then break end
 			if not checked and os.clock() - begun > 1 then
 				checked = true
 				local now = math.max(1, hum.WalkSpeed)
 				if now ~= speed then
 					speed = now
-					tween:Cancel()
-					tween:Destroy()
+					active:Cancel()
+					active:Destroy()
 					start()
 				end
 			end
+			root.AssemblyLinearVelocity = Vector3.zero
 			task.wait(0.05)
 		end
+		active:Destroy()
+		tween = nil
+		root.AssemblyLinearVelocity = Vector3.zero
 		return true
 	end
 	local function moveTo(pos, alive, job)
@@ -272,12 +290,15 @@ function Framework.AddScript(Window, Gui)
 			ok = walk(pos, alive)
 			if ok then return true end
 			if not alive() then stopMove() return false end
+			moving = false
+			hum:MoveTo(root.Position)
 			method = "Tween"
 		end
 		if method == "Tween" then
 			ok = glide(pos, alive)
 		else
 			root.CFrame = CFrame.new(pos)
+			root.AssemblyLinearVelocity = Vector3.zero
 			ok = true
 		end
 		if ok then
@@ -310,7 +331,10 @@ function Framework.AddScript(Window, Gui)
 	end
 	onCleanup(function()
 		stopMove()
-		if marker then marker:Destroy() end
+		if marker then
+			marker:Destroy()
+			marker = nil
+		end
 	end)
 
 	local function level()
@@ -333,13 +357,14 @@ function Framework.AddScript(Window, Gui)
 		if data.proximaRotacion and workspace:GetServerTimeNow() >= data.proximaRotacion then return nil end
 		local best, bestScore
 		local wanted = GameData.JobTypes[Farm.sel.jobType]
+		local score = scores[Farm.sel.priority] or scores["Highest Pay"]
 		for _, o in ipairs(data.ofertas) do
 			local ok = not o.bloqueada and not o.ocupado and (o.nivelRequerido or 1) <= level() and type(o.id) == "string"
 			if ok and wanted and o.tipo ~= wanted then ok = false end
 			if ok and Farm.sel.destination ~= "Any" and o.destinoNombre ~= Farm.sel.destination then ok = false end
 			if ok then
-				local score = scores[Farm.sel.priority](o)
-				if not bestScore or score > bestScore then best, bestScore = o, score end
+				local value = score(o)
+				if not bestScore or value > bestScore then best, bestScore = o, value end
 			end
 		end
 		return best
@@ -407,8 +432,10 @@ function Framework.AddScript(Window, Gui)
 		local saved = power.originals[inst]
 		if restore then
 			if saved and saved[prop] ~= nil then
-				if prop == "Speed" then inst:AdjustSpeed(saved[prop]) else inst[prop] = saved[prop] end
+				local original = saved[prop]
+				saved[prop] = nil
 				power.changed[cat][inst] = nil
+				if prop == "Speed" then inst:AdjustSpeed(original) else inst[prop] = original end
 			end
 		elseif powerOn(cat) then
 			if not saved then
@@ -505,7 +532,7 @@ function Framework.AddScript(Window, Gui)
 			node = node and node:FindFirstChild(name)
 			if node and node:IsA("GuiObject") and not node.Visible then return end
 		end
-		if node and os.clock() - state.popupAt > 1 and typeof(getconnections) == "function" then
+		if node and node:IsA("GuiButton") and os.clock() - state.popupAt > 1 and typeof(getconnections) == "function" then
 			for _, c in ipairs(getconnections(node.Activated)) do c:Fire() end
 			state.popupAt, state.popups = nil, state.popups + 1
 		end
@@ -519,6 +546,10 @@ function Framework.AddScript(Window, Gui)
 			queue = {}
 			for i = #cleanups, 1, -1 do pcall(cleanups[i]) end
 			cleanups = {}
+			for _, tab in ipairs(Handle.Tabs) do
+				pcall(function() tab:Destroy() end)
+			end
+			Handle.Tabs, Handle.Tab = {}, nil
 		end
 	end
 
@@ -537,13 +568,17 @@ function Framework.AddScript(Window, Gui)
 		return tab
 	end
 	local function paragraph(tab, title, content)
-		local _, _, _, controller = tab:CreateParagraph({Title = title, Content = content or "Status: waiting", Group = false, NoTranslate = true, HideEmpty = false, Pair = false})
+		local _, _, _, controller = tab:CreateParagraph({Title = title, Content = content or "Status: waiting", NoTranslate = true})
 		return controller
 	end
 	local function toggle(tab, name, flag, value, callback, description)
-		return tab:CreateToggle({Name = name, Flag = flag, CurrentValue = value, Description = description, Callback = function(v)
+		local control = tab:CreateToggle({Name = name, Flag = flag, CurrentValue = value, Description = description, Callback = function(v)
 			if not Handle.Unloaded then callback(v) end
 		end})
+		if control and control.State and control.State() == false then
+			callback(false)
+		end
+		return control
 	end
 	local function button(tab, name, interact, callback, description)
 		local last = 0
@@ -570,8 +605,8 @@ function Framework.AddScript(Window, Gui)
 
 	local function statsTab()
 		local tab = newTab("Statistics")
-		ui.leader = paragraph(tab, "Leaderstats", {{Name = "Status", Value = "No data", Type = "text"}})
-		ui.attrs = paragraph(tab, "Player Attributes", {{Name = "Status", Value = "No data", Type = "text"}})
+		ui.leader = paragraph(tab, "Leaderstats", "No data")
+		ui.attrs = paragraph(tab, "Player Attributes", "No data")
 		local folder, conns = nil, {}
 		local function dirty() state.dirty = true end
 		local function drop()
@@ -609,13 +644,12 @@ function Framework.AddScript(Window, Gui)
 			if typeof(v) == "Instance" or type(v) == "table" then return typeof(v) end
 			return tostring(v)
 		end
-		local function rows(map)
+		local function lines(map)
 			local names, out = {}, {}
 			for k in pairs(map) do table.insert(names, k) end
 			table.sort(names)
-			for _, k in ipairs(names) do table.insert(out, {Name = k, Value = show(map[k]), Type = "text"}) end
-			if #out == 0 then out[1] = {Name = "Status", Value = "No data", Type = "text"} end
-			return out
+			for _, k in ipairs(names) do table.insert(out, k .. ": " .. show(map[k])) end
+			return #out > 0 and table.concat(out, "\n") or "No data"
 		end
 		setLoop("StatisticsRefresh", function() return state.dirty end, every(0.75), function()
 			state.dirty = false
@@ -625,8 +659,8 @@ function Framework.AddScript(Window, Gui)
 					if v:IsA("ValueBase") then stats[v.Name] = v.Value end
 				end
 			end
-			ui.leader:Set(nil, rows(stats))
-			ui.attrs:Set(nil, rows(LP:GetAttributes()))
+			ui.leader:Set(nil, lines(stats))
+			ui.attrs:Set(nil, lines(LP:GetAttributes()))
 		end)
 	end
 
@@ -754,7 +788,7 @@ function Framework.AddScript(Window, Gui)
 		if folder then
 			for _, child in ipairs(folder:GetChildren()) do
 				local name = GameData.Sites[child.Name]
-				if name then
+				if name and not map[name] then
 					map[name] = child
 					table.insert(names, name)
 				end
@@ -762,23 +796,30 @@ function Framework.AddScript(Window, Gui)
 		end
 		table.sort(names)
 		if #names == 0 then names[1] = "None" end
-		return map, names, folder
+		return map, names
 	end
 
 	local function teleportTab()
 		local tab = newTab("Teleport")
 		dropdown(tab, "Movement Method", "te2_method", {"Click To Move", "Teleport", "Tween"}, "Teleport", function(v) Farm.sel.method = v end)
-		local _, names, folder = siteModels()
+		local _, names = siteModels()
 		local sites = dropdown(tab, "Job Site", nil, names, names[1], function(v) Farm.sel.site = v end)
-		if folder then
-			local function refresh()
-				local _, list = siteModels()
-				sites:Refresh(list, true)
-				Farm.sel.site = sites:State()
-			end
+		local watched = {}
+		local function refresh()
+			local _, list = siteModels()
+			sites:Refresh(list, true)
+			Farm.sel.site = sites:State()
+		end
+		local function watchFolder(folder)
+			if folder.Name ~= GameData.SiteFolder or watched[folder] then return end
+			watched[folder] = true
 			track(folder.ChildAdded:Connect(refresh))
 			track(folder.ChildRemoved:Connect(refresh))
+			refresh()
 		end
+		track(workspace.ChildAdded:Connect(watchFolder))
+		local existing = workspace:FindFirstChild(GameData.SiteFolder)
+		if existing then watchFolder(existing) end
 		button(tab, "Move To Selected", "Move", function()
 			local site = siteModels()[Farm.sel.site]
 			if not site then
@@ -787,7 +828,11 @@ function Framework.AddScript(Window, Gui)
 			end
 			local zone = site:FindFirstChild("JobZone") or site:FindFirstChild("SiteMarker") or site
 			local part = zone:IsA("PVInstance") and zone or zone:FindFirstChildWhichIsA("BasePart", true)
-			if part then moveJob("moveSite", part:GetPivot().Position + Vector3.new(0, 5, 0), false) end
+			if part then
+				moveJob("moveSite", part:GetPivot().Position + Vector3.new(0, 5, 0), false)
+			else
+				notify("Teleport", "Site has no loaded parts")
+			end
 		end)
 		local function cancelMove()
 			dropQueued(function(j) return j.move end)
