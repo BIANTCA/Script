@@ -55,6 +55,7 @@ function Framework.AddScript(Window, Gui)
 			sel = {method = "Click To Move", dest = "Throw Pad", section = 21, autoSell = "Off", fps = "Default"},
 			anim = {cutscene = false},
 			power = {},
+			race = {skip = true, gameAuto = true, tap = false, chargeAt = 2.4, tapRate = 0.15, restart = 3},
 			status = "Idle",
 			action = "None",
 		}
@@ -1002,6 +1003,229 @@ function Framework.AddScript(Window, Gui)
 			end, "Changes a server setting")
 		end
 
+		local function buildRace()
+			local Players = game:GetService("Players")
+			local GuiService = game:GetService("GuiService")
+			local RunService = game:GetService("RunService")
+			local LP = Players.LocalPlayer
+
+			local R = State.race
+			local OUTSIDE = Vector3.new(867, 15, -250)
+			local INSIDE = Vector3.new(857, 15, -306)
+			local status, races, shown = "Idle", 0, nil
+
+			local chargeStart = os.clock()
+			track(LP:GetAttributeChangedSignal("RaceCharging"):Connect(function()
+				if LP:GetAttribute("RaceCharging") == true then chargeStart = os.clock() end
+			end))
+
+			local canClick = typeof(mousemoveabs) == "function"
+				and (typeof(mouse1click) == "function" or (typeof(mouse1press) == "function" and typeof(mouse1release) == "function"))
+
+			local function focused()
+				local check = (typeof(isrbxactive) == "function" and isrbxactive) or (typeof(iswindowactive) == "function" and iswindowactive)
+				if not check then return true end
+				return check() == true
+			end
+
+			local busy = false
+			local function cursorClick(point)
+				if not canClick or busy or Handle.Unloaded or not point or not focused() then return false end
+				busy = true
+				local ok = pcall(function()
+					mousemoveabs(math.floor(point.X), math.floor(point.Y))
+					task.wait()
+					if typeof(mouse1click) == "function" then
+						mouse1click()
+					else
+						mouse1press()
+						task.wait(0.03)
+						mouse1release()
+					end
+				end)
+				busy = false
+				return ok
+			end
+
+			local function screen(name)
+				local pg = LP:FindFirstChildOfClass("PlayerGui")
+				local g = pg and pg:FindFirstChild(name)
+				if g and g.Enabled then return g end
+				return nil
+			end
+
+			local function find(root, ...)
+				for _, part in ipairs({...}) do
+					root = root and root:FindFirstChild(part)
+				end
+				return root
+			end
+
+			local function visible(obj)
+				while obj and obj:IsA("GuiObject") do
+					if not obj.Visible then return false end
+					obj = obj.Parent
+				end
+				return obj ~= nil
+			end
+
+			local function center(obj)
+				if not obj or not obj:IsA("GuiObject") or not visible(obj) then return nil end
+				local p = obj.AbsolutePosition + obj.AbsoluteSize / 2
+				local layer = obj:FindFirstAncestorOfClass("ScreenGui")
+				if layer and not layer.IgnoreGuiInset then p = p + GuiService:GetGuiInset() end
+				return p
+			end
+
+			local function emptyPoint()
+				local camera = workspace.CurrentCamera
+				if not camera then return nil end
+				local size = camera.ViewportSize
+				return Vector2.new(size.X * 0.5, size.Y * 0.62)
+			end
+
+			local function inRace()
+				return LP:GetAttribute("RaceScreenActive") == true or LP:GetAttribute("RaceCharging") == true or LP:GetAttribute("Racing") == true
+			end
+
+			local function walk(target, limit, stop)
+				local started, issued = os.clock(), 0
+				while flags.AutoRace and not Handle.Unloaded and os.clock() - started < limit do
+					local _, hum, root = getCharacter()
+					if not hum then return false end
+					if stop and stop() then return true end
+					if ((root.Position - target) * Vector3.new(1, 0, 1)).Magnitude < 3 then return true end
+					if os.clock() - issued > 1 then
+						hum:MoveTo(Vector3.new(target.X, root.Position.Y, target.Z))
+						issued = os.clock()
+					end
+					task.wait(0.1)
+				end
+				return false
+			end
+
+			local function enterRace()
+				status = "Menuju race zone"
+				local _, _, root = getCharacter()
+				if not root then return end
+				if root.Position.Z < OUTSIDE.Z - 25 and not walk(OUTSIDE, 15, inRace) then return end
+				if inRace() then return end
+				if walk(INSIDE, 15, inRace) then
+					local started = os.clock()
+					while flags.AutoRace and not inRace() and os.clock() - started < 4 do task.wait(0.2) end
+				end
+				if flags.AutoRace and not inRace() then
+					status = "Race tidak mulai, coba lagi"
+					walk(OUTSIDE, 15, inRace)
+				end
+			end
+
+			local function charge()
+				status = "Charging"
+				local started = chargeStart
+				local point = center(find(screen("RaceCharge"), "Meter")) or emptyPoint()
+				if not canClick or not point then return end
+				if focused() then pcall(mousemoveabs, math.floor(point.X), math.floor(point.Y)) end
+				while LP:GetAttribute("RaceCharging") == true and os.clock() - started < R.chargeAt do
+					RunService.Heartbeat:Wait()
+				end
+				if flags.AutoRace and LP:GetAttribute("RaceCharging") == true then
+					cursorClick(point)
+					task.wait(0.5)
+					local rating = find(screen("RaceCharge"), "Rating")
+					if rating and rating:IsA("TextLabel") and rating.Text ~= "" then
+						notify("Hasil charge: " .. rating.Text .. " (klik di " .. string.format("%.2f", R.chargeAt) .. "s)", "Auto Race")
+					end
+				end
+				while flags.AutoRace and LP:GetAttribute("RaceCharging") == true and os.clock() - started < 10 do task.wait(0.1) end
+			end
+
+			local lastAuto, wasRacing = 0, false
+			local function runStep()
+				status = "Racing"
+				if screen("ShotSkipGui") or screen("RaceHatch") then return end
+				local gauge = screen("RaceGui")
+				if not gauge then return end
+				if R.gameAuto and LP:GetAttribute("RaceAutoActive") ~= true then
+					if os.clock() - lastAuto > 2 then
+						local point = center(find(gauge, "Gauge", "AutoRun"))
+						if point and cursorClick(point) then lastAuto = os.clock() end
+					end
+				elseif R.tap then
+					cursorClick(emptyPoint())
+					task.wait(R.tapRate)
+				end
+			end
+
+			local function skipPoint()
+				local shot = screen("ShotSkipGui")
+				if shot then
+					return center(find(shot, "Hint")) or emptyPoint()
+				end
+				local hatch = screen("RaceHatch")
+				if hatch then
+					local label = find(hatch, "Skip")
+					if label and visible(label) then
+						return center(label) or emptyPoint()
+					end
+				end
+				return nil
+			end
+
+			local t = tab("Auto Race")
+			t:CreateSection("Race")
+			automation(t, "Auto Race", "AutoRace")
+			plainToggle(t, "Skip Animasi Race", R, "skip", true)
+			plainToggle(t, "Pakai AutoRun Bawaan Game", R, "gameAuto", true)
+			plainToggle(t, "Tap Cursor Saat Lari", R, "tap", false)
+			for _, s in ipairs({
+				{"Waktu Klik Charge", "chargeAt", 1.5, 3.5, 0.01},
+				{"Jeda Tap", "tapRate", 0.05, 0.5, 0.01},
+				{"Jeda Antar Race", "restart", 1, 10, 1},
+			}) do
+				t:CreateSlider({Name = s[1], Range = {s[3], s[4]}, Increment = s[5], CurrentValue = R[s[2]], Suffix = "s", Flag = "SRFA_Race_" .. s[2], Callback = function(v)
+					R[s[2]] = v
+				end})
+			end
+			local info = paragraph(t, "Race Status")
+			if not canClick then notify("Executor tidak punya mousemoveabs/mouse1click", "Auto Race") end
+
+			setLoop("RaceRun", yes, every(0.05), function()
+				if not flags.AutoRace then
+					status, wasRacing = "Idle", false
+					return
+				end
+				if LP:GetAttribute("RaceCharging") == true then
+					wasRacing = true
+					charge()
+				elseif inRace() then
+					wasRacing = true
+					runStep()
+				else
+					if wasRacing then
+						wasRacing = false
+						races = races + 1
+						status = "Jeda antar race"
+						task.wait(R.restart)
+					end
+					if flags.AutoRace and not Handle.Unloaded then enterRace() end
+				end
+			end)
+
+			setLoop("RaceSkip", function() return R.skip end, every(0.3), function()
+				local point = skipPoint()
+				if point then cursorClick(point) end
+			end)
+
+			setLoop("RaceStatus", yes, every(0.5), function()
+				local text = "Status: " .. status .. "\nRace selesai: " .. races .. "\nCursor klik: " .. (canClick and "tersedia" or "tidak didukung executor")
+				if text ~= shown then
+					shown = text
+					info:SetContent(text)
+				end
+			end)
+		end
+
 		local function buildAnimations()
 			local t = tab("Animations")
 			t:CreateSection("Game Animations")
@@ -1162,7 +1386,7 @@ function Framework.AddScript(Window, Gui)
 			end)
 		end
 
-		for _, build in ipairs({buildStats, buildFarm, buildAnimations, buildSkip, buildTeleport, buildUtils}) do
+		for _, build in ipairs({buildStats, buildFarm, buildRace, buildAnimations, buildSkip, buildTeleport, buildUtils}) do
 			local ok, err = pcall(build)
 			if not ok then notify("Tab setup failed: " .. tostring(err)) end
 		end
