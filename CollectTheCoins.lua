@@ -69,6 +69,8 @@ local function runRooms()
 		QInterval = 5,
 		Busy = false,
 		BoostChoice = "Smart",
+		Bulk = true,
+		BulkCount = 20,
 	}
 
 	local runState = nil
@@ -410,7 +412,9 @@ local function runRooms()
 			moveTo(target)
 			if os.clock() - firedAt >= 0.45 then
 				firedAt = os.clock()
-				shopAction("Deposit")
+				for _ = 1, S.Bulk and S.BulkCount or 1 do
+					shopAction("Deposit")
+				end
 			end
 			task.wait(0.1)
 			local slots = getBag()
@@ -693,6 +697,25 @@ local function runRooms()
 	})
 	S.ReturnAfterDeposit = returnAfterDepositToggle.State()
 
+	local bulkToggle = FarmTab:CreateToggle({
+		Name = "Bulk Deposit",
+		Description = "Sends many deposit requests at once",
+		Flag = "BulkDeposit",
+		CurrentValue = true,
+		Callback = function(v) S.Bulk = v end
+	})
+	S.Bulk = bulkToggle.State()
+
+	FarmTab:CreateSlider({
+		Name = "Bulk Amount",
+		Range = {2, 100},
+		Increment = 1,
+		Suffix = "x",
+		Flag = "BulkAmount",
+		CurrentValue = 20,
+		Callback = function(v) S.BulkCount = v end
+	})
+
 	FarmTab:CreateButton({
 		Name = "Deposit Now",
 		Interact = "Deposit",
@@ -944,6 +967,8 @@ local function runVault()
 		Return = true,
 		Busy = false,
 		ForceFull = false,
+		Bulk = true,
+		BulkCount = 20,
 	}
 
 	local function attr(name)
@@ -1115,9 +1140,12 @@ local function runVault()
 				last, progressAt = bag, os.clock()
 			end
 			local banking = attr("VaultBanking")
-			if (not banking or banking == 0) and os.clock() - firedAt >= 1.5 then
+			local idle = not banking or banking == 0
+			if (S.Bulk or idle) and os.clock() - firedAt >= (S.Bulk and 0.4 or 1.5) then
 				firedAt = os.clock()
-				fire("Shop", "Deposit")
+				for _ = 1, S.Bulk and S.BulkCount or 1 do
+					fire("Shop", "Deposit")
+				end
 			end
 			task.wait(0.2)
 		end
@@ -1309,6 +1337,25 @@ local function runVault()
 		Callback = function(v) S.Return = v end
 	})
 	S.Return = returnToggle.State()
+
+	local bulkToggle = FarmTab:CreateToggle({
+		Name = "Bulk Deposit",
+		Description = "Sends many deposit requests at once",
+		Flag = "BulkDeposit",
+		CurrentValue = true,
+		Callback = function(v) S.Bulk = v end
+	})
+	S.Bulk = bulkToggle.State()
+
+	FarmTab:CreateSlider({
+		Name = "Bulk Amount",
+		Range = {2, 100},
+		Increment = 1,
+		Suffix = "x",
+		Flag = "BulkAmount",
+		CurrentValue = 20,
+		Callback = function(v) S.BulkCount = v end
+	})
 
 	FarmTab:CreateButton({
 		Name = "Deposit Now",
