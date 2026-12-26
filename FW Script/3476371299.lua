@@ -37,6 +37,7 @@ function Framework.AddScript(Window, Gui)
 		status = "Idle", action = "None", moveMethod = "Click To Move", tweenMult = 1, arrival = 4, moveTimeout = 15,
 		marker = true, path = false, clickDest = false, buildTime = 5, budget = 1, egg = "Best Affordable", amount = "1",
 		upgrades = {}, destination = "Spawn", fpsCap = "Default",
+		winMethod = "Remote", winDelay = 1,
 	}
 
 	local GameData = {
@@ -46,6 +47,13 @@ function Framework.AddScript(Window, Gui)
 		Worlds = {["Home"]=0,["Space"]=1,["Ocean"]=2,["Candy"]=4,["Hell"]=9,["Pirate"]=12,["Castle"]=15,["Robot"]=18,["Forest"]=21,["Circus"]=23,["Nuclear"]=26,["Sky River"]=29,["Theme Park"]=31,["Water Park"]=40,["School"]=55,["Bank"]=70,["Airport"]=85,["Zoo World"]=100,["Pool"]=125,["Iceberg"]=135,["Coral"]=145,["Underwater"]=155,["Atlantis"]=175,["Wild West"]=185,["Mine"]=200,["Toy"]=215,["Prison"]=230,["Race Track"]=245,["Olympus"]=260},
 		GiftWaits = {300,600,900,1200,1500,1800,2100,2400,2700,3000,3300,3600},
 		ShopOrder = {"Wins", "Acceleration", "HatchSpeed", "HatchLuck", "X3Hatch", "+1PetEquip", "+50PetInv", "PetSlots"},
+		-- X tiap checkpoint per stage (dari spy log). Posisi 1 = index remote 0.
+		Checkpoints = {
+			{-623, -7159, -10822, -20520, -41060, -68838, -103762, -144859, -176865, -228258, -291007, -362521, -452145},
+			{-114488, -144839, -308937, -480382},
+			{-158507, -478041},
+		},
+		FinishX = {-452145, -480382, -524812},
 		ShopCosts = {X3Hatch = {14}, ["+1PetEquip"] = {50}, ["+50PetInv"] = {5}, PetSlots = {25, 35, 50, 65}},
 	}
 	for _, key in ipairs({"Wins", "Acceleration", "HatchSpeed", "HatchLuck"}) do
@@ -58,6 +66,7 @@ function Framework.AddScript(Window, Gui)
 	end
 	schema("Click", "ClickService", "Click", "RemoteFunction", 0.1, {})
 	schema("Stop", "RaceService", "stopRaceRequest", "RemoteEvent", 3, {})
+	schema("Checkpoint", "RaceService", "ReachedCheckpoint", "RemoteFunction", 0.15, {{name = "stage", type = "number"}, {name = "index", type = "number"}})
 	schema("Rebirth", "RebirthService", "Rebirth", "RemoteFunction", 2, {})
 	schema("Upgrade", "RebirthService", "Upgrade", "RemoteFunction", 1, {{name = "tiers", type = "table"}})
 	schema("Egg", "EggService", "Open", "RemoteFunction", 3, {{name = "egg", type = "string"}, {name = "amount", type = "string", values = {"1", "3"}}, {name = "toDelete", type = "table"}})
@@ -451,7 +460,7 @@ function Framework.AddScript(Window, Gui)
 	local function sequence()
 		local job = takeJob()
 		if not job then
-			if Seq.origin and not isEnabled("Race") and not isEnabled("Egg") then
+			if Seq.origin and not isEnabled("Race") and not isEnabled("Egg") and not isEnabled("Win") then
 				local origin = Seq.origin
 				local char, _, root = getCharacter()
 				if not char then return end
@@ -549,7 +558,7 @@ function Framework.AddScript(Window, Gui)
 		end},
 		{name = "Race", priority = 9, moves = true, canRun = function()
 			local d = liveData()
-			return raceStart() ~= nil and not (d and d.NonPersistent and d.NonPersistent.Mode == "Obby")
+			return not isEnabled("Win") and raceStart() ~= nil and not (d and d.NonPersistent and d.NonPersistent.Mode == "Obby")
 		end, run = function(alive)
 			local _, hum, root = getCharacter()
 			if not root then return end
@@ -559,7 +568,7 @@ function Framework.AddScript(Window, Gui)
 			end
 			S.status = "Racing"
 			local started, best, progressAt, issued = os.clock(), root.Position.X, os.clock(), 0
-			while alive() and isEnabled("Race") and os.clock() - started < 45 do
+			while alive() and isEnabled("Race") and not isEnabled("Win") and os.clock() - started < 45 do
 				local x = root.Position.X
 				if x < best - 2 then best, progressAt = x, os.clock() end
 				if x > C.StartLine and best < C.StartLine - 100 then break end
@@ -573,9 +582,84 @@ function Framework.AddScript(Window, Gui)
 				end
 				task.wait(0.1)
 			end
-			if not alive() or not isEnabled("Race") then Move.stop() end
+			if not alive() or not isEnabled("Race") or isEnabled("Win") then Move.stop() end
 		end},
 	}
+
+	local Win = {stage = nil, index = 1, mark = nil, waitUntil = nil, misses = 0, state = "Off", sent = 0}
+
+	local function raceActive()
+		local frame = resolve(LP:FindFirstChildOfClass("PlayerGui"), "TimerUI", "RaceTimer")
+		return frame ~= nil and frame.Visible
+	end
+
+	local function winProof()
+		return tostring(LP:GetAttribute("RaceWins")) .. ":" .. tostring(wins())
+	end
+
+	local function winReset()
+		Win.stage, Win.index, Win.mark, Win.waitUntil = nil, 1, nil, nil
+	end
+
+	local function winStep()
+		if not raceActive() then
+			winReset()
+			Win.state = "Waiting for race"
+			return
+		end
+		local teleport = S.winMethod == "Teleport"
+		if teleport and Seq.running and (Seq.running.moves or Seq.running.owner == "Manual") then
+			Win.state = "Waiting for movement"
+			return
+		end
+		local stage = math.clamp(tonumber(LP:GetAttribute("Stage")) or 1, 1, #GameData.Checkpoints)
+		if stage ~= Win.stage then
+			Win.stage, Win.index, Win.mark, Win.waitUntil = stage, 1, winProof(), nil
+		end
+		local list = GameData.Checkpoints[stage]
+
+		if Win.waitUntil then
+			-- semua checkpoint sudah dikirim, tunggu server pindah stage / tambah Wins
+			if os.clock() < Win.waitUntil then return end
+			if winProof() == Win.mark then
+				Win.misses += 1
+				if Win.misses >= C.MaxAttempts then
+					Win.misses = 0
+					S.paused.Win = true
+					Win.state = "Rejected"
+					notify("Auto Win", teleport and "Server menolak, Wins tidak naik. Toggle ulang untuk coba lagi."
+						or "Remote saja ditolak server. Ganti Win Method ke Teleport, lalu toggle ulang.")
+					return
+				end
+			else
+				Win.misses = 0
+			end
+			Win.index, Win.mark, Win.waitUntil = 1, winProof(), nil
+		end
+
+		if teleport then
+			local _, _, root = getCharacter()
+			if not root then return end
+			local x = Win.index == #list and GameData.FinishX[stage] or list[Win.index]
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.CFrame = CFrame.new(x, root.Position.Y, 0)
+			task.wait(0.25)
+			if not isEnabled("Win") then return end
+		end
+
+		local ok, reason = gate("Checkpoint", stage, Win.index - 1)
+		if not ok then
+			if reason ~= "rate" then Win.state = "Remote failed: " .. tostring(reason) end
+			return
+		end
+		Win.sent += 1
+		Win.state = "Stage " .. stage .. " checkpoint " .. Win.index .. "/" .. #list
+		if Win.index >= #list then
+			Win.waitUntil = os.clock() + 5
+		else
+			Win.index += 1
+		end
+	end
 
 	local function remoteLoop(name, interval, fn)
 		setLoop("Remote" .. name, function() return isEnabled(name) end, interval, fn)
@@ -906,6 +990,18 @@ function Framework.AddScript(Window, Gui)
 		dropdown(tab, "Speed Build Time", "Build", {"0s", "5s", "15s", "30s"}, "5s", function(v)
 			S.buildTime = tonumber((string.gsub(v, "s", ""))) or 5
 		end)
+		tab:CreateSection("Auto Win")
+		toggle(tab, "Auto Win", "Win", {note = "Claim race checkpoints directly", onTrue = function()
+			Win.misses = 0
+			winReset()
+		end})
+		dropdown(tab, "Win Method", "WinMethod", {"Remote", "Teleport"}, "Remote", function(v)
+			S.winMethod = v or "Remote"
+			winReset()
+		end)
+		dropdown(tab, "Win Delay", "WinDelay", {"0.2s", "0.5s", "1s", "2s"}, "1s", function(v)
+			S.winDelay = tonumber((string.gsub(v or "1s", "s", ""))) or 1
+		end)
 		paragraph(tab, "Farm", "Auto Status")
 	end
 
@@ -1138,6 +1234,7 @@ function Framework.AddScript(Window, Gui)
 		end)
 
 		remoteLoop("Click", function() return RemoteSchema.Click.minInterval + math.random() * 0.03 end, function() gate("Click") end)
+		remoteLoop("Win", function() return S.winDelay end, winStep)
 		remoteLoop("EquipBest", 11, function() gate("EquipBest") end)
 		remoteLoop("CraftAll", 12, function() gate("CraftAll") end)
 		remoteLoop("Quests", 2.5, function()
@@ -1203,7 +1300,7 @@ function Framework.AddScript(Window, Gui)
 				UI.dropdowns.destination:Refresh(places, true)
 				UI.dropdowns.destination:Set(place)
 			end
-			setPara("Farm", {{"Action", S.action}, {"State", S.status}, {"World", world or "Unknown"}, {"Stage", LP:GetAttribute("Stage") or "Unknown"}, {"Wins", commas(wins())}})
+			setPara("Farm", {{"Action", S.action}, {"State", S.status}, {"World", world or "Unknown"}, {"Stage", LP:GetAttribute("Stage") or "Unknown"}, {"Wins", commas(wins())}, {"Auto Win", isEnabled("Win") and Win.state or (S.paused.Win and "Paused" or "Off")}, {"Checkpoints Sent", Win.sent}})
 			local price = rebirthPrice()
 			if price then
 				setPara("Goal", {{"Rebirth", rebirths() + 1}, {"Required Wins", commas(price)}, {"Current Wins", commas(wins())}, {"Remaining", commas(math.max(0, price - wins()))}, {"Highscore Needed", commas(C.HighscoreGate)}, {"Upgrade Coins", d and upgradeCoins(d) or "Unknown"}})
