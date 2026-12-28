@@ -1,1370 +1,1559 @@
 local Framework = {}
-
-local C = {ActionDelay = 1, PostMoveDelay = 1, InvokeTimeout = 5, JobTimeout = 60, MaxStepAttempts = 2, PowerStepCap = 150, Done = 108, PetLimit = 200, BubbleAge = 0.8, BubbleLife = 5, GuardKey = "SW1SpeedSwimmingCleanup", NoData = "Unverified: needs more data"}
-
-local Data = {
-	Pools = {
-		{Id = "Shallows", Name = "SHALLOWS", Mult = 1, ReqRebirths = 0},
-		{Id = "Reef", Name = "CORAL REEF", Mult = 4, ReqRebirths = 2},
-		{Id = "Kelp", Name = "KELP FOREST", Mult = 10, ReqRebirths = 4, PassAttr = "OwnsPad10x"},
-		{Id = "Wreck", Name = "SHIPWRECK", Mult = 20, ReqRebirths = 8, PassAttr = "OwnsPad20x"},
-		{Id = "Lagoon", Name = "GOLDEN LAGOON", Mult = 30, ReqRebirths = 12, PassAttr = "OwnsPad30x"},
-		{Id = "Frozen", Name = "FROZEN SEA", Mult = 35, ReqRebirths = 0, PassAttr = "OwnsPad15x", RobuxOnly = true},
-		{Id = "Hacker", Name = "MAINFRAME", Mult = 50, ReqRebirths = 0, PassAttr = "OwnsPad50x", RobuxOnly = true}
-	},
-	Gear = {
-		{"scuba_01", "Swim Goggles", 3, 3}, {"scuba_02", "Splash Goggles", 5, 15}, {"scuba_03", "Coral Goggles", 9, 40},
-		{"scuba_04", "Shark Snorkel", 16, 145}, {"scuba_05", "Bronze Snorkel", 30, 500}, {"scuba_06", "Silver Snorkel", 55, 1500},
-		{"scuba_13", "Platinum Snorkel", 80, 2000}, {"scuba_07", "Golden Tank", 130, 4500}, {"scuba_14", "Ruby Tank", 220, 9000},
-		{"scuba_08", "Emerald Tank", 340, 14000}, {"scuba_09", "Diamond Tanks", 520, 40000}, {"scuba_10", "Lava Tanks", 950, 120000},
-		{"scuba_11", "Galaxy Tanks", 1700, 400000}, {"scuba_12", "Atlantis Tanks", 3000, 1500000}
-	},
-	Upgrades = {
-		SpeedUpgrade = {attribute = "SpeedUpgradeLevel", maxLevel = 18, costs = {5, 15, 30, 55, 100, 500, 1000, 1250, 1500, 10000, 20000, 50000, 100000, 1000000, 100000000, 500000000, 1000000000, 2000000000}},
-		PetLuck = {attribute = "PetLuckLevel", maxLevel = 10, base = 500},
-		TitleLuck = {attribute = "TitleLuckLevel", maxLevel = 10, base = 300},
-		PetSlot = {attribute = "PetSlotUpgrade", maxLevel = 1, costs = {1000000}},
-		DivingBoard = {attribute = "DivingBoardLevel", maxLevel = 7, costs = {25, 250, 2500, 25000, 250000, 2500000, 25000000}}
-	},
-	UpgradeOrder = {"SpeedUpgrade", "PetLuck", "TitleLuck", "PetSlot", "DivingBoard"},
-	Evolutions = {{"Chubby", 0}, {"Heavy", 10}, {"Slim", 32}, {"Lean", 50}, {"Toned", 68}, {"Muscle Man", 87}, {"Tall Chad", 100}, {"Buff", 128}, {"Shredded", 150}, {"Titan", 170}},
-	RarityOrder = {"Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Secret"},
-	Titles = {
-		{"Splash", 1, 1.2}, {"Paddler", 1, 1.4}, {"Floatie", 1, 1.5}, {"Doggy Paddler", 1, 1.6}, {"Puddle Jumper", 1, 1.7}, {"Kickboard Kid", 1, 1.8},
-		{"Snorkeler", 2, 2}, {"Lap Swimmer", 2, 2.5}, {"Wave Rider", 2, 3}, {"Tide Chaser", 2, 3.5}, {"Riptide", 2, 4}, {"Lifeguard", 2, 4.5},
-		{"Freestyler", 3, 5}, {"Deep Diver", 3, 5.5}, {"Current Surfer", 3, 6}, {"Reef Ranger", 3, 6.5}, {"Dolphin Kick", 3, 7}, {"Butterfly Stroker", 3, 8}, {"Channel Crosser", 3, 9},
-		{"Shark Swimmer", 4, 10}, {"Wave Breaker", 4, 11}, {"Abyss Diver", 4, 12}, {"Storm Swimmer", 4, 13}, {"Tsunami Rider", 4, 14}, {"Kraken Tamer", 4, 15},
-		{"Ocean Legend", 5, 16}, {"Poseidon's Chosen", 5, 17}, {"Whirlpool Master", 5, 18}, {"Maelstrom Lord", 5, 20}, {"Leviathan Rider", 5, 22}, {"Tidal Titan", 5, 24},
-		{"Atlantis Heir", 6, 26}, {"Sea Sovereign", 6, 30}, {"Abyssal Emperor", 6, 34}, {"King of the Deep", 6, 38},
-		{"OCEAN INCARNATE", 7, 44}, {"GOD OF THE SEA", 7, 50}
-	},
-	TitleRollCost = 10,
-	Potions = {{"FIRE", "PotionFireCount", "PotionFireUntil"}, {"WINS", "PotionWinsCount", "PotionWinsUntil"}, {"LUCK", "PotionLuckCount", "PotionLuckUntil"}},
-	Zones = {{"SHALLOWS", 192}, {"CORAL REEF", 240}, {"KELP FOREST", 304}, {"STINGRAY SANDS", 352}, {"SHIPWRECK BAY", 400}, {"OPEN OCEAN", 512}, {"FROZEN SEA", 576}, {"LAVA VENTS", 656}, {"DEEP SEA", 784}, {"CRYSTAL CAVES", 944}, {"THE ABYSS", 1104}, {"THE MAELSTROM", 1456}, {"SUNKEN CITY", 2112}, {"LEVIATHAN'S LAIR", 3968}, {"POSEIDON'S TRENCH", 4096}, {"THE GHOST FLEET", 4200}, {"EYE OF THE STORM", 4400}, {"ATLANTIS", 4600}},
-	StageWinRewards = {1, 3, 10, 25, 70, 250, 700, 1500, 3800, 8000, 20000, 50000, 120000, 350000, 850000, 2500000, 7500000, 30000000, 100000000, 250000000, 650000000, 1500000000, 4000000000, 10000000000, 30000000000},
-	TutorialSteps = {[101] = "Enter a training pool", [102] = "Train to level 5", [103] = "Dive from the board", [104] = "Earn Wins", [105] = "Equip the next mask", [106] = "Train to level 20", [107] = "Rebirth", [108] = "Done"},
-	Inferred = {}
+local Players = game:GetService("Players")
+local RS = game:GetService("ReplicatedStorage")
+local UIS = game:GetService("UserInputService")
+local Lighting = game:GetService("Lighting")
+local CS = game:GetService("CollectionService")
+local H = {dead = false, conns = {}}
+local Orig = setmetatable({}, {__mode = "k"})
+local Told = {}
+local Last = {}
+local Bubbles = {}
+local Rem = {}
+local Live = {}
+local Cache = {pools = {}, gear = {}, eggs = {}}
+local State = {
+	master = false, stopped = false, method = "Teleport", speed = 120, interval = 0.35,
+	pool = "Auto", clickDest = false, clickPos = nil, origin = nil, moving = false,
+	train = false, dive = false, bubbles = false, hatch = false, equip = false,
+	gear = false, upgrades = false, evolve = false, rebirth = false, titles = false,
+	free = false, potions = false, skipEggs = true, skipChest = true, skipDive = true,
+	lowGfx = false, fps = 60, ready = false, groupNo = false
 }
-
-local function schema(path, kind, params, interval)
-	return {path = path, kind = kind, params = params, minInterval = interval, status = "verified"}
-end
-
-local RemoteSchema = {
-	Rebirth = schema({"PowerEvents", "DoRebirth"}, "RemoteEvent", {}, 2),
-	Pop = schema({"BubbleEvents", "Pop"}, "RemoteEvent", {{name = "id", type = "string"}}, 2),
-	Upgrade = schema({"ShopEvents", "BuyUpgrade"}, "RemoteEvent", {{name = "key", type = "string"}, {name = "currency", type = "string", values = {"wins"}}}, 1),
-	Evolve = schema({"EvolveRemote"}, "RemoteFunction", {{name = "action", type = "string", values = {"Evolve"}}}, 2),
-	RollTitle = schema({"TitleRemotes", "RollTitle"}, "RemoteFunction", {{name = "roll", type = "string", values = {"Normal"}}}, 2),
-	EquipTitle = schema({"TitleRemotes", "EquipTitle"}, "RemoteFunction", {{name = "title", type = "string"}}, 1),
-	TitleData = schema({"TitleRemotes", "GetTitleData"}, "RemoteFunction", {}, 5),
-	BuyEgg = schema({"Remotes", "Eggs", "BuyEgg"}, "RemoteFunction", {{name = "egg", type = "Instance"}}, 2),
-	EquipBest = schema({"Remotes", "Pets", "EquipBest"}, "RemoteFunction", {}, 5),
-	GroupReward = schema({"GroupRewardRemote"}, "RemoteFunction", {{name = "claim", type = "boolean", values = {true}}}, 3),
-	Potion = schema({"PotionRemote"}, "RemoteFunction", {{name = "action", type = "string", values = {"claimFree", "use"}}, {name = "key", type = "string"}}, 2),
-	Offline = schema({"PowerEvents", "ClaimOfflinePower"}, "RemoteEvent", {}, 5)
-}
-
-local function createCore(Gui, Handle)
-	local X = {Gui = Gui, Handle = Handle, cleanups = {}, gen = {}, R = {}, last = {}, fail = {}, paused = {}, toggles = {}, drops = {}, dirtyStats = true}
-	X.S = {Players = game:GetService("Players"), RS = game:GetService("ReplicatedStorage"), UIS = game:GetService("UserInputService"), Run = game:GetService("RunService"), Tween = game:GetService("TweenService"), Path = game:GetService("PathfindingService"), Lighting = game:GetService("Lighting")}
-	X.LP = X.S.Players.LocalPlayer
-	X.F = {
-		flags = {}, AnimSkip = {}, PowerSaver = {}, status = "Idle", action = "None",
-		sel = {Method = "Teleport", Pool = "Best Unlocked", Egg = "Basic", Rarity = "Common", Upgrades = {}, Destination = "", Stage = "SHALLOWS", Cap = "Default"},
-		num = {TweenMult = 1, Arrival = 4, Timeout = 15}
+local GD = {
+	reb = {first = 20, per = 10},
+	titleCost = 10,
+	hold = 2,
+	tut = {train = 5, final = 20, go = 101, up = 102, dive = 103, wins = 104, gear = 105, max = 106, reb = 107, done = 108, snorkel = "scuba_01", pool = "Shallows"},
+	hide = {Eggs = "skipEggs", ChestCineUI = "skipChest", DiveRevealUI = "skipDive"},
+	forward = Vector3.new(0, 0, 1),
+	stepCap = 24,
+	potionOrder = {"FIRE", "WINS", "LUCK"},
+	potions = {
+		FIRE = {inv = "PotionFireCount", untilA = "PotionFireUntil"},
+		WINS = {inv = "PotionWinsCount", untilA = "PotionWinsUntil"},
+		LUCK = {inv = "PotionLuckCount", untilA = "PotionLuckUntil"}
+	},
+	freeAttr = "PotionFreeNextAt",
+	groupAttr = "GroupRewardClaimed",
+	worldAttr = "WorldsCompleted",
+	worlds = {
+		{n = 1, name = "World 1", place = 87989016212039},
+		{n = 2, name = "World 2", place = 117749118755705, req = 1},
+		{n = 3, name = "World 3", soon = true, req = 2}
+	},
+	pools = {
+		{id = "Shallows", name = "SHALLOWS", mult = 1, reb = 0, robux = false},
+		{id = "Reef", name = "CORAL REEF", mult = 4, reb = 2, robux = false},
+		{id = "Kelp", name = "KELP FOREST", mult = 10, reb = 4, robux = false},
+		{id = "Wreck", name = "SHIPWRECK", mult = 20, reb = 8, robux = false},
+		{id = "Lagoon", name = "GOLDEN LAGOON", mult = 30, reb = 12, robux = false},
+		{id = "Frozen", name = "FROZEN SEA", mult = 35, reb = 0, robux = true},
+		{id = "Hacker", name = "MAINFRAME", mult = 50, reb = 0, robux = true}
+	},
+	gear = {
+		{key = "scuba_01", name = "Swim Goggles", wins = 3},
+		{key = "scuba_02", name = "Splash Goggles", wins = 15},
+		{key = "scuba_03", name = "Coral Goggles", wins = 40},
+		{key = "scuba_04", name = "Shark Snorkel", wins = 145},
+		{key = "scuba_05", name = "Bronze Snorkel", wins = 500},
+		{key = "scuba_06", name = "Silver Snorkel", wins = 1500},
+		{key = "scuba_13", name = "Platinum Snorkel", wins = 2000},
+		{key = "scuba_07", name = "Golden Tank", wins = 4500},
+		{key = "scuba_14", name = "Ruby Tank", wins = 9000},
+		{key = "scuba_08", name = "Emerald Tank", wins = 14000},
+		{key = "scuba_09", name = "Diamond Tanks", wins = 40000},
+		{key = "scuba_10", name = "Lava Tanks", wins = 120000},
+		{key = "scuba_11", name = "Galaxy Tanks", wins = 400000},
+		{key = "scuba_12", name = "Atlantis Tanks", wins = 1500000}
+	},
+	evolve = {
+		{name = "Chubby", lv = 0, wins = 0},
+		{name = "Heavy", lv = 10, wins = 0},
+		{name = "Slim", lv = 32, wins = 0},
+		{name = "Lean", lv = 50, wins = 0},
+		{name = "Toned", lv = 68, wins = 0},
+		{name = "Muscle Man", lv = 87, wins = 0},
+		{name = "Tall Chad", lv = 100, wins = 0},
+		{name = "Buff", lv = 128, wins = 0},
+		{name = "Shredded", lv = 150, wins = 0},
+		{name = "Titan", lv = 170, wins = 0}
+	},
+	ups = {
+		{key = "SpeedUpgrade", attr = "SpeedUpgradeLevel", max = 18, costs = {5, 15, 30, 55, 100, 500, 1000, 1250, 1500, 10000, 20000, 50000, 100000, 1000000, 100000000, 500000000, 1000000000, 2000000000}},
+		{key = "PetLuck", attr = "PetLuckLevel", max = 10, base = 500},
+		{key = "TitleLuck", attr = "TitleLuckLevel", max = 10, base = 300},
+		{key = "PetSlot", attr = "PetSlotUpgrade", max = 1, wins = 1000000},
+		{key = "DivingBoard", attr = "DivingBoardLevel", max = 7, costs = {25, 250, 2500, 25000, 250000, 2500000, 25000000}}
 	}
-	function X.onCleanup(fn) table.insert(X.cleanups, fn) end
-	function X.track(conn)
-		X.onCleanup(function() conn:Disconnect() end)
-		return conn
-	end
-	function X.notify(content, title)
-		if not Handle.Unloaded then
-			pcall(function() Gui:Notify({Title = title or "+1 Speed Swimming", Content = content, Duration = 4}) end)
-		end
-	end
-	function X.setLoop(name, isActive, intervalFn, fn)
-		X.gen[name] = (X.gen[name] or 0) + 1
-		local mine = X.gen[name]
-		task.spawn(function()
-			while not Handle.Unloaded and X.gen[name] == mine do
-				if isActive() then
-					local ok, err = pcall(fn)
-					if not ok then warn("[SwimFramework] " .. name .. ": " .. tostring(err)) end
-				end
-				task.wait(intervalFn())
-			end
-		end)
-	end
-	function X.resolve(root, path)
-		local node = root
-		for _, name in ipairs(path) do
-			node = node and node:WaitForChild(name, 5)
-		end
-		return node
-	end
-	function X.fire(remote, ...)
-		if remote:IsA("RemoteFunction") then
-			local args = table.pack(...)
-			local result
-			task.spawn(function()
-				result = table.pack(pcall(remote.InvokeServer, remote, table.unpack(args, 1, args.n)))
-			end)
-			local started = os.clock()
-			while not result and os.clock() - started < C.InvokeTimeout and not Handle.Unloaded do
-				task.wait(0.05)
-			end
-			if result then return result[1], result[2], result[3] end
-			return false, "timeout"
-		end
-		return pcall(remote.FireServer, remote, ...)
-	end
-	function X.gate(key, alive, ...)
-		local remote = X.R[key]
-		if not remote then return false, "missing" end
-		local readyAt = (X.last[key] or 0) + RemoteSchema[key].minInterval
-		if os.clock() < readyAt then
-			if not alive then return false, "rate" end
-			while os.clock() < readyAt and alive() do
-				task.wait(0.1)
-			end
-			if not alive() then return false, "cancelled" end
-		end
-		X.last[key] = os.clock()
-		return X.fire(remote, ...)
-	end
-	function X.character()
-		local char = X.LP.Character
-		local hum = char and char:FindFirstChildOfClass("Humanoid")
-		local root = char and char:FindFirstChild("HumanoidRootPart")
-		if hum and root and hum.Health > 0 then return char, hum, root end
-		return nil
-	end
-	function X.lift(position)
-		local _, hum, root = X.character()
-		if not hum then return position + Vector3.new(0, 3, 0) end
-		local leg = hum.RigType == Enum.HumanoidRigType.R15 and hum.HipHeight or 2
-		return position + Vector3.new(0, leg + root.Size.Y / 2, 0)
-	end
-	function X.stat(name)
-		local folder = X.LP:FindFirstChild("Stats") or X.LP:FindFirstChild("leaderstats")
-		local value = folder and folder:FindFirstChild(name)
-		return value and tonumber(value.Value) or 0
-	end
-	function X.attr(name) return tonumber(X.LP:GetAttribute(name)) or 0 end
-	function X.confirm(condition, alive, timeout)
-		local started = os.clock()
-		while os.clock() - started < (timeout or 4) do
-			if condition() then return true end
-			if alive and not alive() then return false end
-			task.wait(0.1)
-		end
-		return condition()
-	end
-	function X.result(key, ok)
-		if ok then
-			X.fail[key] = 0
-		else
-			X.fail[key] = (X.fail[key] or 0) + 1
-			if X.fail[key] >= C.MaxStepAttempts and not X.paused[key] then
-				X.paused[key] = true
-				X.notify(key .. " paused after failed attempts. Toggle it off and on to retry.")
-			end
-		end
-	end
-	return X
+}
+local Schema = {
+	{id = "Swim", path = {"SwimRemote"}, kind = "RemoteEvent"},
+	{id = "Pop", path = {"BubbleEvents", "Pop"}, kind = "RemoteEvent"},
+	{id = "Spawned", path = {"BubbleEvents", "Spawned"}, kind = "RemoteEvent"},
+	{id = "Popped", path = {"BubbleEvents", "Popped"}, kind = "RemoteEvent"},
+	{id = "Rebirth", path = {"PowerEvents", "DoRebirth"}, kind = "RemoteEvent"},
+	{id = "Roll", path = {"TitleRemotes", "RollTitle"}, kind = "RemoteFunction"},
+	{id = "EquipTitle", path = {"TitleRemotes", "EquipTitle"}, kind = "RemoteFunction"},
+	{id = "TitleData", path = {"TitleRemotes", "GetTitleData"}, kind = "RemoteFunction"},
+	{id = "Evolve", path = {"EvolveRemote"}, kind = "RemoteFunction"},
+	{id = "BuyEgg", path = {"Remotes", "Eggs", "BuyEgg"}, kind = "RemoteFunction"},
+	{id = "EquipBest", path = {"Remotes", "Pets", "EquipBest"}, kind = "RemoteFunction"},
+	{id = "Upgrade", path = {"ShopEvents", "BuyUpgrade"}, kind = "RemoteEvent"},
+	{id = "Potion", path = {"PotionRemote"}, kind = "RemoteFunction"},
+	{id = "Group", path = {"GroupRewardRemote"}, kind = "RemoteFunction"},
+	{id = "World", path = {"WorldsRemotes", "RequestWorldTeleport"}, kind = "RemoteEvent"}
+}
+local MovementEngine = {}
+local function conn(sig, fn)
+	local c = sig:Connect(fn)
+	H.conns[#H.conns + 1] = c
+	return c
 end
-
-local function createMovement(X)
-	local M = {}
-	local tween, marker, walking
-	local function waitFor(seconds, alive)
-		local started = os.clock()
-		while os.clock() - started < seconds do
-			if not alive() then return false end
-			task.wait(0.1)
-		end
-		return true
+local function num(v)
+	return tonumber(v) or 0
+end
+local function fmt(n)
+	n = num(n)
+	local a = math.abs(n)
+	if a >= 1e12 then
+		return string.format("%.2fT", n / 1e12)
+	elseif a >= 1e9 then
+		return string.format("%.2fB", n / 1e9)
+	elseif a >= 1e6 then
+		return string.format("%.2fM", n / 1e6)
+	elseif a >= 1e3 then
+		return string.format("%.1fK", n / 1e3)
 	end
-	function M.stop()
-		if tween then
-			tween:Cancel()
-			tween:Destroy()
-			tween = nil
+	return tostring(math.floor(n))
+end
+local function notify(title, content)
+	pcall(function()
+		if H.gui then
+			H.gui:Notify({Title = tostring(title), Content = tostring(content)})
 		end
-		if walking then
-			walking = false
-			local _, hum, root = X.character()
-			if hum then hum:MoveTo(root.Position) end
-		end
+	end)
+end
+local function once(key, title, content)
+	if Told[key] then
+		return
 	end
-	function M.hideMarker()
-		if marker then marker.Parent = nil end
-	end
-	function M.showMarker(position)
-		if not X.F.flags.Marker then return end
-		if not marker then
-			marker = Instance.new("Part")
-			marker.Name = "SwimDestination"
-			marker.Anchored = true
-			marker.CanCollide = false
-			marker.CanQuery = false
-			marker.CanTouch = false
-			marker.Material = Enum.Material.Neon
-			marker.Color = Color3.fromRGB(0, 200, 220)
-			marker.Size = Vector3.new(2, 0.3, 2)
-			X.onCleanup(function() marker:Destroy() end)
-		end
-		marker.CFrame = CFrame.new(position)
-		marker.Parent = workspace
-	end
-	function M.isMarker(inst) return inst == marker end
-	local function near(position, root)
-		local d = position - root.Position
-		return Vector3.new(d.X, 0, d.Z).Magnitude <= X.F.num.Arrival and math.abs(d.Y) < 8
-	end
-	local function leg(method, position, alive)
-		local _, hum, root = X.character()
-		if not root or not alive() then return false end
-		M.stop()
-		if method == "Click To Move" then
-			local points = {position}
-			if X.F.flags.Pathfinding then
-				pcall(function()
-					local path = X.S.Path:CreatePath()
-					path:ComputeAsync(root.Position, position)
-					if path.Status == Enum.PathStatus.Success then
-						points = {}
-						for _, waypoint in ipairs(path:GetWaypoints()) do
-							table.insert(points, waypoint.Position)
-						end
-						table.insert(points, position)
-					end
-				end)
-			end
-			walking = true
-			local started, issued, index = os.clock(), 0, 1
-			while alive() and os.clock() - started < X.F.num.Timeout do
-				if near(position, root) then
-					walking = false
-					return true
-				end
-				local delta = points[index] - root.Position
-				if index < #points and Vector3.new(delta.X, 0, delta.Z).Magnitude < 4 then
-					index = index + 1
-					issued = 0
-				end
-				if os.clock() - issued > 1.5 then
-					issued = os.clock()
-					hum:MoveTo(points[index])
-				end
-				task.wait(0.1)
-			end
-			M.stop()
-			return false
-		end
-		local goal = CFrame.new(position) * root.CFrame.Rotation
-		if method == "Tween" then
-			local distance = (position - root.Position).Magnitude
-			local started = os.clock()
-			local speed = math.max(hum.WalkSpeed, 1)
-			local function play()
-				local duration = (position - root.Position).Magnitude / (speed * X.F.num.TweenMult)
-				tween = X.S.Tween:Create(root, TweenInfo.new(duration, Enum.EasingStyle.Linear), {CFrame = goal})
-				tween:Play()
-				return duration
-			end
-			local duration, reread = play(), false
-			while alive() and os.clock() - started < duration do
-				if not reread and os.clock() - started > 1 then
-					reread = true
-					speed = math.max(hum.WalkSpeed, 1)
-					tween:Cancel()
-					tween:Destroy()
-					duration = os.clock() - started + play()
-				end
-				task.wait(0.1)
-			end
-			M.stop()
-			if not alive() or distance ~= distance then return false end
-		else
-			root.AssemblyLinearVelocity = Vector3.new()
-			root.CFrame = goal
-		end
-		X.postDelayStart = os.clock()
-		return waitFor(C.PostMoveDelay, alive)
-	end
-	function M.moveTo(position, alive)
-		local method = X.F.sel.Method
-		if leg(method, position, alive) then return true end
-		if method == "Click To Move" and alive() then return leg("Tween", position, alive) end
+	Told[key] = true
+	notify(title, content)
+end
+local function gated(key, gap)
+	local now = os.clock()
+	if Last[key] and now - Last[key] < gap then
 		return false
 	end
-	X.onCleanup(M.stop)
-	return M
+	Last[key] = now
+	return true
 end
-
-local function createSequencer(X)
-	local Q = {queue = {}, current = nil, origin = nil}
-	function Q.submit(job)
-		local current = Q.current
-		if current and not current.cancel and current.owner == job.owner and current.target == job.target then return end
-		for _, other in ipairs(Q.queue) do
-			if other.owner == job.owner and other.target == job.target then return end
-		end
-		job.time = os.clock()
-		table.insert(Q.queue, job)
+local function cap(inst, prop)
+	local rec = Orig[inst]
+	if not rec then
+		rec = {}
+		Orig[inst] = rec
 	end
-	function Q.remove(predicate)
-		for index = #Q.queue, 1, -1 do
-			if predicate(Q.queue[index]) then table.remove(Q.queue, index) end
+	if rec[prop] == nil then
+		local ok, v = pcall(function()
+			return inst[prop]
+		end)
+		if ok then
+			rec[prop] = v
 		end
 	end
-	function Q.cancel(predicate)
-		Q.remove(predicate)
-		if Q.current and predicate(Q.current) then
-			Q.current.cancel = true
-			X.Move.stop()
-		end
-	end
-	local function score(job)
-		if job.priority >= 3 then return job.priority end
-		return math.min(3, job.priority + (os.clock() - job.time) / 20)
-	end
-	local function aliveFor(job)
-		local char = X.character()
-		return function()
-			return not job.cancel and not X.Handle.Unloaded and os.clock() - job.started < C.JobTimeout and char ~= nil and X.character() == char
-		end
-	end
-	local function step()
-		if #Q.queue == 0 then
-			if Q.origin and not X.anyMoverEnabled() then
-				local job = {owner = "Return", target = "Origin", priority = 1, started = os.clock()}
-				local origin = Q.origin
-				Q.origin = nil
-				Q.current = job
-				pcall(X.Move.moveTo, origin, aliveFor(job))
-				Q.current = nil
-			end
-			return
-		end
-		local best = 1
-		for index = 2, #Q.queue do
-			local a, b = score(Q.queue[index]), score(Q.queue[best])
-			if a > b or (a == b and Q.queue[index].time < Q.queue[best].time) then best = index end
-		end
-		local job = table.remove(Q.queue, best)
-		job.started = os.clock()
-		Q.current = job
-		X.F.action = job.owner
-		local _, _, root = X.character()
-		if job.chain and job.moves and not Q.origin and root then Q.origin = root.Position end
-		local ok, err = pcall(job.run, aliveFor(job))
-		if not ok then warn("[SwimFramework] " .. job.owner .. ": " .. tostring(err)) end
-		if job.manual then X.Move.hideMarker() end
-		Q.current = nil
-		X.F.action = "None"
-		local remaining = C.ActionDelay - (os.clock() - (X.postDelayStart or 0))
-		if remaining > C.ActionDelay - 0.01 then remaining = C.ActionDelay end
-		if remaining > 0 then task.wait(remaining) end
-	end
-	X.setLoop("Sequencer", function() return true end, function() return 0.2 end, step)
-	X.track(X.LP.CharacterAdded:Connect(function() Q.origin = nil end))
-	X.onCleanup(function()
-		table.clear(Q.queue)
-		if Q.current then Q.current.cancel = true end
-	end)
-	return Q
 end
-
-local function createWorld(X)
-	local W = {}
-	function W.unlocked(pool)
-		if pool.PassAttr and X.LP:GetAttribute(pool.PassAttr) == true then return true end
-		return not pool.RobuxOnly and X.stat("Rebirths") >= pool.ReqRebirths
-	end
-	function W.targetPool()
-		local best
-		for _, pool in ipairs(Data.Pools) do
-			if W.unlocked(pool) then
-				if pool.Name == X.F.sel.Pool then return pool end
-				if not best or pool.Mult > best.Mult then best = pool end
-			end
+local function restoreAll()
+	for inst, rec in pairs(Orig) do
+		for prop, val in pairs(rec) do
+			pcall(function()
+				inst[prop] = val
+			end)
 		end
-		return best
 	end
-	function W.padPosition(id)
-		local folder = workspace:FindFirstChild("SwimPools")
-		for _, model in ipairs(folder and folder:GetChildren() or {}) do
-			if model:GetAttribute("PoolId") == id then
-				local pad, water = model:GetAttribute("PadCF"), model:GetAttribute("WaterCF")
-				if pad then
-					local offset = Vector3.new()
-					local hitbox = model:FindFirstChild("Hitbox", true)
-					if hitbox and water then
-						offset = Vector3.new(hitbox.Position.X - water.X, 0, hitbox.Position.Z - water.Z)
-					end
-					return X.lift(pad.Position + offset)
-				end
-			end
-		end
+end
+local function req(name)
+	local inst = RS:FindFirstChild(name)
+	if not inst then
 		return nil
 	end
-	function W.gearModel(key)
-		local shop = workspace:FindFirstChild("ScubaGearShop")
-		for _, model in ipairs(shop and shop:GetChildren() or {}) do
-			if model.Name:sub(-#key) == key then return model end
+	local ok, mod = pcall(require, inst)
+	if ok and type(mod) == "table" then
+		return mod
+	end
+	return nil
+end
+local function bootData()
+	Live.Pool = req("PoolConfig")
+	Live.Gear = req("ScubaGearConfig")
+	Live.Evolve = req("EvolveConfig")
+	Live.Upgrade = req("UpgradeConfig")
+	Live.Balance = req("GameBalance")
+	Live.Title = req("TitleConfig")
+	Live.Potion = req("PotionConfig")
+	Live.Tutorial = req("TutorialConfig")
+	Live.Board = req("DivingBoardConfig")
+	Live.Worlds = req("WorldsConfig")
+	local pool = Live.Pool
+	if pool and type(pool.Pools) == "table" and #pool.Pools > 0 then
+		local t = {}
+		for _, p in ipairs(pool.Pools) do
+			if type(p.Id) == "string" then
+				t[#t + 1] = {id = p.Id, name = p.Name or p.Id, mult = num(p.Mult), reb = num(p.ReqRebirths), robux = p.RobuxOnly == true}
+			end
 		end
+		if #t > 0 then
+			GD.pools = t
+		end
+	end
+	local gear = Live.Gear
+	if gear and type(gear.List) == "table" and #gear.List > 0 then
+		local t = {}
+		for _, g in ipairs(gear.List) do
+			if type(g.Key) == "string" then
+				t[#t + 1] = {key = g.Key, name = g.Name or g.Key, wins = num(g.WinsNeeded)}
+			end
+		end
+		if #t > 0 then
+			GD.gear = t
+		end
+		if type(gear.HoldTime) == "number" then
+			GD.hold = gear.HoldTime
+		end
+	end
+	local ev = Live.Evolve
+	if ev and type(ev.Stages) == "table" and #ev.Stages > 0 then
+		local t = {}
+		for _, s in ipairs(ev.Stages) do
+			t[#t + 1] = {name = s.Name or "Stage", lv = num(s.Level), wins = num(s.Wins)}
+		end
+		GD.evolve = t
+	end
+	local tut = Live.Tutorial
+	if tut and tut.Step then
+		GD.tut.train = num(tut.TRAIN_LEVEL) > 0 and num(tut.TRAIN_LEVEL) or GD.tut.train
+		GD.tut.final = num(tut.FINAL_LEVEL) > 0 and num(tut.FINAL_LEVEL) or GD.tut.final
+		GD.tut.go = tut.Step.GO_TRAIN or GD.tut.go
+		GD.tut.up = tut.Step.TRAIN_UP or GD.tut.up
+		GD.tut.dive = tut.Step.DIVE or GD.tut.dive
+		GD.tut.wins = tut.Step.EARN_WINS or GD.tut.wins
+		GD.tut.gear = tut.Step.BUY_SNORKEL or GD.tut.gear
+		GD.tut.max = tut.Step.MAX_LEVEL or GD.tut.max
+		GD.tut.reb = tut.Step.REBIRTH or GD.tut.reb
+		GD.tut.done = tut.Step.DONE or GD.tut.done
+		if type(tut.SNORKEL_KEY) == "string" then
+			GD.tut.snorkel = tut.SNORKEL_KEY
+		end
+	end
+	local bal = Live.Balance
+	if bal then
+		if type(bal.FIRST_REBIRTH_LEVEL) == "number" then
+			GD.reb.first = bal.FIRST_REBIRTH_LEVEL
+		end
+		if type(bal.LEVELS_PER_REBIRTH) == "number" then
+			GD.reb.per = bal.LEVELS_PER_REBIRTH
+		end
+	end
+	local title = Live.Title
+	if title and title.Rolls and title.Rolls.Normal and type(title.Rolls.Normal.Cost) == "number" then
+		GD.titleCost = title.Rolls.Normal.Cost
+	end
+	if title and type(title.Titles) == "table" then
+		local map = {}
+		for _, row in ipairs(title.Titles) do
+			if type(row.Name) == "string" and type(row.Mult) == "number" then
+				map[row.Name] = row.Mult
+			end
+		end
+		GD.titleMult = map
+	end
+	local pot = Live.Potion
+	if pot and type(pot.Potions) == "table" then
+		for _, key in ipairs(GD.potionOrder) do
+			local row = pot.Potions[key]
+			if type(row) == "table" then
+				GD.potions[key] = {inv = row.InvAttribute, untilA = row.UntilAttribute}
+			end
+		end
+		if type(pot.FreeNextAttribute) == "string" then
+			GD.freeAttr = pot.FreeNextAttribute
+		end
+	end
+	local worlds = Live.Worlds
+	if worlds and type(worlds.Worlds) == "table" and #worlds.Worlds > 0 then
+		local t = {}
+		for _, w in ipairs(worlds.Worlds) do
+			t[#t + 1] = {n = w.Number, name = w.Name or ("World " .. tostring(w.Number)), place = w.PlaceId, req = w.Requires, soon = w.ComingSoon == true}
+		end
+		GD.worlds = t
+		if type(worlds.CompletionAttribute) == "string" then
+			GD.worldAttr = worlds.CompletionAttribute
+		end
+	end
+end
+local function resolveRemotes()
+	local found, missing = 0, 0
+	for _, sc in ipairs(Schema) do
+		local obj = RS
+		for _, name in ipairs(sc.path) do
+			obj = obj and obj:FindFirstChild(name)
+		end
+		if obj and obj:IsA(sc.kind) then
+			Rem[sc.id] = obj
+			found = found + 1
+		else
+			Rem[sc.id] = nil
+			missing = missing + 1
+		end
+	end
+	notify("Remotes", found .. " found, " .. missing .. " missing")
+end
+local function root()
+	local pl = Players.LocalPlayer
+	if not pl then
 		return nil
 	end
-	function W.position(inst)
-		if not inst then return nil end
-		if inst:IsA("BasePart") then return inst.Position end
-		if inst:IsA("Model") then return inst:GetPivot().Position end
-		local part = inst:FindFirstChildWhichIsA("BasePart", true)
-		return part and part.Position
+	local ch = pl.Character
+	if not ch then
+		return nil, nil, nil, pl
 	end
-	function W.gearIndex(key)
-		for index, gear in ipairs(Data.Gear) do
-			if gear[1] == key then return index end
-		end
+	return ch:FindFirstChild("HumanoidRootPart"), ch:FindFirstChildOfClass("Humanoid"), ch, pl
+end
+local function stat(name)
+	local pl = Players.LocalPlayer
+	if not pl then
 		return 0
 	end
-	function W.earned(gear)
-		local list = X.LP:FindFirstChild("EquippedPlatforms")
-		local owned = list and ("|" .. list.Value .. "|"):find("|" .. gear[1] .. "|", 1, true)
-		return X.stat("Wins") >= gear[4] or owned ~= nil
-	end
-	function W.bestGear()
-		local best
-		for _, gear in ipairs(Data.Gear) do
-			if W.earned(gear) then best = gear end
+	for _, folder in ipairs({"Stats", "leaderstats"}) do
+		local s = pl:FindFirstChild(folder)
+		local v = s and s:FindFirstChild(name)
+		if v and v:IsA("ValueBase") then
+			return num(v.Value)
 		end
-		return best
 	end
-	function W.upgradeCost(key)
-		local info = Data.Upgrades[key]
-		local level = X.attr(info.attribute)
-		if level >= info.maxLevel then return nil end
-		if info.costs then return info.costs[level + 1], level end
-		local cost = info.base
-		for i = 1, level do
-			cost = math.floor(cost * (i % 2 == 1 and 3 or 6))
-		end
-		return cost, level
-	end
-	function W.eggs()
-		local folder = X.S.RS:FindFirstChild("Resources")
-		folder = folder and folder:FindFirstChild("Eggs")
-		local names = {}
-		for _, egg in ipairs(folder and folder:GetChildren() or {}) do
-			if egg:FindFirstChild("Cost") and egg:GetAttribute("RobuxOnly") ~= true then table.insert(names, egg.Name) end
-		end
-		table.sort(names)
-		return names, folder
-	end
-	function W.petCount()
-		local node = X.LP:FindFirstChild("Stats")
-		node = node and node:FindFirstChild("PETS")
-		node = node and node:FindFirstChild("OWNED")
-		return node and #node:GetChildren() or 0
-	end
-	function W.nextEvolution()
-		local current = math.clamp(X.attr("Evolution"), 1, #Data.Evolutions)
-		return Data.Evolutions[current + 1], current
-	end
-	function W.rebirthLevel() return 20 + 10 * X.stat("Rebirths") end
-	return W
+	return 0
 end
-
-local function createActions(X)
-	local W, F = X.World, X.F
-	local A = {list = {}}
-	local petCount, titleCheck = -1, 0
-	local function add(spec)
-		table.insert(A.list, spec)
-		return spec
+local function direct(name)
+	local pl = Players.LocalPlayer
+	local v = pl and pl:FindFirstChild(name)
+	if v and v:IsA("ValueBase") then
+		return num(v.Value)
 	end
-	local function trainAt(pool, alive)
-		local char = X.character()
-		if not char or not pool then return end
-		if char:GetAttribute("SwimPool") == pool.Id then return end
-		local point = W.padPosition(pool.Id)
-		if not point then return X.result("Train", false) end
-		local _, _, root = X.character()
-		if (root.Position - point).Magnitude < 8 then
-			if not X.Move.moveTo(point + Vector3.new(0, 14, 0), alive) then return end
-		end
-		if not X.Move.moveTo(point, alive) then return end
-		local ok = X.confirm(function() return char:GetAttribute("SwimPool") == pool.Id end, alive, 6)
-		if alive() then X.result("Train", ok) end
-	end
-	local function canTrain(pool)
-		local char = X.character()
-		return char ~= nil and pool ~= nil and not X.paused.Train and char:GetAttribute("SwimPool") ~= pool.Id and X.LP:GetAttribute("InCutscene") ~= true
-	end
-	local function canEquip(gear)
-		if not gear or X.paused.Gear or typeof(fireproximityprompt) ~= "function" then return false end
-		return W.gearIndex(gear[1]) > W.gearIndex(X.LP:GetAttribute("EquippedPad")) and W.gearModel(gear[1]) ~= nil
-	end
-	local function equip(gear, alive)
-		local model = W.gearModel(gear[1])
-		local pad = model and (model:FindFirstChild("Pad") or model)
-		local point = W.position(pad)
-		if not point or not X.Move.moveTo(point + Vector3.new(0, 4, 0), alive) then return end
-		local prompt = model:FindFirstChild("GearPrompt", true)
-		if prompt and alive() then
-			pcall(fireproximityprompt, prompt)
-			local ok = X.confirm(function() return X.LP:GetAttribute("EquippedPad") == gear[1] end, alive, 6)
-			X.result("Gear", ok)
+	return 0
+end
+local function maxLevel()
+	local r = stat("Rebirths")
+	if Live.Balance and type(Live.Balance.GetMaxLevel) == "function" then
+		local ok, v = pcall(Live.Balance.GetMaxLevel, r)
+		if ok and type(v) == "number" then
+			return v
 		end
 	end
-	local function rebirth(alive)
-		local before = X.stat("Rebirths")
-		if X.stat("Level") < W.rebirthLevel() then return end
-		if X.gate("Rebirth", alive) then
-			X.result("Rebirth", X.confirm(function() return X.stat("Rebirths") > before end, alive))
+	return GD.reb.first + GD.reb.per * r
+end
+local function listHas(raw, key)
+	if type(raw) ~= "string" then
+		return false
+	end
+	for part in string.gmatch(raw, "[^|]+") do
+		if part == key then
+			return true
 		end
 	end
-
-	function A.step() return X.attr("TutorialStep") end
-	function A.tutorialPause()
-		local step = A.step()
-		if step == 103 or step == 104 then return "Dive and Wins steps need manual play" end
-		if X.paused.Tutorial or X.paused.Train or X.paused.Gear or X.paused.Rebirth then return "Failed attempts, toggle off and on" end
-		if step == 105 and typeof(fireproximityprompt) ~= "function" then return "Executor lacks prompt support" end
+	return false
+end
+local function platforms()
+	local pl = Players.LocalPlayer
+	local v = pl and pl:FindFirstChild("EquippedPlatforms")
+	if v and v:IsA("ValueBase") then
+		return tostring(v.Value)
+	end
+	return ""
+end
+local function poolById(id)
+	for _, p in ipairs(GD.pools) do
+		if p.id == id then
+			return p
+		end
+	end
+	return nil
+end
+local function bestPoolId()
+	local reb = stat("Rebirths")
+	local best, mult = nil, -1
+	for _, p in ipairs(GD.pools) do
+		if not p.robux and reb >= p.reb and p.mult >= mult then
+			best, mult = p.id, p.mult
+		end
+	end
+	return best or "Shallows"
+end
+local function refreshPools()
+	local t = {}
+	local f = workspace:FindFirstChild("SwimPools")
+	if f then
+		local n = 0
+		for _, m in ipairs(f:GetChildren()) do
+			n = n + 1
+			if n > GD.stepCap then
+				break
+			end
+			local id = m:GetAttribute("PoolId")
+			if type(id) == "string" then
+				t[id] = m
+			end
+		end
+	end
+	Cache.pools = t
+end
+local function refreshGear()
+	local t = {}
+	local f = workspace:FindFirstChild("ScubaGearShop")
+	if f then
+		local n = 0
+		for _, m in ipairs(f:GetChildren()) do
+			n = n + 1
+			if n > GD.stepCap then
+				break
+			end
+			local key = m:GetAttribute("GearKey")
+			if type(key) == "string" then
+				t[key] = m
+			end
+		end
+	end
+	Cache.gear = t
+end
+local function refreshEggs()
+	local t = {}
+	local res = RS:FindFirstChild("Resources")
+	local f = res and res:FindFirstChild("Eggs")
+	if f then
+		local n = 0
+		for _, e in ipairs(f:GetChildren()) do
+			n = n + 1
+			if n > GD.stepCap then
+				break
+			end
+			local cost = e:FindFirstChild("Cost")
+			if e:GetAttribute("RobuxOnly") ~= true and cost and cost:IsA("ValueBase") then
+				t[#t + 1] = e
+			end
+		end
+		table.sort(t, function(a, b)
+			return num(a.Cost.Value) < num(b.Cost.Value)
+		end)
+	end
+	Cache.eggs = t
+end
+local function watchFolder(name, fn)
+	local function bind(folder)
+		if not folder or Cache["b_" .. name] then
+			return
+		end
+		Cache["b_" .. name] = true
+		fn()
+		conn(folder.ChildAdded, function()
+			task.defer(fn)
+		end)
+	end
+	bind(workspace:FindFirstChild(name))
+	conn(workspace.ChildAdded, function(ch)
+		if ch.Name == name then
+			bind(ch)
+			fn()
+		end
+	end)
+end
+local function spotOf(model)
+	if not model then
 		return nil
 	end
-	function A.tutorialBlocks()
-		local step = A.step()
-		return F.flags.Tutorial and step > 0 and step < C.Done and not A.tutorialPause()
+	local s = model:GetAttribute("SwimSpot")
+	if typeof(s) == "CFrame" then
+		return s.Position
 	end
-	add({name = "Tutorial", flag = "Tutorial", priority = 3, moves = true,
-		canRun = function()
-			if not A.tutorialBlocks() then return false end
-			local step = A.step()
-			if step == 101 or step == 102 or step == 106 then return canTrain(Data.Pools[1]) end
-			if step == 105 then
-				local key = X.LP:GetAttribute("TutorialGearKey") or "scuba_01"
-				local gear = Data.Gear[W.gearIndex(key)]
-				return gear ~= nil and W.earned(gear) and canEquip(gear)
-			end
-			return step == 107 and X.stat("Level") >= W.rebirthLevel()
-		end,
-		run = function(alive)
-			local step = A.step()
-			if step == 105 then
-				local gear = Data.Gear[W.gearIndex(X.LP:GetAttribute("TutorialGearKey") or "scuba_01")]
-				if gear then equip(gear, alive) end
-			elseif step == 107 then
-				rebirth(alive)
-			else
-				trainAt(Data.Pools[1], alive)
-			end
-		end})
-	add({name = "Gear", flag = "Gear", chain = true, moves = true, priority = 1,
-		canRun = function() return canEquip(W.bestGear()) end,
-		run = function(alive)
-			local gear = W.bestGear()
-			if canEquip(gear) then equip(gear, alive) end
-		end})
-	local function pickUpgrade()
-		local any = next(F.sel.Upgrades) == nil
-		local best, bestCost
-		for _, key in ipairs(Data.UpgradeOrder) do
-			local cost = W.upgradeCost(key)
-			if (any or F.sel.Upgrades[key]) and cost and cost <= X.stat("Wins") and (not bestCost or cost < bestCost) then
-				best, bestCost = key, cost
-			end
+	if typeof(s) == "Vector3" then
+		return s
+	end
+	local w = model:GetAttribute("WaterCF")
+	if typeof(w) == "CFrame" then
+		local y = model:GetAttribute("WaterY")
+		if type(y) == "number" then
+			return Vector3.new(w.Position.X, y + 2, w.Position.Z)
 		end
-		return best
+		return w.Position
 	end
-	add({name = "Upgrade", flag = "Upgrade", chain = true, priority = 1,
-		canRun = function() return not X.paused.Upgrade and pickUpgrade() ~= nil end,
-		run = function(alive)
-			local key = pickUpgrade()
-			if not key then return end
-			local _, level = W.upgradeCost(key)
-			if X.gate("Upgrade", alive, key, "wins") then
-				X.result("Upgrade", X.confirm(function() return X.attr(Data.Upgrades[key].attribute) > level end, alive))
-			end
-		end})
-	add({name = "Evolve", flag = "Evolve", chain = true, priority = 1,
-		canRun = function()
-			local nextStage = W.nextEvolution()
-			return not X.paused.Evolve and nextStage ~= nil and X.stat("Level") >= nextStage[2]
-		end,
-		run = function(alive)
-			local _, current = W.nextEvolution()
-			local ok = X.gate("Evolve", alive, "Evolve")
-			if ok then
-				X.result("Evolve", X.confirm(function() return X.attr("Evolution") > current end, alive))
-			end
-		end})
-	add({name = "Rebirth", flag = "Rebirth", chain = true, priority = 1,
-		canRun = function() return not X.paused.Rebirth and X.stat("Level") >= W.rebirthLevel() end,
-		run = rebirth})
-	local function selectedEgg()
-		local _, folder = W.eggs()
-		local egg = folder and folder:FindFirstChild(F.sel.Egg)
-		if egg and egg:FindFirstChild("Cost") and egg:GetAttribute("RobuxOnly") ~= true then return egg end
+	return nil
+end
+local function modelPos(m)
+	if not m then
 		return nil
 	end
-	add({name = "Hatch", flag = "Hatch", moves = true, priority = 1,
-		canRun = function()
-			local egg = selectedEgg()
-			return not X.paused.Hatch and egg ~= nil and X.stat("Wins") >= egg.Cost.Value and W.petCount() < C.PetLimit
-		end,
-		run = function(alive)
-			local egg = selectedEgg()
-			local hatchers = workspace:FindFirstChild("Hatchers")
-			local point = egg and hatchers and W.position(hatchers:FindFirstChild(egg.Name))
-			if not point then return X.result("Hatch", false) end
-			if not X.Move.moveTo(point + Vector3.new(6, 4, 0), alive) then return end
-			local ok, pet = X.gate("BuyEgg", alive, egg)
-			if alive() then X.result("Hatch", ok and pet and true or false) end
-		end})
-	add({name = "Pets", flag = "Pets", priority = 1,
-		canRun = function() return not X.paused.Pets and W.petCount() > 0 and W.petCount() ~= petCount end,
-		run = function(alive)
-			local count = W.petCount()
-			local ok, reply = X.gate("EquipBest", alive)
-			local good = ok and type(reply) == "table" and reply.ok
-			if good then petCount = count end
-			X.result("Pets", good)
-		end})
-	add({name = "Roll Title", flag = "Roll", priority = 1,
-		canRun = function() return not X.paused.Roll and X.stat("Wins") >= Data.TitleRollCost end,
-		run = function(alive)
-			local ok, reply = X.gate("RollTitle", alive, "Normal")
-			X.result("Roll", ok and type(reply) == "table" and reply.ok)
-		end})
-	add({name = "Equip Title", flag = "Title", priority = 1,
-		canRun = function() return not X.paused.Title and os.clock() - titleCheck > 15 end,
-		run = function(alive)
-			titleCheck = os.clock()
-			local ok, reply = X.gate("TitleData", alive)
-			if not (ok and type(reply) == "table" and reply.ok and type(reply.owned) == "table") then return X.result("Title", false) end
-			local minimum = table.find(Data.RarityOrder, F.sel.Rarity) or 1
-			local current, best, bestMult = 0, nil, 0
-			for _, title in ipairs(Data.Titles) do
-				if title[1] == reply.equipped then current = title[3] end
-				if reply.owned[title[1]] and title[2] >= minimum and title[3] > bestMult then
-					best, bestMult = title[1], title[3]
-				end
-			end
-			if best and bestMult > current then
-				local sent, answer = X.gate("EquipTitle", alive, best)
-				X.result("Title", sent and type(answer) == "table" and answer.ok)
-			end
-		end})
-	local function potionToUse()
-		for _, potion in ipairs(Data.Potions) do
-			if X.attr(potion[2]) > 0 and X.attr(potion[3]) <= workspace:GetServerTimeNow() then return potion end
-		end
-		return nil
+	if m:IsA("Model") then
+		return m:GetPivot().Position
 	end
-	add({name = "Use Potion", flag = "UsePotion", priority = 1,
-		canRun = function() return not X.paused.UsePotion and potionToUse() ~= nil end,
-		run = function(alive)
-			local potion = potionToUse()
-			if not potion then return end
-			local ok, reply = X.gate("Potion", alive, "use", potion[1])
-			X.result("UsePotion", ok and type(reply) == "table" and reply.ok)
-		end})
-	add({name = "Train", flag = "Train", chain = true, moves = true, priority = 1,
-		canRun = function() return canTrain(W.targetPool()) end,
-		run = function(alive) trainAt(W.targetPool(), alive) end})
-
-	function A.enabled(action)
-		return F.flags[action.flag] or (action.chain and F.flags.Auto) or false
+	if m:IsA("BasePart") then
+		return m.Position
 	end
-	function X.anyMoverEnabled()
-		for _, action in ipairs(A.list) do
-			if action.moves and A.enabled(action) and (action.name ~= "Tutorial" or A.tutorialBlocks()) then return true end
+	local p = m:FindFirstChildWhichIsA("BasePart", true)
+	return p and p.Position or nil
+end
+local function saveOrigin()
+	local hrp = root()
+	if hrp and not State.origin then
+		State.origin = hrp.CFrame
+	end
+	State.moving = true
+end
+function MovementEngine.Go(pos)
+	if H.dead or typeof(pos) ~= "Vector3" then
+		return false
+	end
+	local hrp, hum = root()
+	if not hrp then
+		return false
+	end
+	local d = (hrp.Position - pos).Magnitude
+	if d <= 8 then
+		return true
+	end
+	saveOrigin()
+	if State.method == "Click" then
+		if hum then
+			hum:MoveTo(pos)
 		end
 		return false
 	end
-	function A.purge()
-		X.Seq.remove(function(job)
-			return job.action ~= nil and not A.enabled(job.action)
+	if State.method == "Tween" then
+		local step = math.max(10, num(State.speed)) * math.clamp(num(State.interval), 0.2, 1)
+		local a = math.clamp(step / math.max(d, 0.1), 0, 1)
+		local look = hrp.CFrame.LookVector
+		local goal = CFrame.lookAt(pos, pos + Vector3.new(look.X, 0, look.Z) + Vector3.new(0, 0, 0.01))
+		hrp.CFrame = hrp.CFrame:Lerp(goal, a)
+		return (hrp.Position - pos).Magnitude <= 8
+	end
+	local look = hrp.CFrame.LookVector
+	hrp.CFrame = CFrame.lookAt(pos + Vector3.new(0, 3, 0), pos + Vector3.new(0, 3, 0) + Vector3.new(look.X, 0, look.Z))
+	return true
+end
+function MovementEngine.Pool(id)
+	local model = Cache.pools[id]
+	local pos = spotOf(model)
+	if not pos then
+		once("poolspot", "Train", "Unverified: needs more data")
+		return false
+	end
+	local _, _, ch = root()
+	if ch and (ch:GetAttribute("InPool") == id or ch:GetAttribute("SwimPool") == id) and ch:GetAttribute("Swimming") == true then
+		return true
+	end
+	return MovementEngine.Go(pos)
+end
+function MovementEngine.Dive()
+	if H.dead or not gated("dive", 8) then
+		return false
+	end
+	local hrp, hum, ch, pl = root()
+	local board = workspace:FindFirstChild("DivingBoard")
+	if not (hrp and hum and ch and pl and board) then
+		once("board", "Dive", "Unverified: needs more data")
+		return false
+	end
+	local x = board:GetAttribute("BoardX")
+	local y = board:GetAttribute("BoardTopY")
+	local z1 = board:GetAttribute("BoardZ1")
+	if type(x) ~= "number" or type(y) ~= "number" or type(z1) ~= "number" then
+		once("board", "Dive", "Unverified: needs more data")
+		return false
+	end
+	if ch:GetAttribute("SwimTired") == true then
+		return false
+	end
+	local nxt = pl:GetAttribute("NextDive")
+	if type(nxt) == "number" and nxt > 1e9 and workspace:GetServerTimeNow() < nxt then
+		return false
+	end
+	local pos = Vector3.new(x, y + 3.2, z1 - 1.2)
+	saveOrigin()
+	ch:PivotTo(CFrame.lookAt(pos, pos + GD.forward))
+	local t0 = os.clock()
+	while not H.dead and hum.Parent and hum.Health > 0 and hum.FloorMaterial == Enum.Material.Air and os.clock() - t0 < 1.5 do
+		task.wait(0.05)
+	end
+	task.wait(0.25)
+	if H.dead or not pl.Parent then
+		return false
+	end
+	pl:SetAttribute("AdminDiveNow", true)
+	State.diveSet = true
+	task.delay(3, function()
+		if not H.dead and pl.Parent then
+			pl:SetAttribute("AdminDiveNow", nil)
+			State.diveSet = false
+		end
+	end)
+	return true
+end
+function MovementEngine.Restore()
+	local hrp = root()
+	if hrp and typeof(State.origin) == "CFrame" then
+		hrp.CFrame = State.origin
+	end
+	State.moving = false
+	State.origin = nil
+end
+local function invokePack(remote, ...)
+	if H.dead or not remote then
+		return nil
+	end
+	local n = select("#", ...)
+	local args = {...}
+	local out, done
+	task.spawn(function()
+		out = table.pack(pcall(function()
+			return remote:InvokeServer(table.unpack(args, 1, n))
+		end))
+		done = true
+	end)
+	local t0 = os.clock()
+	while not done and not H.dead and os.clock() - t0 < 3 do
+		task.wait(0.1)
+	end
+	if not (out and out[1] == true) then
+		return nil
+	end
+	local ret = {}
+	for i = 2, out.n do
+		ret[#ret + 1] = out[i]
+	end
+	return ret
+end
+local function fire(remote, ...)
+	if H.dead or not remote then
+		return
+	end
+	local n = select("#", ...)
+	local args = {...}
+	pcall(function()
+		remote:FireServer(table.unpack(args, 1, n))
+	end)
+end
+local function hookBubbles()
+	if H.bub or not Rem.Spawned then
+		return
+	end
+	H.bub = true
+	conn(Rem.Spawned.OnClientEvent, function(payload)
+		if type(payload) == "table" and type(payload.id) == "string" then
+			Bubbles[payload.id] = true
+		end
+	end)
+	if Rem.Popped then
+		conn(Rem.Popped.OnClientEvent, function(id)
+			if type(id) == "string" then
+				Bubbles[id] = nil
+			end
 		end)
 	end
-	X.setLoop("Orchestrator", function() return true end, function() return 0.3 end, function()
-		A.purge()
-		if not X.character() then return end
-		local blocked = A.tutorialBlocks()
-		for _, action in ipairs(A.list) do
-			if A.enabled(action) and (not blocked or action.name == "Tutorial") and action.canRun() then
-				X.Seq.submit({owner = action.name, target = action.name, priority = action.priority, run = action.run, moves = action.moves, chain = action.priority == 1, action = action})
-			end
-		end
-	end)
-	return A
 end
-
-local function createRemoteLoops(X)
-	local F = X.F
-	local bubbles = {}
-	local groupDone = false
-	task.spawn(function()
-		local missing = {}
-		local found = 0
-		for key, info in pairs(RemoteSchema) do
-			local remote = X.resolve(X.S.RS, info.path)
-			if remote and remote:IsA(info.kind) then
-				X.R[key] = remote
-				found = found + 1
-			else
-				table.insert(missing, key)
-			end
-		end
-		if X.Handle.Unloaded then return end
-		X.notify("Remotes found: " .. found .. ", missing: " .. #missing .. (#missing > 0 and " (" .. table.concat(missing, ", ", 1, math.min(3, #missing)) .. ")" or ""))
-		local events = X.resolve(X.S.RS, {"BubbleEvents"})
-		local spawned = events and events:WaitForChild("Spawned", 5)
-		if spawned and not X.Handle.Unloaded then
-			X.track(spawned.OnClientEvent:Connect(function(info)
-				if type(info) == "table" and type(info.id) == "string" and type(info.tier) == "number" and info.tier <= 3 then
-					bubbles[info.id] = os.clock()
-				end
-			end))
-			for _, name in ipairs({"Popped", "Removed"}) do
-				local event = events:FindFirstChild(name)
-				if event then
-					X.track(event.OnClientEvent:Connect(function(id) if type(id) == "string" then bubbles[id] = nil end end))
-				end
-			end
-		end
-	end)
-	X.setLoop("Bubbles", function() return true end, function() return 0.3 + math.random() * 0.1 end, function()
-		local pick, stamp
-		for id, born in pairs(bubbles) do
-			local age = os.clock() - born
-			if age > C.BubbleLife then
-				bubbles[id] = nil
-			elseif (F.flags.Bubbles or F.flags.Auto) and age >= C.BubbleAge and (not stamp or born < stamp) then
-				pick, stamp = id, born
-			end
-		end
-		if pick and X.gate("Pop", nil, pick) then bubbles[pick] = nil end
-	end)
-	local function alive() return not X.Handle.Unloaded and F.flags.Free end
-	X.setLoop("FreeRewards", function() return F.flags.Free end, function() return 2 end, function()
-		if not groupDone and not X.paused.Group and X.R.GroupReward and X.LP:GetAttribute("GroupRewardClaimed") == false then
-			local ok, status = X.gate("GroupReward", alive, true)
-			if ok and status == "granted" then
-				groupDone = true
-				X.notify("Group reward claimed")
-			elseif ok and status == "notingroup" then
-				groupDone = true
-				X.notify("Join +1 Swimming Games to claim the group reward")
-			else
-				X.result("Group", false)
-			end
-		end
-		local nextAt = X.LP:GetAttribute("PotionFreeNextAt")
-		if nextAt and nextAt <= workspace:GetServerTimeNow() and not X.paused.FreePotion and X.R.Potion then
-			local ok, reply = X.gate("Potion", alive, "claimFree")
-			X.result("FreePotion", ok and type(reply) == "table" and reply.ok)
-		end
-		if X.attr("PendingOfflinePower") >= 1 and not X.paused.Offline and X.R.Offline then
-			if X.gate("Offline", alive) then
-				X.result("Offline", X.confirm(function() return X.attr("PendingOfflinePower") < 1 end, alive))
-			end
-		end
-	end)
+local function popBubbles()
+	if H.dead or not Rem.Pop then
+		return
+	end
+	if not (State.master or State.bubbles) or State.stopped then
+		return
+	end
+	local id = next(Bubbles)
+	if type(id) ~= "string" or not gated("pop", 0.12) then
+		return
+	end
+	Bubbles[id] = nil
+	fire(Rem.Pop, id)
 end
-
-local function createCutscenes(X)
-	local A = {count = 0, last = "None"}
-	local done = setmetatable({}, {__mode = "k"})
-	X.setLoop("AnimationSkip", function() return X.F.AnimSkip.Cutscene end, function() return 0.2 end, function()
-		local gui = X.LP:FindFirstChild("PlayerGui")
-		gui = gui and gui:FindFirstChild("StormIntroGui")
-		local button = gui and gui:FindFirstChild("Skip", true)
-		if button and not done[button] and button:IsA("TextButton") and button.Visible and button.TextTransparency < 1 and typeof(firesignal) == "function" then
-			if pcall(firesignal, button.Activated) then
-				done[button] = true
-				A.count = A.count + 1
-				A.last = "Storm Intro"
-			end
+local function upRow(key)
+	for _, u in ipairs(GD.ups) do
+		if u.key == key then
+			return u
 		end
-	end)
-	return A
+	end
+	return nil
 end
-
-local function createPower(X)
-	local P = {applied = {}, queue = {}, head = 1, touched = {}, speeds = setmetatable({}, {__mode = "k"}), cap = nil, originalCap = nil, disabled = 0}
-	local originals = setmetatable({}, {__mode = "k"})
-	local classes = {"ParticleEmitter", "Trail", "Beam", "Smoke", "Fire", "Sparkles"}
-	local names = {"Particles", "Post", "Quality", "Anims", "Render"}
-	for _, name in ipairs(names) do
-		P.touched[name] = setmetatable({}, {__mode = "k"})
-	end
-	function P.active(name)
-		local flags = X.F.PowerSaver
-		return flags[name] or (name ~= "Render" and flags.All) or false
-	end
-	local function change(saver, inst, property, value)
-		local store = originals[inst]
-		if not store then
-			store = {}
-			originals[inst] = store
-		end
-		if store[property] == nil then store[property] = inst[property] end
-		if store[property] ~= value then
-			P.touched[saver][inst] = property
-			inst[property] = value
-		end
-	end
-	local function revert(saver, inst, property)
-		local store = originals[inst]
-		if store and store[property] ~= nil then inst[property] = store[property] end
-		P.touched[saver][inst] = nil
-	end
-	local function push(saver, inst, on)
-		table.insert(P.queue, {saver, inst, on})
-	end
-	local function eligible(saver, inst)
-		if saver == "Particles" then
-			local char = X.LP.Character
-			if (char and inst:IsDescendantOf(char)) or X.Move.isMarker(inst) then return false end
-			for _, class in ipairs(classes) do
-				if inst:IsA(class) then return true end
+local function upCost(row, level)
+	if Live.Upgrade and type(Live.Upgrade.getUpgradeCost) == "function" and Live.Upgrade.Upgrades then
+		local live = Live.Upgrade.Upgrades[row.key]
+		if live then
+			local ok, v = pcall(Live.Upgrade.getUpgradeCost, live, level)
+			if ok and type(v) == "number" then
+				return v
 			end
-			return false
 		end
-		return inst:IsA("PostEffect")
 	end
-	local function start(name)
-		if name == "Particles" then
-			for _, inst in ipairs(workspace:GetDescendants()) do
-				if eligible(name, inst) then push(name, inst, true) end
+	if row.wins then
+		return row.wins
+	end
+	if row.costs then
+		return row.costs[level + 1] or row.costs[#row.costs]
+	end
+	local c = row.base or 0
+	for i = 1, level do
+		local m = ((i - 1) % 2 == 0) and 3 or 6
+		c = math.floor(c * m)
+	end
+	return c
+end
+local function doUpgrades()
+	if H.dead or not Rem.Upgrade or not gated("up", 1.2) then
+		return false
+	end
+	local pl = Players.LocalPlayer
+	local w = stat("Wins")
+	for _, row in ipairs(GD.ups) do
+		local lv = num(pl:GetAttribute(row.attr))
+		if lv < row.max then
+			local cost = upCost(row, lv)
+			if w >= cost then
+				fire(Rem.Upgrade, row.key, "wins")
+				return true
 			end
-		elseif name == "Post" then
-			for _, root in ipairs({X.S.Lighting, workspace.CurrentCamera}) do
-				for _, inst in ipairs(root:GetDescendants()) do
-					if eligible(name, inst) then push(name, inst, true) end
+		end
+	end
+	return false
+end
+local function pickEgg()
+	local w = stat("Wins")
+	local basic
+	for _, e in ipairs(Cache.eggs) do
+		if e.Name == "Basic" then
+			basic = e
+		end
+	end
+	if basic and num(basic.Cost.Value) <= w then
+		return basic
+	end
+	for _, e in ipairs(Cache.eggs) do
+		if num(e.Cost.Value) <= w then
+			return e
+		end
+	end
+	return nil
+end
+local function hatcherFor(egg)
+	local tagged = CS:GetTagged("Hatcher")
+	local n = 0
+	for _, h in ipairs(tagged) do
+		n = n + 1
+		if n > GD.stepCap then
+			break
+		end
+		local ef = h:FindFirstChild("EggFolder")
+		if ef and ef:IsA("ObjectValue") and ef.Value == egg then
+			return h
+		end
+	end
+	local folder = workspace:FindFirstChild("Hatchers")
+	if folder then
+		local m = folder:FindFirstChild(egg.Name)
+		if m then
+			return m
+		end
+	end
+	return nil
+end
+local function doHatch()
+	if H.dead or not Rem.BuyEgg or not gated("egg", 1.2) then
+		return false
+	end
+	local egg = pickEgg()
+	if not egg then
+		return false
+	end
+	local h = hatcherFor(egg)
+	local pos = modelPos(h)
+	if not pos then
+		once("hatch", "Hatch", "Unverified: needs more data")
+		return false
+	end
+	if not MovementEngine.Go(pos) then
+		return true
+	end
+	invokePack(Rem.BuyEgg, egg)
+	return true
+end
+local function doEquip()
+	if H.dead or not Rem.EquipBest or not gated("equip", 6) then
+		return
+	end
+	invokePack(Rem.EquipBest)
+end
+local function bestGear()
+	local w = stat("Wins")
+	local owned = platforms()
+	local eq = Players.LocalPlayer:GetAttribute("EquippedPad")
+	local best
+	for _, g in ipairs(GD.gear) do
+		if w >= g.wins or listHas(owned, g.key) then
+			best = g
+		end
+	end
+	if best and eq ~= best.key then
+		return best
+	end
+	return nil
+end
+local function doGear(forceKey)
+	if H.dead or not gated("gear", 3) then
+		return false
+	end
+	local g = nil
+	if forceKey then
+		for _, row in ipairs(GD.gear) do
+			if row.key == forceKey then
+				g = row
+			end
+		end
+	else
+		g = bestGear()
+	end
+	if not g then
+		return false
+	end
+	local model = Cache.gear[g.key]
+	if not model then
+		local shop = workspace:FindFirstChild("ScubaGearShop")
+		if shop then
+			for _, m in ipairs(shop:GetChildren()) do
+				if string.find(m.Name, g.key, 1, true) then
+					model = m
+					break
 				end
 			end
-			pcall(change, name, X.S.Lighting, "GlobalShadows", false)
-		elseif name == "Quality" then
-			pcall(function() change(name, settings().Rendering, "QualityLevel", Enum.QualityLevel.Level01) end)
-		elseif name == "Render" then
-			pcall(function() X.S.Run:Set3dRenderingEnabled(false) end)
 		end
 	end
-	local function stopSaver(name)
-		if name == "Render" then
-			pcall(function() X.S.Run:Set3dRenderingEnabled(true) end)
-		elseif name == "Anims" then
-			for track, speed in pairs(P.speeds) do
-				pcall(function() track:AdjustSpeed(speed) end)
-				P.speeds[track] = nil
+	local prompt = model and model:FindFirstChild("GearPrompt", true)
+	if not (prompt and prompt:IsA("ProximityPrompt")) then
+		once("gear", "Gear", "Unverified: needs more data")
+		return false
+	end
+	local pos = modelPos(prompt.Parent) or modelPos(model)
+	if pos and not MovementEngine.Go(pos) then
+		return true
+	end
+	if type(fireproximityprompt) ~= "function" then
+		once("prompt", "Gear", "Unverified: needs more data")
+		return false
+	end
+	local hold = prompt.HoldDuration
+	if type(hold) ~= "number" or hold <= 0 then
+		hold = GD.hold
+	end
+	pcall(fireproximityprompt, prompt, hold)
+	return true
+end
+local function doEvolve()
+	if H.dead or not Rem.Evolve or not gated("evo", 3) then
+		return false
+	end
+	local pl = Players.LocalPlayer
+	local cur = math.max(1, math.floor(num(pl:GetAttribute("Evolution"))))
+	local nxt = GD.evolve[cur + 1]
+	if not nxt then
+		return false
+	end
+	if stat("Level") < nxt.lv or stat("Wins") < nxt.wins then
+		return false
+	end
+	invokePack(Rem.Evolve, "Evolve")
+	return true
+end
+local function doRebirth()
+	if H.dead or not Rem.Rebirth or not gated("reb", 3) then
+		return false
+	end
+	if stat("Level") < maxLevel() then
+		return false
+	end
+	fire(Rem.Rebirth)
+	return true
+end
+local function doTitles()
+	if H.dead or not gated("title", 2) then
+		return false
+	end
+	if stat("Wins") < GD.titleCost or not Rem.Roll then
+		return false
+	end
+	local pack = invokePack(Rem.Roll, "Normal")
+	local row = pack and pack[1]
+	if type(row) == "table" and row.ok == true and type(row.name) == "string" and Rem.EquipTitle and row.equipped ~= row.name then
+		invokePack(Rem.EquipTitle, row.name)
+	end
+	return true
+end
+local function doFree()
+	if H.dead or State.groupNo then
+		return
+	end
+	local pl = Players.LocalPlayer
+	if Rem.Group and pl:GetAttribute(GD.groupAttr) ~= true and gated("group", 8) then
+		local pack = invokePack(Rem.Group, true)
+		local status = pack and pack[1]
+		if status == "notingroup" then
+			State.groupNo = true
+			notify("Free Reward", "Not in group")
+		end
+	end
+	if not Rem.Potion or not gated("free", 8) then
+		return
+	end
+	local left = 0
+	if Live.Potion and type(Live.Potion.FreeTimeLeft) == "function" then
+		local ok, v = pcall(Live.Potion.FreeTimeLeft, pl)
+		if ok then
+			left = num(v)
+		end
+	else
+		left = num(pl:GetAttribute(GD.freeAttr)) - workspace:GetServerTimeNow()
+	end
+	if left <= 0 then
+		invokePack(Rem.Potion, "claimFree")
+	end
+end
+local function doPotions()
+	if H.dead or not Rem.Potion or not gated("potion", 3) then
+		return
+	end
+	local pl = Players.LocalPlayer
+	local now = workspace:GetServerTimeNow()
+	for _, key in ipairs(GD.potionOrder) do
+		local row = GD.potions[key]
+		if row and type(row.inv) == "string" and num(pl:GetAttribute(row.inv)) > 0 then
+			local untilAt = type(row.untilA) == "string" and num(pl:GetAttribute(row.untilA)) or 0
+			if untilAt <= now then
+				invokePack(Rem.Potion, "use", key)
+				return
 			end
+		end
+	end
+end
+local function doTrain(id)
+	if not id then
+		return false
+	end
+	local cfg = poolById(id)
+	if not cfg or cfg.robux or stat("Rebirths") < cfg.reb then
+		return false
+	end
+	MovementEngine.Pool(id)
+	return true
+end
+local function tutorial(step)
+	local t = GD.tut
+	if step == t.go or step == t.up or step == t.max then
+		doTrain(t.pool)
+		return
+	end
+	if step == t.dive or step == t.wins then
+		if step == t.wins and stat("Wins") >= 1 then
+			return
+		end
+		MovementEngine.Dive()
+		return
+	end
+	if step == t.gear then
+		local need = 3
+		for _, g in ipairs(GD.gear) do
+			if g.key == t.snorkel then
+				need = g.wins
+			end
+		end
+		if stat("Wins") >= need then
+			doGear(t.snorkel)
 		else
-			for inst in pairs(P.touched[name]) do
-				push(name, inst, false)
+			MovementEngine.Dive()
+		end
+		return
+	end
+	if step == t.reb then
+		doRebirth()
+	end
+end
+local function runPulse()
+	local p = State.pulse
+	if p == nil then
+		return false
+	end
+	State.pulse = nil
+	if p == "pool" then
+		doTrain(bestPoolId())
+	elseif p == "dive" then
+		MovementEngine.Dive()
+	elseif p == "egg" then
+		local folder = RS:FindFirstChild("Resources")
+		folder = folder and folder:FindFirstChild("Eggs")
+		local egg = folder and folder:FindFirstChild("Basic")
+		local pos = egg and modelPos(hatcherFor(egg))
+		if pos then
+			MovementEngine.Go(pos)
+		else
+			once("hatch", "Hatch", "Unverified: needs more data")
+		end
+	elseif p == "gear" then
+		local g = GD.gear[1]
+		local pos = g and modelPos(Cache.gear[g.key])
+		if pos then
+			MovementEngine.Go(pos)
+		else
+			once("gear", "Gear", "Unverified: needs more data")
+		end
+	elseif p == "origin" then
+		MovementEngine.Restore()
+	elseif type(p) == "number" then
+		local world
+		for _, row in ipairs(GD.worlds) do
+			if row.n == p then
+				world = row
 			end
 		end
-	end
-	local function freeze()
-		for _, player in ipairs(X.S.Players:GetPlayers()) do
-			local char = player ~= X.LP and player.Character
-			local hum = char and char:FindFirstChildOfClass("Humanoid")
-			local animator = hum and hum:FindFirstChildOfClass("Animator")
-			if animator then
-				for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
-					if track.Speed ~= 0 then
-						if P.speeds[track] == nil then P.speeds[track] = track.Speed end
-						track:AdjustSpeed(0)
+		if not world or world.soon or not world.place then
+			notify("World", "Coming Soon")
+		elseif world.place == game.PlaceId then
+			notify("World", "Already here")
+		else
+			local open = world.req == nil
+			local raw = tostring(Players.LocalPlayer:GetAttribute(GD.worldAttr) or "")
+			if not open then
+				for d in string.gmatch(raw, "%d+") do
+					if num(d) == world.req then
+						open = true
 					end
 				end
 			end
-		end
-	end
-	local function applyCap()
-		if typeof(setfpscap) ~= "function" or typeof(getfpscap) ~= "function" then return end
-		local selection = X.F.sel.Cap
-		if selection == P.cap then return end
-		if selection == "Default" then
-			if P.originalCap then pcall(setfpscap, P.originalCap) end
-		else
-			if not P.originalCap then pcall(function() P.originalCap = getfpscap() end) end
-			if P.originalCap then pcall(setfpscap, tonumber(selection)) end
-		end
-		P.cap = selection
-	end
-	local function onAdded(saver, inst)
-		if P.active(saver) and eligible(saver, inst) then push(saver, inst, true) end
-	end
-	X.track(workspace.DescendantAdded:Connect(function(inst) onAdded("Particles", inst) end))
-	X.track(X.S.Lighting.DescendantAdded:Connect(function(inst) onAdded("Post", inst) end))
-	X.setLoop("PowerSaver", function() return true end, function() return 0.5 end, function()
-		for _, name in ipairs(names) do
-			local active = P.active(name)
-			if active ~= (P.applied[name] or false) then
-				P.applied[name] = active
-				if active then start(name) else stopSaver(name) end
+			if not open then
+				notify("World", "Locked")
+			elseif Rem.World then
+				fire(Rem.World, world.n)
+			else
+				once("world", "World", "Unverified: needs more data")
 			end
 		end
-		if P.applied.Anims then freeze() end
-		applyCap()
-		local processed = 0
-		while processed < C.PowerStepCap and P.head <= #P.queue do
-			local item = P.queue[P.head]
-			P.head = P.head + 1
-			processed = processed + 1
-			local saver, inst, on = item[1], item[2], item[3]
-			if on and P.active(saver) then
-				pcall(change, saver, inst, "Enabled", false)
-			elseif not on and not P.active(saver) then
-				pcall(revert, saver, inst, "Enabled")
-				if inst == X.S.Lighting then pcall(revert, saver, inst, "GlobalShadows") end
+	end
+	return true
+end
+local function orchestrate()
+	if H.dead then
+		return
+	end
+	if runPulse() then
+		return
+	end
+	if State.stopped then
+		return
+	end
+	popBubbles()
+	local pl = Players.LocalPlayer
+	if not pl then
+		return
+	end
+	if State.master then
+		local step = num(pl:GetAttribute("TutorialStep"))
+		if step >= GD.tut.go and step < GD.tut.done then
+			tutorial(step)
+			return
+		end
+		doFree()
+		doEquip()
+		if stat("Level") < maxLevel() then
+			doTrain(State.pool ~= "Auto" and State.pool or bestPoolId())
+			return
+		end
+		if doUpgrades() or doTitles() or doHatch() then
+			return
+		end
+		if doEvolve() or doGear() then
+			return
+		end
+		doRebirth()
+		return
+	end
+	if State.free then
+		doFree()
+	end
+	if State.potions then
+		doPotions()
+	end
+	if State.equip then
+		doEquip()
+	end
+	if State.titles then
+		doTitles()
+	end
+	if State.upgrades then
+		doUpgrades()
+	end
+	if State.evolve then
+		doEvolve()
+	end
+	if State.rebirth then
+		doRebirth()
+	end
+	if State.gear and doGear() then
+		return
+	end
+	if State.hatch and doHatch() then
+		return
+	end
+	if State.dive then
+		local _, _, ch = root()
+		if not (ch and ch:GetAttribute("SwimTired") == true) then
+			if MovementEngine.Dive() then
+				return
 			end
 		end
-		if P.head > #P.queue then
-			table.clear(P.queue)
-			P.head = 1
-		end
-		local active, disabled = {}, 0
-		for _, name in ipairs(names) do
-			if P.active(name) then table.insert(active, name) end
-		end
-		for _, name in ipairs({"Particles", "Post"}) do
-			for _ in pairs(P.touched[name]) do disabled = disabled + 1 end
-		end
-		if X.powerStatus then
-			X.powerStatus:SetContent("Active: " .. (#active > 0 and table.concat(active, ", ") or "None") .. "\nInstances disabled: " .. disabled .. "\nFPS cap: " .. X.F.sel.Cap)
+	end
+	if State.train then
+		doTrain(State.pool ~= "Auto" and State.pool or bestPoolId())
+		return
+	end
+	if State.clickDest and typeof(State.clickPos) == "Vector3" then
+		MovementEngine.Go(State.clickPos)
+	end
+end
+local function setLoop(sec, fn, token)
+	task.spawn(function()
+		while H.token == token do
+			pcall(fn)
+			local w = sec
+			if type(sec) == "function" then
+				w = sec()
+			end
+			task.wait(math.clamp(num(w), 0.15, 5))
 		end
 	end)
-	function P.restoreAll()
-		table.clear(P.queue)
-		P.head = 1
-		pcall(function() X.S.Run:Set3dRenderingEnabled(true) end)
-		stopSaver("Anims")
-		for inst, store in pairs(originals) do
-			for property, value in pairs(store) do
-				pcall(function() inst[property] = value end)
-			end
-		end
-		for _, name in ipairs(names) do
-			table.clear(P.touched[name])
-			P.applied[name] = false
-		end
-		if P.originalCap then pcall(setfpscap, P.originalCap) end
-		P.cap = "Default"
-	end
-	X.onCleanup(P.restoreAll)
-	return P
 end
-
-local function createUI(X, Window)
-	local F, W = X.F, X.World
-	local U = {paragraphs = {}}
-	local function tab(name)
-		local created = Window:CreateTab(name)
-		table.insert(X.Handle.Tabs, created)
-		if not X.Handle.Tab then X.Handle.Tab = created end
-		return created
+local function applySkip()
+	if H.dead then
+		return
 	end
-	local function toggle(page, name, key, options)
-		options = options or {}
-		local store = options.store or F.flags
-		local object
-		store[key] = false
-		object = page:CreateToggle({Name = name, Description = options.desc, Flag = not options.noFlag and ("sw_" .. key .. (options.store and "_opt" or "")) or nil, CurrentValue = options.default or false, Callback = function(state)
-			if X.Handle.Unloaded then return end
-			store[key] = state and not options.blocked
-			if not state then
-				for _, id in ipairs({key, "Train", "Gear", "Rebirth"}) do
-					X.paused[id] = nil
-					X.fail[id] = 0
+	local pl = Players.LocalPlayer
+	local pg = pl and pl:FindFirstChild("PlayerGui")
+	if not pg then
+		return
+	end
+	local n = 0
+	for name, flag in pairs(GD.hide) do
+		n = n + 1
+		if n > GD.stepCap then
+			break
+		end
+		local gui = pg:FindFirstChild(name)
+		if gui and gui:IsA("LayerCollector") then
+			if State[flag] then
+				cap(gui, "Enabled")
+				gui.Enabled = false
+			else
+				local rec = Orig[gui]
+				if rec and rec.Enabled ~= nil then
+					gui.Enabled = rec.Enabled
 				end
-				if options.off then options.off() end
-				if X.Actions then X.Actions.purge() end
-			elseif options.blocked then
-				X.notify(options.blocked)
 			end
-		end})
-		store[key] = object.State() and not options.blocked
-		return object
-	end
-	local function auto(page, name, key, options)
-		X.toggles[key] = toggle(page, name, key, options)
-	end
-	local function dropdown(page, name, key, list, default, callback)
-		local object
-		local function store(value)
-			F.sel[key] = value
-			if callback then callback(value) end
 		end
-		object = page:CreateDropdown({Name = name, Options = list, CurrentOption = default, Flag = "sw_dd_" .. key, Callback = store})
-		if not table.find(object.State and list or {}, object.State()) then object:Set(default) end
-		store(object.State())
-		X.drops[key] = object
-		return object
 	end
-	local function paragraph(page, title)
-		local _, _, _, controller = page:CreateParagraph({Title = title, Content = "Loading"})
-		return controller
+end
+local function applyPower()
+	if H.dead then
+		return
 	end
-	local function button(page, name, label, fn, desc)
-		page:CreateButton({Name = name, Interact = label, Description = desc, Callback = function()
-			if not X.Handle.Unloaded then fn() end
-		end})
-	end
-
-	local function statistics()
-		local page = tab("Statistics")
-		local leader = paragraph(page, "Leaderstats")
-		local attrs = paragraph(page, "Player Attributes")
-		local folderLinks, folder = {}, nil
-		local function dirty() X.dirtyStats = true end
-		local function separate(value)
-			if type(value) == "number" then
-				local whole, fraction = tostring(math.floor(value * 100 + 0.5) / 100):match("^(%-?%d+)(.*)$")
-				if not whole or fraction:find("e") then return tostring(value) end
-				return (whole:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^(%-?),", "%1")) .. fraction
+	if State.lowGfx then
+		local props = {GlobalShadows = false, EnvironmentDiffuseScale = 0, EnvironmentSpecularScale = 0}
+		local n = 0
+		for prop, val in pairs(props) do
+			n = n + 1
+			if n > GD.stepCap then
+				break
 			end
-			if type(value) == "table" or typeof(value) == "Instance" then return typeof(value) end
-			return tostring(value)
-		end
-		local function lines(map)
-			local keys = {}
-			for key in pairs(map) do table.insert(keys, key) end
-			table.sort(keys)
-			for index, key in ipairs(keys) do
-				keys[index] = key .. ": " .. separate(map[key])
-			end
-			return #keys > 0 and table.concat(keys, "\n") or "No data"
-		end
-		local function unlink()
-			for _, link in ipairs(folderLinks) do link:Disconnect() end
-			table.clear(folderLinks)
-		end
-		local function watch(found)
-			if not found or found == folder or X.Handle.Unloaded then return end
-			unlink()
-			folder = found
-			local function hook(child)
-				if child:IsA("ValueBase") then
-					table.insert(folderLinks, child.Changed:Connect(dirty))
-				end
-				table.insert(folderLinks, child.AttributeChanged:Connect(dirty))
-				dirty()
-			end
-			for _, child in ipairs(found:GetChildren()) do hook(child) end
-			table.insert(folderLinks, found.ChildAdded:Connect(hook))
-			table.insert(folderLinks, found.ChildRemoved:Connect(dirty))
-		end
-		X.onCleanup(unlink)
-		task.spawn(function() watch(X.LP:WaitForChild("leaderstats", 30)) end)
-		X.track(X.LP.ChildAdded:Connect(function(child)
-			if child.Name == "leaderstats" then watch(child) end
-		end))
-		X.track(X.LP.AttributeChanged:Connect(dirty))
-		X.setLoop("StatisticsRefresh", function() return X.dirtyStats end, function() return 0.7 end, function()
-			X.dirtyStats = false
-			local values = {}
-			for _, child in ipairs(folder and folder:GetChildren() or {}) do
-				values[child.Name] = child:IsA("ValueBase") and child.Value or child
-			end
-			leader:SetContent(lines(values))
-			attrs:SetContent(lines(X.LP:GetAttributes()))
-		end)
-	end
-
-	local function farm()
-		local page = tab("Auto Farm")
-		auto(page, "Auto Progress", "Auto")
-		auto(page, "Auto Pop Bubbles", "Bubbles")
-		U.status = paragraph(page, "Status")
-		page = tab("Training")
-		local pools = {"Best Unlocked"}
-		for _, pool in ipairs(Data.Pools) do table.insert(pools, pool.Name) end
-		auto(page, "Auto Train", "Train")
-		dropdown(page, "Training Pool", "Pool", pools, "Best Unlocked")
-		page = tab("Rebirth and Progress")
-		auto(page, "Auto Rebirth", "Rebirth")
-		auto(page, "Auto Evolve", "Evolve")
-		local gearOptions = typeof(fireproximityprompt) ~= "function" and {desc = "Needs prompt support", blocked = "Executor lacks prompt support"} or nil
-		auto(page, "Auto Equip Best Gear", "Gear", gearOptions)
-		U.goal = paragraph(page, "Next Goal")
-	end
-
-	local function shop()
-		local page = tab("Shop and Eggs")
-		page:CreateSection("Upgrades")
-		auto(page, "Auto Buy Upgrades", "Upgrade")
-		local function readUpgrades(value)
-			local set = {}
-			for k, v in pairs(type(value) == "table" and value or {}) do
-				if type(k) == "number" then set[v] = true elseif v then set[k] = true end
-			end
-			F.sel.Upgrades = set
-		end
-		local multi = page:CreateDropdown({Name = "Upgrades (none means all)", Options = Data.UpgradeOrder, MultipleOptions = true, Flag = "sw_dd_Upgrades", Callback = readUpgrades})
-		readUpgrades(multi.State())
-		page:CreateSection("Eggs and Pets")
-		local eggs = W.eggs()
-		if #eggs == 0 then eggs = {"Basic"} end
-		auto(page, "Auto Hatch Egg", "Hatch")
-		local eggDrop = dropdown(page, "Egg", "Egg", eggs, table.find(eggs, "Basic") and "Basic" or eggs[1])
-		local _, folder = W.eggs()
-		if folder then
-			X.track(folder.ChildAdded:Connect(function()
-				task.defer(function()
-					if not X.Handle.Unloaded then eggDrop:Refresh((W.eggs()), true) end
-				end)
-			end))
-		end
-		auto(page, "Auto Equip Best Pets", "Pets")
-		page:CreateSection("Titles and Potions")
-		auto(page, "Auto Roll Title", "Roll", {desc = "Spends 10 Wins"})
-		auto(page, "Auto Equip Best Title", "Title")
-		dropdown(page, "Minimum Rarity", "Rarity", Data.RarityOrder, "Common")
-		auto(page, "Auto Use Potions", "UsePotion", {desc = "Consumes owned potions"})
-	end
-
-	local function stages()
-		local page = tab("Stages")
-		for index, name in ipairs({"Auto Stage", "Auto Advance", "Loop Last Stage"}) do
-			auto(page, name, "Stage" .. index, {desc = C.NoData, blocked = C.NoData})
-		end
-		local zones = {}
-		for _, zone in ipairs(Data.Zones) do table.insert(zones, zone[1]) end
-		dropdown(page, "Starting Stage", "Stage", zones, zones[1])
-		U.stage = paragraph(page, "Stage Status")
-	end
-
-	local function progress()
-		local page = tab("Progress Skip")
-		auto(page, "Auto Tutorial", "Tutorial", {default = true, off = function() X.paused.Tutorial = nil end})
-		auto(page, "Auto Claim Free Rewards", "Free", {default = true, off = function()
-			X.paused.Group, X.paused.FreePotion, X.paused.Offline = nil, nil, nil
-		end})
-		U.progress = paragraph(page, "Progress Status")
-	end
-
-	local function animations()
-		local page = tab("Animations")
-		local skipOptions = {store = F.AnimSkip}
-		if typeof(firesignal) ~= "function" then
-			skipOptions.blocked = "Executor lacks signal support"
-			skipOptions.desc = "Needs signal support"
-		end
-		local restorable = {toggle(page, "Skip Cutscenes", "Cutscene", skipOptions)}
-		U.anim = paragraph(page, "Animation Status")
-		page:CreateSection("Power Saver")
-		local savers = {{"Battery Saver (All)", "All"}, {"Disable Particles And Trails", "Particles"}, {"Disable Post Effects And Shadows", "Post"}, {"Lowest Graphics Quality", "Quality"}, {"Freeze Other Players Animations", "Anims"}, {"Pause 3D Rendering", "Render", "Blank screen, saves most power"}}
-		for _, saver in ipairs(savers) do
-			table.insert(restorable, toggle(page, saver[1], saver[2], {store = F.PowerSaver, desc = saver[3]}))
-		end
-		local hasCap = typeof(setfpscap) == "function" and typeof(getfpscap) == "function"
-		local capDrop
-		capDrop = page:CreateDropdown({Name = "FPS Cap", Options = {"Default", "60", "30", "20", "15"}, CurrentOption = "Default", Flag = "sw_dd_Cap", Description = not hasCap and "Executor lacks FPS cap" or nil, Callback = function(value)
-			F.sel.Cap = value
-			if not hasCap and value ~= "Default" then X.notify("Executor lacks FPS cap") end
-		end})
-		F.sel.Cap = capDrop.State() or "Default"
-		X.powerStatus = paragraph(page, "Power Saver Status")
-		button(page, "Restore Animations", "Restore", function()
-			for _, object in ipairs(restorable) do object.Set(object.Set and false) end
-			capDrop:Set("Default")
-			X.Power.restoreAll()
-		end)
-	end
-
-	local function teleport()
-		local page = tab("Teleport")
-		local destinations = {}
-		local function collect()
-			table.clear(destinations)
-			local list = {}
-			local function add(name, getter)
-				destinations[name] = getter
-				table.insert(list, name)
-			end
-			for _, pool in ipairs(Data.Pools) do
-				add("Pool: " .. pool.Name, function() return W.padPosition(pool.Id) end)
-			end
-			for _, gear in ipairs(Data.Gear) do
-				add("Gear: " .. gear[2], function()
-					local position = W.position(W.gearModel(gear[1]))
-					return position and position + Vector3.new(0, 4, 0)
-				end)
-			end
-			local hatchers = workspace:FindFirstChild("Hatchers")
-			for _, hatcher in ipairs(hatchers and hatchers:GetChildren() or {}) do
-				add("Egg: " .. hatcher.Name, function()
-					local position = hatcher.Parent and W.position(hatcher)
-					return position and position + Vector3.new(6, 4, 0)
-				end)
-			end
-			add("Diving Board", function()
-				local position = W.position(workspace:FindFirstChild("DivingBoard"))
-				return position and position + Vector3.new(0, 5, 0)
+			pcall(function()
+				cap(Lighting, prop)
+				Lighting[prop] = val
 			end)
-			return list
 		end
-		local list = collect()
-		dropdown(page, "Movement Method", "Method", {"Click To Move", "Teleport", "Tween"}, "Teleport")
-		local destination = dropdown(page, "Destination", "Destination", list, list[1])
-		button(page, "Refresh Destinations", "Refresh", function() destination:Refresh(collect(), true) end)
-		local clickToggle = toggle(page, "Click Destination", "Click", {noFlag = true, off = function()
-			X.Seq.remove(function(job) return job.click end)
-		end})
-		X.toggles.Click = clickToggle
-		toggle(page, "Show Destination Marker", "Marker", {default = true, off = function() X.Move.hideMarker() end})
-		F.flags.Marker = true
-		toggle(page, "Use Pathfinding", "Pathfinding")
-		local function slider(name, key, range, step, suffix)
-			page:CreateSlider({Name = name, Range = range, Increment = step, CurrentValue = F.num[key], Suffix = suffix, Flag = "sw_num_" .. key, Callback = function(value) F.num[key] = value end})
-		end
-		slider("Tween Speed Multiplier", "TweenMult", {0.25, 4}, 0.05, "x")
-		slider("Arrival Distance", "Arrival", {2, 15}, 1, " studs")
-		slider("Move Timeout", "Timeout", {5, 45}, 1, "s")
-		local function manual(point, click)
-			X.Seq.cancel(function(job) return job.manual end)
-			if X.Seq.current and X.Seq.current.priority < 4 then
-				X.Seq.current.cancel = true
-				X.Move.stop()
-			end
-			X.Move.showMarker(point)
-			X.Seq.submit({owner = "ManualClick", target = tostring(point), priority = 4, manual = true, click = click, moves = true, run = function(alive) X.Move.moveTo(point, alive) end})
-		end
-		button(page, "Move To Selected", "Move", function()
-			local getter = destinations[F.sel.Destination]
-			local point = getter and getter()
-			if point then manual(point) else X.notify("No valid destination") end
-		end)
-		button(page, "Cancel Movement", "Cancel", function()
-			X.Seq.cancel(function(job) return job.manual end)
-			X.Move.hideMarker()
-		end)
-		local lastWarn = 0
-		local function click(position, mouse)
-			local camera = workspace.CurrentCamera
-			local ray = mouse and camera:ViewportPointToRay(position.X, position.Y) or camera:ScreenPointToRay(position.X, position.Y)
-			local params = RaycastParams.new()
-			params.FilterType = Enum.RaycastFilterType.Exclude
-			params.FilterDescendantsInstances = {X.LP.Character}
-			local hit = workspace:Raycast(ray.Origin, ray.Direction * 1000, params)
-			if hit and hit.Position.Y > workspace.FallenPartsDestroyHeight then
-				manual(X.lift(hit.Position), true)
-			elseif os.clock() - lastWarn > 4 then
-				lastWarn = os.clock()
-				X.notify("No valid destination")
+	else
+		local rec = Orig[Lighting]
+		if rec then
+			for prop, val in pairs(rec) do
+				pcall(function()
+					Lighting[prop] = val
+				end)
 			end
 		end
-		X.track(X.S.UIS.InputBegan:Connect(function(input, processed)
-			if F.flags.Click and not processed and input.UserInputType == Enum.UserInputType.MouseButton1 then
-				click(X.S.UIS:GetMouseLocation(), true)
-			end
-		end))
-		X.track(X.S.UIS.TouchTapInWorld:Connect(function(position, processed)
-			if F.flags.Click and not processed then click(position, false) end
-		end))
 	end
-
-	local function utils()
-		local page = tab("Utils")
-		button(page, "Stop All Automation", "Stop", function()
-			for key, object in pairs(X.toggles) do
-				object.Set(false)
-				F.flags[key] = false
-			end
-			table.clear(X.Seq.queue)
-			X.Seq.cancel(function() return true end)
-			X.Seq.origin = nil
-			X.Move.stop()
-			X.Move.hideMarker()
-		end)
+	if State.ready and State.fpsNoted ~= State.fps then
+		State.fpsNoted = State.fps
+		once("fps" .. tostring(State.fps), "FPS Cap", "Unverified: needs more data")
 	end
-
-	statistics()
-	farm()
-	shop()
-	stages()
-	progress()
-	animations()
-	teleport()
-	utils()
-
-	X.setLoop("Status", function() return true end, function() return 0.8 end, function()
-		local pool = W.targetPool()
-		U.status:SetContent("Action: " .. F.action .. "\nTarget pool: " .. (pool and pool.Name or "None"))
-		local level, goal = X.stat("Level"), W.rebirthLevel()
-		local evolution = W.nextEvolution()
-		local text = "Rebirth: level " .. level .. " / " .. goal .. " (" .. math.max(0, goal - level) .. " left)"
-		if evolution then
-			text = text .. "\nEvolve " .. evolution[1] .. ": level " .. level .. " / " .. evolution[2] .. " (" .. math.max(0, evolution[2] - level) .. " left)"
-		end
-		for _, gear in ipairs(Data.Gear) do
-			if not W.earned(gear) then
-				text = text .. "\n" .. gear[2] .. ": " .. X.stat("Wins") .. " / " .. gear[4] .. " Wins"
-				break
-			end
-		end
-		U.goal:SetContent(text)
-		local best, total, zoneName, remaining = X.attr("BestSwim"), 0, Data.Zones[#Data.Zones][1], 0
-		for _, zone in ipairs(Data.Zones) do
-			total = total + zone[2]
-			if best < total then
-				zoneName, remaining = zone[1], total - best
-				break
-			end
-		end
-		U.stage:SetContent("Furthest stage: " .. zoneName .. "\nBest swim: " .. math.floor(best) .. "\nNext line in: " .. math.floor(remaining) .. "\nState: Idle")
-		local step = X.Actions.step()
-		local reason = step < C.Done and X.Actions.tutorialPause() or "None"
-		U.progress:SetContent("Tutorial step: " .. step .. " / " .. C.Done .. "\nRequired: " .. (Data.TutorialSteps[step] or "Unknown") .. "\nSkips: normal completion only\nBlocked: " .. reason)
-		U.anim:SetContent("Cutscene skip: " .. (F.AnimSkip.Cutscene and "On" or "Off") .. "\nSkipped: " .. X.Cuts.count .. "\nLast: " .. X.Cuts.last)
-	end)
-	task.defer(function()
-		if X.Handle.Unloaded then return end
-		for _, key in ipairs({"Tutorial", "Free"}) do
-			pcall(function() X.toggles[key].Set(true) end)
+end
+local function statText()
+	local pl = Players.LocalPlayer
+	if not pl then
+		return "No player"
+	end
+	local evo = GD.evolve[math.max(1, math.floor(num(pl:GetAttribute("Evolution"))))]
+	return table.concat({
+		"Wins " .. fmt(stat("Wins")),
+		"Level " .. fmt(stat("Level")) .. "/" .. fmt(maxLevel()),
+		"Rebirths " .. fmt(stat("Rebirths")),
+		"Speed " .. fmt(stat("Speed")),
+		"Power " .. fmt(stat("Power")),
+		"Stamina " .. fmt(pl:GetAttribute("SwimStamina")) .. "/" .. fmt(pl:GetAttribute("SwimStaminaMax")),
+		"Tutorial " .. tostring(pl:GetAttribute("TutorialStep")),
+		"Body " .. (evo and evo.name or "?"),
+		"Gear " .. tostring(pl:GetAttribute("EquippedPad")),
+		"Title " .. tostring(pl:GetAttribute("EquippedTitle")),
+		"Best " .. fmt(pl:GetAttribute("BestDist")),
+		"Stage " .. tostring(pl:GetAttribute("HighestStage")),
+		"Play " .. fmt(pl:GetAttribute("PlaytimeSec")) .. "s"
+	}, "\n")
+end
+local function setPara(p, text)
+	if not p then
+		return
+	end
+	pcall(function()
+		if type(p.Set) == "function" then
+			p:Set({Title = "Live", Content = text})
+		elseif type(p.Update) == "function" then
+			p:Update({Content = text})
 		end
 	end)
 end
-
+local function section(tab, name)
+	if not tab then
+		return nil
+	end
+	local ok, s = pcall(function()
+		return tab:CreateSection({Name = name})
+	end)
+	if ok and type(s) == "table" and type(s.CreateToggle) == "function" then
+		return s
+	end
+	ok, s = pcall(function()
+		return tab:CreateSection(name)
+	end)
+	if ok and type(s) == "table" and type(s.CreateToggle) == "function" then
+		return s
+	end
+	return tab
+end
+local function makeTab(window, name)
+	local ok, t = pcall(function()
+		return window:CreateTab({Name = name})
+	end)
+	if ok and type(t) == "table" then
+		return t
+	end
+	ok, t = pcall(function()
+		return window:CreateTab(name)
+	end)
+	if ok and type(t) == "table" then
+		return t
+	end
+	return nil
+end
+local function addToggle(host, name, key)
+	if not host then
+		return
+	end
+	pcall(function()
+		host:CreateToggle({
+			Name = name,
+			CurrentValue = State[key] == true,
+			Flag = "SC_" .. key,
+			Callback = function(v)
+				State[key] = v == true
+			end
+		})
+	end)
+end
+local function addButton(host, name, fn)
+	if not host then
+		return
+	end
+	pcall(function()
+		host:CreateButton({Name = name, Callback = fn})
+	end)
+end
+local function addSlider(host, name, min, max, key)
+	if not host then
+		return
+	end
+	pcall(function()
+		host:CreateSlider({
+			Name = name,
+			Range = {min, max},
+			Increment = key == "interval" and 0.05 or 10,
+			CurrentValue = State[key],
+			Flag = "SC_" .. key,
+			Callback = function(v)
+				State[key] = num(v)
+			end
+		})
+	end)
+end
+local function buildUi(window)
+	local stats = makeTab(window, "Statistics")
+	local sh = section(stats, "Live")
+	if sh then
+		local ok, p = pcall(function()
+			return sh:CreateParagraph({Title = "Live", Content = "Waiting"})
+		end)
+		if ok then
+			State.para = p
+		end
+	end
+	local farm = makeTab(window, "Farm")
+	local fh = section(farm, "Progress")
+	local flags = {
+		{"Auto Progress", "master"},
+		{"Auto Train", "train"},
+		{"Auto Dive", "dive"},
+		{"Auto Bubbles", "bubbles"},
+		{"Auto Hatch", "hatch"},
+		{"Auto Equip Best", "equip"},
+		{"Auto Gear", "gear"},
+		{"Auto Upgrades", "upgrades"},
+		{"Auto Evolve", "evolve"},
+		{"Auto Rebirth", "rebirth"},
+		{"Auto Titles", "titles"},
+		{"Auto Free Rewards", "free"},
+		{"Auto Use Potions", "potions"}
+	}
+	for _, row in ipairs(flags) do
+		addToggle(fh, row[1], row[2])
+	end
+	local opts = {"Auto"}
+	for _, p in ipairs(GD.pools) do
+		if not p.robux then
+			opts[#opts + 1] = p.id
+		end
+	end
+	if fh then
+		pcall(function()
+			fh:CreateDropdown({
+				Name = "Pool",
+				Options = opts,
+				CurrentOption = "Auto",
+				Flag = "SC_pool",
+				Callback = function(v)
+					if type(v) == "table" then
+						v = v[1]
+					end
+					if type(v) == "string" then
+						State.pool = v
+					end
+				end
+			})
+		end)
+	end
+	local stages = makeTab(window, "Stages")
+	local sth = section(stages, "Stages")
+	if sth then
+		local ok, p = pcall(function()
+			return sth:CreateParagraph({Title = "Stage", Content = "No attack remote"})
+		end)
+		if ok then
+			State.stagePara = p
+		end
+	end
+	addButton(sth, "Auto Stage", function()
+		once("stage", "Stage", "Unverified: needs more data")
+	end)
+	local anim = makeTab(window, "Animations")
+	local ah = section(anim, "Power Saver")
+	addToggle(ah, "Low Graphics", "lowGfx")
+	addButton(ah, "Restore Animations", function()
+		State.skipEggs = false
+		State.skipChest = false
+		State.skipDive = false
+		State.lowGfx = false
+	end)
+	local skip = makeTab(window, "Progress Skip")
+	local kh = section(skip, "Hide Cutscenes")
+	addToggle(kh, "Skip Egg Hatch", "skipEggs")
+	addToggle(kh, "Skip Chest", "skipChest")
+	addToggle(kh, "Skip Dive Reveal", "skipDive")
+	local tp = makeTab(window, "Teleport")
+	local th = section(tp, "Movement")
+	if th then
+		pcall(function()
+			th:CreateDropdown({
+				Name = "Method",
+				Options = {"Teleport", "Tween", "Click"},
+				CurrentOption = "Teleport",
+				Flag = "SC_method",
+				Callback = function(v)
+					if type(v) == "table" then
+						v = v[1]
+					end
+					if v == "Teleport" or v == "Tween" or v == "Click" then
+						State.method = v
+					end
+				end
+			})
+		end)
+	end
+	addSlider(th, "Tween Speed", 40, 300, "speed")
+	addToggle(th, "Click Destination", "clickDest")
+	addButton(th, "Best Pool", function()
+		State.pulse = "pool"
+	end)
+	addButton(th, "Diving Board", function()
+		State.pulse = "dive"
+	end)
+	addButton(th, "Basic Egg", function()
+		State.pulse = "egg"
+	end)
+	addButton(th, "Gear Shop", function()
+		State.pulse = "gear"
+	end)
+	addButton(th, "Return Origin", function()
+		State.pulse = "origin"
+	end)
+	local wh = section(tp, "Worlds")
+	for _, w in ipairs(GD.worlds) do
+		addButton(wh, w.name, function()
+			State.pulse = w.n
+		end)
+	end
+	local utils = makeTab(window, "Utils")
+	local uh = section(utils, "Run")
+	addSlider(uh, "Loop Interval", 0.2, 1, "interval")
+	addSlider(uh, "FPS Cap", 15, 120, "fps")
+	addButton(uh, "Stop All", function()
+		State.stopped = true
+	end)
+	addButton(uh, "Resume", function()
+		State.stopped = false
+	end)
+	addButton(uh, "Unload", function()
+		if Framework.Unload then
+			Framework.Unload()
+		end
+	end)
+	local exp = makeTab(window, "Experimental")
+	local eh = section(exp, "Unverified")
+	addButton(eh, "Stroke Spoof", function()
+		once("stroke", "Stroke", "Unverified: needs more data")
+	end)
+	addButton(eh, "Skill Spoof", function()
+		once("skill", "Skill", "Unverified: needs more data")
+	end)
+	addButton(eh, "Stage Farm", function()
+		once("stage", "Stage", "Unverified: needs more data")
+	end)
+end
+local function unload()
+	if H.dead then
+		return
+	end
+	H.token = (H.token or 0) + 1
+	H.dead = true
+	local pl = Players.LocalPlayer
+	if State.diveSet and pl then
+		pcall(function()
+			pl:SetAttribute("AdminDiveNow", nil)
+		end)
+	end
+	if State.moving then
+		pcall(MovementEngine.Restore)
+	end
+	State.moving = false
+	State.pulse = nil
+	for _, c in ipairs(H.conns) do
+		pcall(function()
+			c:Disconnect()
+		end)
+	end
+	H.conns = {}
+	restoreAll()
+	Framework.Unload = nil
+end
 function Framework.AddScript(Window, Gui)
-	local Handle = {Tabs = {}, Tab = nil, Unloaded = false}
-	local X
-	function Handle.Unload()
-		if not Handle.Unloaded then
-			Handle.Unloaded = true
-			if X then
-				for name in pairs(X.gen) do X.gen[name] = X.gen[name] + 1 end
-				for index = #X.cleanups, 1, -1 do pcall(X.cleanups[index]) end
-				table.clear(X.cleanups)
+	if Framework.Unload then
+		pcall(Framework.Unload)
+	end
+	H.dead = false
+	H.token = (H.token or 0) + 1
+	local token = H.token
+	H.conns = {}
+	H.gui = Gui
+	H.bub = false
+	for k in pairs(Bubbles) do
+		Bubbles[k] = nil
+	end
+	Cache["b_SwimPools"] = nil
+	Cache["b_ScubaGearShop"] = nil
+	bootData()
+	resolveRemotes()
+	hookBubbles()
+	watchFolder("SwimPools", refreshPools)
+	watchFolder("ScubaGearShop", refreshGear)
+	local res = RS:FindFirstChild("Resources")
+	local eggs = res and res:FindFirstChild("Eggs")
+	if eggs then
+		refreshEggs()
+		conn(eggs.ChildAdded, function()
+			task.defer(refreshEggs)
+		end)
+	else
+		refreshEggs()
+	end
+	local pl = Players.LocalPlayer
+	if pl then
+		conn(pl.CharacterAdded, function()
+			State.moving = false
+			State.origin = nil
+			State.diveSet = false
+		end)
+	end
+	conn(UIS.InputBegan, function(input, processed)
+		if H.dead or processed or not State.clickDest then
+			return
+		end
+		local pos
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			local cam = workspace.CurrentCamera
+			local loc = UIS:GetMouseLocation()
+			if cam then
+				local ray = cam:ViewportPointToRay(loc.X, loc.Y)
+				local hit = workspace:Raycast(ray.Origin, ray.Direction * 2000)
+				pos = hit and hit.Position
+			end
+		elseif input.UserInputType == Enum.UserInputType.Touch then
+			local cam = workspace.CurrentCamera
+			if cam and input.Position then
+				local ray = cam:ViewportPointToRay(input.Position.X, input.Position.Y)
+				local hit = workspace:Raycast(ray.Origin, ray.Direction * 2000)
+				pos = hit and hit.Position
 			end
 		end
-	end
-	local ok, err = pcall(function()
-		local env = _G
-		pcall(function() env = getgenv() end)
-		if env[C.GuardKey] then pcall(env[C.GuardKey]) end
-		env[C.GuardKey] = Handle.Unload
-		X = createCore(Gui, Handle)
-		X.Move = createMovement(X)
-		X.World = createWorld(X)
-		X.Seq = createSequencer(X)
-		X.Actions = createActions(X)
-		createRemoteLoops(X)
-		X.Cuts = createCutscenes(X)
-		X.Power = createPower(X)
-		createUI(X, Window)
+		if typeof(pos) == "Vector3" then
+			State.clickPos = pos
+		end
 	end)
-	if not ok then
-		pcall(function() Gui:Notify({Title = "Setup Error", Content = tostring(err), Duration = 8}) end)
-	end
-	return Handle
+	buildUi(Window)
+	State.fpsNoted = State.fps
+	State.ready = true
+	Framework.Unload = unload
+	setLoop(function()
+		return State.interval
+	end, orchestrate, token)
+	setLoop(1, function()
+		setPara(State.para, statText())
+		local plr = Players.LocalPlayer
+		setPara(State.stagePara, "HighestStage " .. tostring(plr and plr:GetAttribute("HighestStage")) .. "\nNo verified attack remote")
+	end, token)
+	setLoop(0.35, applySkip, token)
+	setLoop(0.6, applyPower, token)
 end
-
 return Framework
