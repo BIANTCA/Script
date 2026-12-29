@@ -494,7 +494,7 @@ function Framework.AddScript(Window, Gui)
 		return position + base * reach
 	end
 
-	local Move = {ticket = 0, tween = nil, walking = false, delayEnd = 0}
+	local Move = {ticket = 0, tween = nil, walking = false, delayEnd = 0, goal = nil}
 
 	do
 		local function dropTween()
@@ -510,6 +510,7 @@ function Framework.AddScript(Window, Gui)
 
 		function Move.stop()
 			Move.ticket = Move.ticket + 1
+			Move.goal = nil
 			dropTween()
 			if Move.walking then
 				Move.walking = false
@@ -523,9 +524,14 @@ function Framework.AddScript(Window, Gui)
 		function Move.face(position)
 			local _, hum, root = getCharacter()
 			if root and not hum.SeatPart then
-				local target = Vector3.new(position.X, root.Position.Y, position.Z)
-				if (target - root.Position).Magnitude > 0.1 then
-					root.CFrame = CFrame.lookAt(root.Position, target)
+				local from = Move.goal and Move.goal.Position or root.Position
+				local target = Vector3.new(position.X, from.Y, position.Z)
+				if (target - from).Magnitude > 0.1 then
+					local facing = CFrame.lookAt(from, target)
+					if Move.goal then
+						Move.goal = facing
+					end
+					root.CFrame = facing
 				end
 			end
 		end
