@@ -10,7 +10,7 @@ function Framework.AddScript(Window, Gui)
 	local Lighting = game:GetService("Lighting")
 	local Player = Players.LocalPlayer
 	local Handle = {Tabs = {}, Unloaded = false}
-	local C = {ActionDelay = 1, PostMoveDelay = 1, InvokeTimeout = 5, JobTimeout = 60, StallTimeout = 8, BlacklistTime = 30, MaxStepAttempts = 2, PowerStepCap = 150, IntervalCap = 30}
+	local C = {ActionDelay = 1, PostMoveDelay = 1, InvokeTimeout = 5, JobTimeout = 60, StallTimeout = 8, BlacklistTime = 30, MaxStepAttempts = 2, PowerStepCap = 150, IntervalCap = 30, FeedSettle = 0.2, PromptWait = 1}
 	local S = {flags = {}, sel = {}, AnimSkip = {}, PS = {Master = false, Particles = false, PostFX = false, Quality = false, Freeze = false, Pause3D = false, Cap = "Default", CapApplied = "Default", PauseApplied = false, QApplied = false}, opt = {Move = "Teleport", Marker = true, Pathfind = false, TweenMult = 1, Arrive = 6, Timeout = 20}, blocked = {}, zoneBlock = {}, rw = {}, giftDone = {}, giftFail = {}, clickDest = false, status = "", cur = "", dirty = true, origin = nil, petsSig = nil, rr = 0}
 	local GameData = {
 		Rebirth = {{15000, 2}, {300000, 4}, {4500000, 8}, {45000000, 16}, {450000000, 32}, {4500000000, 64}, {45000000000, 128}, {225000000000, 256}, {750000000000, 512}, {2250000000000, 1024}, {6750000000000, 2048}},
@@ -557,6 +557,34 @@ function Framework.AddScript(Window, Gui)
 		end
 		return ok
 	end
+	local function instantTp(pos, job)
+		local char, hum, root = getCharacter()
+		if not char or job.active ~= true then return false end
+		cancelMove()
+		local target = floorPos(pos)
+		hum.Sit = false
+		root.CFrame = CFrame.new(target) * root.CFrame.Rotation
+		root.AssemblyLinearVelocity = Vector3.new()
+		root.AssemblyAngularVelocity = Vector3.new()
+		return waitStep(job, C.FeedSettle)
+	end
+	local function firePrompt(prompt)
+		if not prompt or not prompt.Enabled then return false end
+		local ok = pcall(function()
+			capture(prompt, "HoldDuration")
+			capture(prompt, "RequiresLineOfSight")
+			prompt.HoldDuration = 0
+			prompt.RequiresLineOfSight = false
+			if typeof(fireproximityprompt) == "function" then
+				fireproximityprompt(prompt)
+			else
+				prompt:InputHoldBegin()
+				task.wait()
+				prompt:InputHoldEnd()
+			end
+		end)
+		return ok
+	end
 	local function ensureFree(job)
 		local ok, reason = true, "free"
 		if Player:GetAttribute("IsTraining") == true or Player:GetAttribute("IsTrainingLocal") == true then
@@ -911,8 +939,8 @@ function Framework.AddScript(Window, Gui)
 			elseif t >= secs or job.active ~= true then
 				running = false
 			else
-				task.wait(0.25)
-				t = t + 0.25
+				task.wait(0.1)
+				t = t + 0.1
 			end
 		end
 		if not met and job.active == true then met = cond() end
@@ -922,142 +950,118 @@ function Framework.AddScript(Window, Gui)
 		Actions[a.name] = a
 		table.insert(Actions, a)
 	end
-	local function feedRun(job)
-		local ok, reason = true, "ok"
-		local ph = job.target.phase
-		local char, hum, root = getCharacter()
-		if not char then
-			ok, reason = false, "no character"
-		elseif ph == "pick" then
-			local obj = job.target.obj
-			local part = obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart", true)
-			if not part or not obj.Parent then
-				reason = "object gone"
-			else
-				if (root.Position - part.Position).Magnitude <= GD.Inferred.PickupRange or moveTo(part.Position, job) then
-					if not obj.Parent or obj:GetAttribute("Hidden") == true then
-						reason = "already taken"
-					else
-						local before = #objectTools(char)
-						local okF, res = fireWhenReady("Pickup", job, obj:GetAttribute("ObjectKey") or obj.Name)
-						if not okF and res ~= "cancel" then
-							S.zoneBlock[job.target.zone] = true
-							ok, reason = fail(job, "PickupObject " .. tostring(res))
-						elseif not okF then
-							ok, reason = false, "cancelled"
-						elseif res == false then
-							S.zoneBlock[job.target.zone] = true
-							notify("Framework", "Zone " .. tostring(job.target.zone) .. " refused the pickup, trying other zones", 4)
-							ok, reason = fail(job, "server refused pickup")
-						elseif waitState(job, GD.Inferred.PickupWait, function()
-							local c = Player.Character
-							return obj.Parent == nil or obj:GetAttribute("Hidden") == true or (c and #objectTools(c) > before) or Player:GetAttribute("Chased") == true
-						end) then
-							ok, reason = succeed(job)
-						else
-							ok, reason = fail(job, "pickup unconfirmed")
-						end
-					end
-				else
-					ok, reason = fail(job, "move to object failed")
-				end
-			end
-		elseif ph == "deliver" then
-			local before = root.Position
-			local okW, resW = false, "missing"
-			local moved = false
-			if Remotes.ToPlot then
-				okW, resW = fireWhenReady("ToPlot", job)
-				if okW then
-					moved = waitState(job, 4, function()
-						local c, h, r = getCharacter()
-						return c ~= nil and ((r.Position - before).Magnitude > 30 or Player:GetAttribute("InSpawn") == true)
-					end)
-				end
-			end
-			if not moved then
-				local sp = spawnPos()
-				if sp then
-					if not moveTo(sp, job) then
-						ok, reason = fail(job, "move to spawn failed")
-					end
-				else
-					ok, reason = fail(job, tostring(resW) .. " and no spawn point")
-				end
-			end
-			if ok then
-				local there = waitState(job, GD.Inferred.DeliverWait, function()
-					return Player:GetAttribute("InSpawn") == true or #objectTools(Player.Character) == 0
-				end)
-				if there then
-					ok, reason = succeed(job)
-				else
-					ok, reason = fail(job, "delivery unconfirmed")
-				end
-			end
-		else
-			local head, part = findHead()
-			if not part then
-				reason = "head not found"
-			else
-				local radius = head:GetAttribute("Radius") or 3
-				local flat = Vector3.new(root.Position.X - part.Position.X, 0, root.Position.Z - part.Position.Z)
-				local spot = part.Position + (flat.Magnitude > 0.1 and flat.Unit or Vector3.new(1, 0, 0)) * (radius + GD.Inferred.FeedRange)
-				if (root.Position - spot).Magnitude <= 6 or moveTo(spot, job) then
-					local function attempt()
-						local tool = objectTools(Player.Character)[1]
-						local fed = true
-						if tool then
-							hum:EquipTool(tool)
-							fed = waitState(job, GD.Inferred.FeedWait, function() return Last.fedAt >= job.start or #objectTools(Player.Character) == 0 end)
-						end
-						return fed
-					end
-					if attempt() then
-						ok, reason = succeed(job)
-					else
-						hum:UnequipTools()
-						task.wait(0.3)
-						if attempt() then
-							ok, reason = succeed(job)
-						else
-							ok, reason = fail(job, "feed unconfirmed")
-						end
-					end
-				else
-					ok, reason = fail(job, "move to head failed")
-				end
-			end
+	local function pickStep(job)
+		local obj = job.target.obj
+		local part = obj.Parent and (obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart", true))
+		if not part then return true, "object gone", false end
+		if not instantTp(part.Position, job) then
+			local ok, reason = fail(job, "teleport to object failed")
+			return ok, reason, false
 		end
+		if not obj.Parent or obj:GetAttribute("Hidden") == true then return true, "already taken", false end
+		local before = #objectTools(Player.Character)
+		local beforeInv = inventoryObjects(getData())
+		local function taken()
+			return obj.Parent == nil or obj:GetAttribute("Hidden") == true or #objectTools(Player.Character) > before or inventoryObjects(getData()) > beforeInv or Player:GetAttribute("Chased") == true
+		end
+		local got = false
+		if firePrompt(obj:FindFirstChildWhichIsA("ProximityPrompt", true)) then
+			got = waitState(job, C.PromptWait, taken)
+		end
+		if not got then
+			local okF, res = fireWhenReady("Pickup", job, obj:GetAttribute("ObjectKey") or obj.Name)
+			if not okF and res == "cancel" then return false, "cancelled", false end
+			if not okF or res == false then
+				S.zoneBlock[job.target.zone] = true
+				notify("Framework", "Zone " .. tostring(job.target.zone) .. " refused the pickup, trying other zones", 4)
+				local ok, reason = fail(job, "PickupObject " .. tostring(res))
+				return ok, reason, false
+			end
+			got = waitState(job, GD.Inferred.PickupWait, taken)
+		end
+		if not got then
+			local ok, reason = fail(job, "pickup unconfirmed")
+			return ok, reason, false
+		end
+		return true, "ok", true
+	end
+	local function deliverStep(job)
+		if Player:GetAttribute("InSpawn") == true then return true, "ok" end
+		local function delivered()
+			return Player:GetAttribute("InSpawn") == true or #objectTools(Player.Character) == 0
+		end
+		local sp = spawnPos()
+		if sp and instantTp(sp, job) and waitState(job, 2, delivered) then return true, "ok" end
+		local okW, resW = fireWhenReady("ToPlot", job)
+		if okW and waitState(job, GD.Inferred.DeliverWait, delivered) then return true, "ok" end
+		return fail(job, "delivery unconfirmed " .. tostring(resW))
+	end
+	local function feedStep(job)
+		if not waitState(job, 2, function() return #objectTools(Player.Character) > 0 end) then
+			return succeed(job)
+		end
+		local head, part = findHead()
+		if not part then return fail(job, "head not found") end
+		local char, hum, root = getCharacter()
+		if not char then return false, "no character" end
+		local radius = head:GetAttribute("Radius") or 3
+		local flat = Vector3.new(root.Position.X - part.Position.X, 0, root.Position.Z - part.Position.Z)
+		local spot = part.Position + (flat.Magnitude > 0.1 and flat.Unit or Vector3.new(1, 0, 0)) * (radius + GD.Inferred.FeedRange)
+		if not instantTp(spot, job) then return fail(job, "teleport to head failed") end
+		local function attempt()
+			local tool = objectTools(Player.Character)[1]
+			if not tool then return true end
+			local began = os.clock()
+			hum:EquipTool(tool)
+			task.wait(0.1)
+			firePrompt(head:FindFirstChildWhichIsA("ProximityPrompt", true))
+			return waitState(job, GD.Inferred.FeedWait, function() return Last.fedAt >= began or #objectTools(Player.Character) == 0 end)
+		end
+		if attempt() then return succeed(job) end
+		hum:UnequipTools()
+		task.wait(0.3)
+		if attempt() then return succeed(job) end
+		return fail(job, "feed unconfirmed")
+	end
+	local function feedRun(job)
+		if not getCharacter() then return false, "no character" end
+		local phase = job.target.phase
+		if phase == "pick" then
+			local ok, reason, got = pickStep(job)
+			if not got then return ok, reason end
+			phase = "deliver"
+		end
+		if phase == "deliver" then
+			local ok, reason = deliverStep(job)
+			if not ok then return ok, reason end
+		end
+		local ok, reason = feedStep(job)
+		if ok then job.noDelay = true end
 		return ok, reason
 	end
- addAction({
+	addAction({
 		name = "Feed", chain = true, moves = true, priority = 10,
 		canRun = function()
 			local target = nil
-			if not Remotes.Pickup then
-				notifyOnce("nopickup", "Framework", "Unverified: needs more data (PickupObject remote missing)")
-			else
-				local char, hum, root = getCharacter()
-				if char and Player:GetAttribute("InRagdoll") ~= true then
-					local tools = objectTools(char)
-					if #tools > 0 then
-						if inventoryObjects(getData()) < #tools and Player:GetAttribute("InSpawn") ~= true then
-							target = {phase = "deliver", key = "deliver"}
-						else
-							target = {phase = "feed", key = "feed"}
-						end
+			local char, hum, root = getCharacter()
+			if char and Player:GetAttribute("InRagdoll") ~= true then
+				local tools = objectTools(char)
+				if #tools > 0 then
+					if inventoryObjects(getData()) < #tools and Player:GetAttribute("InSpawn") ~= true then
+						target = {phase = "deliver", key = "deliver"}
 					else
-						local obj, zone = pickObject(root)
-						if obj then target = {phase = "pick", key = "pick:" .. obj.Name, obj = obj, zone = zone} end
+						target = {phase = "feed", key = "feed"}
 					end
+				else
+					local obj, zone = pickObject(root)
+					if obj then target = {phase = "pick", key = "pick:" .. obj.Name, obj = obj, zone = zone} end
 				end
 			end
 			return target
 		end,
 		run = feedRun
 	})
- addAction({
+	addAction({
 		name = "Train", chain = true, moves = true, priority = 9,
 		canRun = function()
 			local target = nil
@@ -1088,7 +1092,7 @@ function Framework.AddScript(Window, Gui)
 			return ok, reason
 		end
 	})
- addAction({
+	addAction({
 		name = "Unlock", chain = true, priority = 8,
 		canRun = function()
 			local target = nil
@@ -1110,7 +1114,7 @@ function Framework.AddScript(Window, Gui)
 			return ok, reason
 		end
 	})
- addAction({
+	addAction({
 		name = "BuyTool", chain = true, priority = 7,
 		canRun = function()
 			local target = nil
@@ -1136,7 +1140,7 @@ function Framework.AddScript(Window, Gui)
 			return ok, reason
 		end
 	})
- addAction({
+	addAction({
 		name = "Upgrade", chain = true, priority = 6,
 		canRun = function()
 			local target = nil
@@ -1181,7 +1185,7 @@ function Framework.AddScript(Window, Gui)
 			return ok, reason
 		end
 	})
- addAction({
+	addAction({
 		name = "Rebirth", chain = true, priority = 5,
 		canRun = function()
 			local target = nil
@@ -1209,7 +1213,7 @@ function Framework.AddScript(Window, Gui)
 			return ok, reason
 		end
 	})
- addAction({name = "Pets", remoteOnly = true, chain = true, interval = 0.5, loop = function()
+	addAction({name = "Pets", remoteOnly = true, chain = true, interval = 0.5, loop = function()
 		local data = getData()
 		if Remotes.EquipBest and type(data) == "table" and type(data.Pets) == "table" then
 			local ids = {}
@@ -1225,7 +1229,7 @@ function Framework.AddScript(Window, Gui)
 			end
 		end
 	end})
- addAction({name = "Bonus", remoteOnly = true, chain = true, interval = 0.25, loop = function()
+	addAction({name = "Bonus", remoteOnly = true, chain = true, interval = 0.25, loop = function()
 		if Remotes.ClaimBonus and Last.bonus then
 			if Player:GetAttribute("IsTraining") ~= true or os.clock() - Last.bonusAt > 10 then
 				Last.bonus = nil
@@ -1237,7 +1241,7 @@ function Framework.AddScript(Window, Gui)
 			end
 		end
 	end})
- addAction({name = "Rewards", remoteOnly = true, chain = true, interval = 1, loop = function()
+	addAction({name = "Rewards", remoteOnly = true, chain = true, interval = 1, loop = function()
 		local data = getData()
 		if data then
 			local acted = false
@@ -1288,7 +1292,7 @@ function Framework.AddScript(Window, Gui)
 			end
 		end
 	end})
- addAction({name = "Pass", remoteOnly = true, chain = true, interval = 1, loop = function()
+	addAction({name = "Pass", remoteOnly = true, chain = true, interval = 1, loop = function()
 		local data = getData()
 		local level = mod("SeasonPassLevel")
 		if Remotes.ClaimPass and data and type(level) == "number" and readyIn("ClaimPass") <= 0 then
@@ -2105,8 +2109,8 @@ function Framework.AddScript(Window, Gui)
 		setupClick()
 		setupPowerSaver()
 		remoteLoops()
-		setLoop("Seq", function() return true end, 0.25, seqTick)
-		setLoop("Orch", function() return true end, 0.3, orchLoop)
+		setLoop("Seq", function() return true end, 0.1, seqTick)
+		setLoop("Orch", function() return true end, 0.1, orchLoop)
 		setLoop("StatisticsRefresh", function() return true end, 0.75, statsTick)
 		track(Player.CharacterAdded:Connect(function()
 			S.origin = nil
