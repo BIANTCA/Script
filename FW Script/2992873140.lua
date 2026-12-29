@@ -68,7 +68,7 @@ function Framework.AddScript(Window, Gui)
 	local S = {
 		flags = {},
 		sel = {Method = "Click To Move", Destination = nil, Department = "Truck Driver", Vehicle = "Auto", Priority = "Highest Reward", Route = "Pathfinding"},
-		num = {TweenMult = 1, Arrive = 3, Timeout = 30, Hover = 40, DriveMult = 100},
+		num = {TweenMult = 1, Arrive = 3, Timeout = 30, Hover = 40, DriveMult = 100, Lane = 5},
 		opt = {Marker = true, Path = true, Click = false},
 		power = {Cap = "Default"},
 		paused = {},
@@ -829,7 +829,7 @@ function Framework.AddScript(Window, Gui)
 	-- along a path at the vehicle's own maximum speed. With No Clip on, the vehicle
 	-- flies in a straight line at a fixed height; with it off, the path follows the
 	-- ground height (route Y) and collisions stay enabled.
-	local Drive = {ticket = 0, running = false, speed = 0, left = 0}
+	local Drive = {ticket = 0, running = false, speed = 0, left = 0, route = nil, warned = false}
 	local Rig = {vehicle = nil, root = nil, list = {}, lift = 3, collide = {}}
 	local GroundRay = RaycastParams.new()
 	GroundRay.FilterType = Enum.RaycastFilterType.Exclude
@@ -981,10 +981,19 @@ function Framework.AddScript(Window, Gui)
 	end
 
 	local function makePath(points)
-		local path = {points = points, at = {[1] = 0}, total = 0}
+		local path = {points = points, at = {[1] = 0}, total = 0, slow = {}}
 		for i = 2, #points do
 			path.total = path.total + (points[i] - points[i - 1]).Magnitude
 			path.at[i] = path.total
+		end
+		-- speed factor at each corner: 1 on a straight, down to 0.3 at 90 degrees
+		for i = 2, #points - 1 do
+			local a, b = points[i] - points[i - 1], points[i + 1] - points[i]
+			local flatA, flatB = Vector3.new(a.X, 0, a.Z), Vector3.new(b.X, 0, b.Z)
+			if flatA.Magnitude > 0.01 and flatB.Magnitude > 0.01 then
+				local turn = math.acos(math.clamp(flatA.Unit:Dot(flatB.Unit), -1, 1))
+				path.slow[i] = 1 - 0.7 * math.clamp(turn / (math.pi / 2), 0, 1)
+			end
 		end
 		return path
 	end
@@ -1016,41 +1025,501 @@ function Framework.AddScript(Window, Gui)
 		return math.atan2(math.sin(angle), math.cos(angle))
 	end
 
-	local function buildPath(from, target, hover)
-		local lift = Rig.lift
-		local targetGround = groundAt(target.X, target.Z, target.Y)
-		local finalY = (targetGround or target.Y - lift) + lift + 0.75
-		if hover then
-			local top = math.max(from.Y, finalY) + S.num.Hover
-			return makePath({from, Vector3.new(from.X, top, from.Z), Vector3.new(target.X, top, target.Z), Vector3.new(target.X, finalY, target.Z)})
+	-- Game road graph ("Route Map"). The game's own navigation draws its route by
+	-- searching the road pieces in workspace.Roads.Modules (the server also sends
+	-- that list to the client). The same search is done here so a vehicle can
+	-- drive along the drawn route instead of heading straight for the target.
+	local RoadRemote = "39fcf235-28d5-482f-99e8-13293ace2548"
+	local JoinDistance = 5
+	local TypeCost = {small = 2.5, large = 0.7}
+	local Roads = {pieces = nil, nodes = nil, byPiece = nil, graph = nil, source = "none", failedAt = 0, seq = 0}
+
+	local function leavesThrough(link)
+		local connection, joined = link.connection, link.joined
+		if connection.flow == "in" then
+			return false
 		end
-		local flat = Vector3.new(target.X - from.X, 0, target.Z - from.Z)
-		local length = flat.Magnitude
-		local samples = {}
-		if S.sel.Route == "Pathfinding" and length > 50 then
-			local ok, path = pcall(function()
-				local built = PathfindingService:CreatePath({AgentRadius = 3, AgentHeight = 5, AgentCanJump = false, WaypointSpacing = 12})
-				built:ComputeAsync(from, target)
-				return built
-			end)
-			if ok and path.Status == Enum.PathStatus.Success then
-				for _, waypoint in ipairs(path:GetWaypoints()) do
-					samples[#samples + 1] = Vector3.new(waypoint.Position.X, 0, waypoint.Position.Z)
+		return joined.flow ~= "out"
+	end
+
+	local function entersThrough(link)
+		local connection, joined = link.connection, link.joined
+		if connection.flow == "out" then
+			return false
+		end
+		return joined.flow ~= "in"
+	end
+
+	local function flatDistance(a, b)
+		local dx, dz = a.X - b.X, a.Z - b.Z
+		return math.sqrt(dx * dx + dz * dz)
+	end
+
+	local function readLocalPieces()
+		-- Mirrors the game's roadNetwork.readRoadPieces from the streamed-in
+		-- road models, without the curve lane points.
+		local folder = workspace:FindFirstChild("Roads")
+		local modules = folder and folder:FindFirstChild("Modules")
+		if not modules then
+			return nil
+		end
+		local pieces = {}
+		for _, model in ipairs(modules:GetChildren()) do
+			if model:IsA("PVInstance") then
+				local attachments = {}
+				for _, inst in ipairs(model:GetDescendants()) do
+					if inst:IsA("Attachment") and inst.Parent and inst.Parent.Name == "Road" then
+						attachments[#attachments + 1] = inst
+					end
+				end
+				if #attachments > 0 then
+					local piece = {name = model.Name, position = model:GetPivot().Position, type = model:GetAttribute("RoadType"), roundabout = model:GetAttribute("Roundabout") == true or nil, connections = {}}
+					pieces[#pieces + 1] = piece
+					local centre
+					if piece.roundabout then
+						centre = Vector3.new()
+						for _, attachment in ipairs(attachments) do
+							centre = centre + attachment.WorldPosition
+						end
+						centre = centre / #attachments
+					end
+					for _, attachment in ipairs(attachments) do
+						local world = attachment.WorldPosition
+						local direction
+						if centre then
+							direction = (world - centre).Unit
+						end
+						piece.connections[#piece.connections + 1] = {piece = piece, position = world, flow = attachment:GetAttribute("Flow"), direction = direction}
+					end
 				end
 			end
 		end
-		if #samples == 0 then
-			local count = math.max(1, math.ceil(length / 14))
-			for i = 1, count do
-				local alpha = i / count
-				samples[#samples + 1] = Vector3.new(from.X + flat.X * alpha, 0, from.Z + flat.Z * alpha)
+		return #pieces > 0 and pieces or nil
+	end
+
+	local function buildNavigation(pieces)
+		-- Joins: connections of different pieces that touch each other. Searched
+		-- through 5-stud cells like the game does it.
+		local cells, order = {}, {}
+		for index, piece in ipairs(pieces) do
+			order[piece] = index
+			for _, connection in ipairs(piece.connections) do
+				local p = connection.position
+				local key = math.floor(p.X / JoinDistance) .. "," .. math.floor(p.Y / JoinDistance) .. "," .. math.floor(p.Z / JoinDistance)
+				local cell = cells[key] or {}
+				cell[#cell + 1] = {connection, piece}
+				cells[key] = cell
 			end
+		end
+		local nodes, byPiece, graph = {}, {}, {}
+		for _, piece in ipairs(pieces) do
+			local links = {}
+			for _, connection in ipairs(piece.connections) do
+				local p = connection.position
+				local cx, cy, cz = math.floor(p.X / JoinDistance), math.floor(p.Y / JoinDistance), math.floor(p.Z / JoinDistance)
+				local found = {}
+				for dx = -1, 1 do
+					for dy = -1, 1 do
+						for dz = -1, 1 do
+							local cell = cells[(cx + dx) .. "," .. (cy + dy) .. "," .. (cz + dz)]
+							if cell then
+								for _, entry in ipairs(cell) do
+									local other, otherPiece = entry[1], entry[2]
+									if otherPiece ~= piece and (other.position - p).Magnitude <= JoinDistance then
+										found[#found + 1] = {connection = connection, piece = otherPiece, joined = other}
+									end
+								end
+							end
+						end
+					end
+				end
+				table.sort(found, function(a, b)
+					return (order[a.piece] or 0) < (order[b.piece] or 0)
+				end)
+				for _, link in ipairs(found) do
+					links[#links + 1] = link
+				end
+			end
+			local centre
+			if piece.roundabout and #piece.connections > 0 then
+				centre = Vector3.new()
+				for _, connection in ipairs(piece.connections) do
+					centre = centre + connection.position
+				end
+				centre = centre / #piece.connections
+			end
+			local node = {piece = piece, connections = links, roundaboutCentre = centre}
+			nodes[#nodes + 1] = node
+			byPiece[piece] = node
+		end
+		-- Edges follow the one-way Flow attributes of both joined connections.
+		local multipliers = {small = 2.5, large = 0.7}
+		for _, node in ipairs(nodes) do
+			local edges = {}
+			for _, link in ipairs(node.connections) do
+				if leavesThrough(link) then
+					edges[link.piece] = flatDistance(node.piece.position, link.piece.position) * (multipliers[node.piece.type] or 1)
+				end
+			end
+			graph[node.piece] = edges
+		end
+		Roads.nodes, Roads.byPiece, Roads.graph = nodes, byPiece, graph
+	end
+
+	local function requestPieces()
+		local namespace = ReplicatedStorage:FindFirstChild("4qz")
+		local remote = namespace and namespace:FindFirstChild(RoadRemote)
+		if not (remote and remote:IsA("RemoteEvent")) or Handle.Unloaded then
+			return nil
+		end
+		Roads.seq = Roads.seq + 1
+		local requestId = 60000 + Roads.seq
+		local answered, result = false, nil
+		local conn = remote.OnClientEvent:Connect(function(rid, processed, data)
+			if rid == requestId then
+				answered = true
+				if processed ~= false then
+					result = data
+				end
+			end
+		end)
+		local ok = pcall(remote.FireServer, remote, requestId)
+		if not ok then
+			conn:Disconnect()
+			return nil
+		end
+		local stop = os.clock() + K.InvokeTimeout
+		while not answered and os.clock() < stop and not Handle.Unloaded do
+			task.wait(0.05)
+		end
+		conn:Disconnect()
+		return result
+	end
+
+	function Roads.ensure()
+		if Roads.pieces then
+			return true
+		end
+		if Roads.failedAt > 0 and os.clock() - Roads.failedAt < 60 then
+			return false
+		end
+		local function usable(list)
+			-- keep only complete pieces (position and connections)
+			local kept = {}
+			if type(list) == "table" then
+				for _, piece in ipairs(list) do
+					if type(piece) == "table" and typeof(piece.position) == "Vector3" and type(piece.connections) == "table" then
+						kept[#kept + 1] = piece
+					end
+				end
+			end
+			return kept
+		end
+		local pieces = usable(requestPieces())
+		local source = "server"
+		if #pieces == 0 then
+			local ok, streamed = pcall(readLocalPieces)
+			pieces = usable(ok and streamed or nil)
+			source = "workspace"
+		end
+		local built = false
+		if #pieces > 0 then
+			local ok, err = pcall(buildNavigation, pieces)
+			built = ok
+			if ok then
+				Roads.pieces, Roads.source = pieces, source
+			else
+				warn("Emergency Hamburg: road graph failed: " .. tostring(err))
+			end
+		end
+		if not built then
+			Roads.source, Roads.failedAt = "none", os.clock()
+		end
+		return built
+	end
+
+	function Roads.nearest(position)
+		local best, bestDistance = nil, math.huge
+		for _, node in ipairs(Roads.nodes) do
+			local p = node.piece.position
+			local dy = (p.Y - position.Y) * 10
+			local dx, dz = p.X - position.X, p.Z - position.Z
+			local distance = dx * dx + dy * dy + dz * dz
+			if distance < bestDistance then
+				best, bestDistance = node, distance
+			end
+		end
+		return best
+	end
+
+	local function findPath(start, goal)
+		if start == goal then
+			return nil
+		end
+		local graph = Roads.graph
+		local open, came, cost, score = {[start] = true}, {}, {[start] = 0}, {}
+		local function heuristic(node)
+			return (node.position - goal.position).Magnitude * TypeCost.large
+		end
+		score[start] = heuristic(start)
+		while true do
+			local current, best = nil, math.huge
+			for node in pairs(open) do
+				if score[node] < best then
+					current, best = node, score[node]
+				end
+			end
+			if not current then
+				return nil
+			end
+			if current == goal then
+				local elements = {goal}
+				local previous = came[goal]
+				while previous do
+					elements[#elements + 1] = previous
+					previous = came[previous]
+				end
+				local ordered = {}
+				for i = #elements, 1, -1 do
+					ordered[#ordered + 1] = elements[i]
+				end
+				return {distance = cost[goal], elements = ordered}
+			end
+			open[current] = nil
+			local edges = graph[current]
+			if edges then
+				for neighbour, weight in pairs(edges) do
+					local tentative = cost[current] + weight
+					if tentative < (cost[neighbour] or math.huge) then
+						came[neighbour] = current
+						cost[neighbour] = tentative
+						score[neighbour] = tentative + heuristic(neighbour)
+						open[neighbour] = true
+					end
+				end
+			end
+		end
+	end
+
+	local function nearestEnd(connections, exclude, position)
+		local best
+		for _, connection in ipairs(connections) do
+			if connection ~= exclude and (not best or (connection.position - position).Magnitude < (best.position - position).Magnitude) then
+				best = connection
+			end
+		end
+		return best
+	end
+
+	local function routeStep(node, previous, next, startPos, finishPos)
+		local entry, exit
+		for _, link in ipairs(node.connections) do
+			if link.piece == previous and entersThrough(link) then
+				entry = link.connection
+			end
+		end
+		for _, link in ipairs(node.connections) do
+			if link.piece == next and leavesThrough(link) then
+				exit = link.connection
+			end
+		end
+		-- the first and last piece are entered and left at the ends nearest to
+		-- the vehicle and the target (dead ends included, unlike the map line)
+		if not previous then
+			entry = nearestEnd(node.piece.connections, exit, startPos)
+		end
+		if not next then
+			exit = nearestEnd(node.piece.connections, entry, finishPos)
+		end
+		if not (entry and exit) then
+			return nil
+		end
+		return {piece = node.piece, entry = entry, exit = exit, roundaboutCentre = node.roundaboutCentre}
+	end
+
+	local function addArc(points, centre, entry, exit, incoming)
+		-- Around a roundabout: an arc inside the ring instead of a line through
+		-- the island. The way around is the one that keeps the travel direction.
+		local a0 = math.atan2(entry.Z - centre.Z, entry.X - centre.X)
+		local a1 = math.atan2(exit.Z - centre.Z, exit.X - centre.X)
+		local radius = math.min(flatDistance(entry, centre), flatDistance(exit, centre))
+		if radius < 4 then
+			return
+		end
+		local laneRadius = math.max(radius - 10, radius * 0.6)
+		-- traffic keeps to the right: enter the ring turning right, not left
+		local tangent = Vector3.new(-math.sin(a0), 0, math.cos(a0))
+		local direction = 1
+		if incoming then
+			local right = Vector3.new(-incoming.Z, 0, incoming.X)
+			if right.Magnitude < 0.01 or tangent:Dot(right) < 0 then
+				direction = -1
+			end
+		end
+		local sweep = ((a1 - a0) * direction) % (2 * math.pi)
+		if sweep < 0.001 then
+			sweep = 2 * math.pi
+		end
+		local count = math.max(2, math.ceil(sweep / math.min(0.35, 6 / laneRadius)))
+		for i = 1, count - 1 do
+			local angle = a0 + direction * sweep * (i / count)
+			points[#points + 1] = {Vector3.new(centre.X + math.cos(angle) * laneRadius, entry.Y, centre.Z + math.sin(angle) * laneRadius), true}
+		end
+	end
+
+	local function nearestIndex(list, position, first, last)
+		local best = first
+		for i = first + 1, last do
+			if (list[i] - position).Magnitude < (list[best] - position).Magnitude then
+				best = i
+			end
+		end
+		return best
+	end
+
+	local function stepPoints(step, points, approach, startPos, finishPos)
+		local piece, entry, exit = step.piece, step.entry, step.exit
+		local first, last = startPos ~= nil, finishPos ~= nil
+		local lane = type(piece.lane) == "table" and #piece.lane > 1 and piece.lane or nil
+		if step.roundaboutCentre then
+			points[#points + 1] = {entry.position, false}
+			addArc(points, step.roundaboutCentre, entry.position, exit.position, approach)
+		elseif lane then
+			-- curve lane points run from the piece's first connection to its far end
+			local forward = piece.connections[1] == entry
+			local ordered = {}
+			for i = 1, #lane do
+				ordered[i] = lane[forward and i or #lane - i + 1]
+			end
+			-- join the curve at the point nearest to where the vehicle is and
+			-- leave it at the point nearest to the target
+			local fromIndex = first and nearestIndex(ordered, startPos, 1, #ordered) or 1
+			local toIndex = last and nearestIndex(ordered, finishPos, fromIndex, #ordered + 1) or #ordered
+			if not first or fromIndex > 1 then
+				points[#points + 1] = {entry.position, false}
+			end
+			for i = fromIndex, toIndex do
+				points[#points + 1] = {ordered[i], false}
+			end
+		else
+			-- already on the first piece: no need to drive to its entry first
+			if not first then
+				points[#points + 1] = {entry.position, false}
+			end
+		end
+		points[#points + 1] = {exit.position, false}
+	end
+
+	function Roads.route(from, to)
+		if not Roads.pieces then
+			return nil, "loading"
+		end
+		local start, finish = Roads.nearest(from), Roads.nearest(to)
+		if not start or not finish then
+			return nil, "noroad"
+		end
+		local raw, count = {{from, true}}, 0
+		if start.piece ~= finish.piece then
+			local path = findPath(start.piece, finish.piece)
+			if not path then
+				return nil, "nopath"
+			end
+			local steps = {}
+			for i, piece in ipairs(path.elements) do
+				local step = routeStep(Roads.byPiece[piece], path.elements[i - 1], path.elements[i + 1], from, to)
+				if step then
+					steps[#steps + 1] = step
+				end
+			end
+			for index, step in ipairs(steps) do
+				local approach = step.entry.position - raw[#raw][1]
+				stepPoints(step, raw, Vector3.new(approach.X, 0, approach.Z), index == 1 and from or nil, index == #steps and to or nil)
+				count = count + 1
+			end
+		end
+		raw[#raw + 1] = {to, true}
+		-- drop near-duplicate points, then keep to the right lane like the
+		-- game's route line (5 studs right of the road centre)
+		local points, lane = {}, S.num.Lane
+		local lastRaw = nil
+		for i, entry in ipairs(raw) do
+			local position = entry[1]
+			if not lastRaw or flatDistance(lastRaw, position) > 1.5 or math.abs(lastRaw.Y - position.Y) > 3 then
+				lastRaw = position
+				local previous, following = raw[i - 1], raw[i + 1]
+				local dirA = previous and (position - previous[1]) or nil
+				local dirB = following and (following[1] - position) or nil
+				local dir = dirA or dirB
+				local dx, dz = 0, 0
+				if dirA and dirB then
+					dx, dz = dirA.X + dirB.X, dirA.Z + dirB.Z
+				elseif dir then
+					dx, dz = dir.X, dir.Z
+				end
+				local length = math.sqrt(dx * dx + dz * dz)
+				-- no offset right next to the start or the target, so the way
+				-- onto and off the route stays straight
+				local besideEnd = (previous and previous[2] and flatDistance(previous[1], position) < 12) or (following and following[2] and flatDistance(following[1], position) < 12)
+				if not entry[2] and not besideEnd and length > 0.01 and i > 1 and i < #raw then
+					position = Vector3.new(position.X - dz / length * lane, position.Y, position.Z + dx / length * lane)
+				end
+				points[#points + 1] = {position = position, inLane = entry[2]}
+			end
+		end
+		return {points = points, pieces = count, source = Roads.source}
+	end
+
+	local function buildPath(from, target, hover, route)
+		local lift = Rig.lift
+		local targetGround = groundAt(target.X, target.Z, target.Y)
+		local finalY = (targetGround or target.Y - lift) + lift + 0.75
+		local top = math.max(from.Y, finalY) + S.num.Hover
+		local samples = {}
+		if route then
+			-- the drawn road route: every point between the start and the target
+			for i = 2, #route.points - 1 do
+				samples[#samples + 1] = route.points[i].position
+			end
+		elseif not hover then
+			local flat = Vector3.new(target.X - from.X, 0, target.Z - from.Z)
+			local length = flat.Magnitude
+			if S.sel.Route == "Pathfinding" and length > 50 then
+				local ok, path = pcall(function()
+					local built = PathfindingService:CreatePath({AgentRadius = 3, AgentHeight = 5, AgentCanJump = false, WaypointSpacing = 12})
+					built:ComputeAsync(from, target)
+					return built
+				end)
+				if ok and path.Status == Enum.PathStatus.Success then
+					for _, waypoint in ipairs(path:GetWaypoints()) do
+						samples[#samples + 1] = Vector3.new(waypoint.Position.X, 0, waypoint.Position.Z)
+					end
+				end
+			end
+			if #samples == 0 then
+				local count = math.max(1, math.ceil(length / 14))
+				for i = 1, count do
+					local alpha = i / count
+					samples[#samples + 1] = Vector3.new(from.X + flat.X * alpha, 0, from.Z + flat.Z * alpha)
+				end
+			end
+		end
+		if hover then
+			-- flying: rise, travel at the hover height (along the route if there
+			-- is one), then descend onto the target
+			local points = {from, Vector3.new(from.X, top, from.Z)}
+			for _, sample in ipairs(samples) do
+				points[#points + 1] = Vector3.new(sample.X, top, sample.Z)
+			end
+			points[#points + 1] = Vector3.new(target.X, top, target.Z)
+			points[#points + 1] = Vector3.new(target.X, finalY, target.Z)
+			return makePath(points)
 		end
 		local points = {from}
 		local previous = from
 		local groundY = from.Y - lift
 		for _, sample in ipairs(samples) do
-			local hit = groundAt(sample.X, sample.Z, groundY)
+			-- route points already sit at the road height, so the cast starts there
+			local hit = groundAt(sample.X, sample.Z, route and sample.Y or groundY)
 			if hit then
 				groundY = hit
 			end
@@ -1110,7 +1579,26 @@ function Framework.AddScript(Window, Gui)
 		end
 		local hover = S.flags.NoClip == true
 		setNoclip(hover)
-		local path = buildPath(root.Position, target, hover)
+		local route, reason = nil, nil
+		if S.flags.RouteMap then
+			if Roads.ensure() and live() then
+				route, reason = Roads.route(root.Position, target)
+			else
+				reason = "road graph unavailable"
+			end
+			if route then
+				Drive.route = string.format("%d road pieces, graph from %s", route.pieces, route.source)
+			else
+				Drive.route = "no route (" .. tostring(reason) .. "), driving directly"
+				if reason ~= "loading" and not Drive.warned then
+					Drive.warned = true
+					notify("Route Map", "Route Map Vehicle: " .. Drive.route)
+				end
+			end
+		else
+			Drive.route = nil
+		end
+		local path = buildPath(root.Position, target, hover, route)
 		local topSpeed = vehicleSpeed() * (S.num.DriveMult / 100)
 		local travelled, yaw, pitch = 0, math.atan2(-root.CFrame.LookVector.X, -root.CFrame.LookVector.Z), 0
 		local finalYaw
@@ -1146,6 +1634,21 @@ function Framework.AddScript(Window, Gui)
 				return
 			end
 			local speed = topSpeed * math.clamp(remaining / 40, 0.15, 1)
+			-- take sharp corners of the route slower: look ahead for them
+			local corner, look = 1, travelled + 10 + speed * 0.6
+			for i = 2, #path.points - 1 do
+				local at = path.at[i]
+				if at >= travelled then
+					if at > look then
+						break
+					end
+					local slow = path.slow[i]
+					if slow and slow < corner then
+						corner = slow
+					end
+				end
+			end
+			speed = speed * corner
 			travelled = math.min(path.total, travelled + speed * dt)
 			pos = pathPoint(path, travelled)
 			local ahead = pathPoint(path, math.min(path.total, travelled + math.max(4, speed * 0.35)))
@@ -1181,6 +1684,7 @@ function Framework.AddScript(Window, Gui)
 		return "arrived"
 	end
 
+	Handle.Roads = Roads
 	onCleanup(Drive.release)
 
 	local Seq = {queue = {}, current = nil, origin = nil}
@@ -2638,6 +3142,13 @@ function Framework.AddScript(Window, Gui)
 				"Top speed: " .. math.floor(vehicleSpeed() * S.num.DriveMult / 100 + 0.5) .. " studs/s (" .. S.num.DriveMult .. "%)",
 				"No clip: " .. (S.flags.NoClip and "ON, flying " .. S.num.Hover .. " studs up" or "OFF, following the route height"),
 			}
+			if S.flags.RouteMap then
+				local text = "Route map: ON"
+				if Drive.route then
+					text = text .. (Drive.running and ", " or ", last: ") .. Drive.route
+				end
+				lines[#lines + 1] = text
+			end
 			if Drive.running then
 				lines[#lines + 1] = "Moving: " .. math.floor(Drive.speed + 0.5) .. " studs/s, " .. math.floor(Drive.left + 0.5) .. " studs left"
 			end
@@ -3010,6 +3521,9 @@ function Framework.AddScript(Window, Gui)
 	local function buildFarm(tab)
 		tab:CreateSection("Chain")
 		farmToggle(tab, "Auto Progress", "Master", false)
+		tab:CreateSection("Route Map")
+		farmToggle(tab, "Auto Route Map Vehicle", "RouteMap", false, "Drives the vehicle along the game's Route Map roads to the job target instead of a straight line, at the vehicle's top speed")
+		Refs.roads = paragraph(tab, "Route Map Status", "Road graph: not loaded yet")
 		tab:CreateSection("Mechanic")
 		for _, entry in ipairs({{"Auto Start Mechanic Shift", "Shift"}, {"Auto Repair Traffic Lights", "Lights"}, {"Auto Repair Rail Crossings", "Crossings"}}) do
 			farmToggle(tab, entry[1], entry[2], false)
@@ -3161,12 +3675,12 @@ function Framework.AddScript(Window, Gui)
 		end)
 		choose(tab, "Ground Route", "Route", {"Pathfinding", "Straight Line"}, "Pathfinding", function(value)
 			S.sel.Route = value
-		end, "Used while No Clip is off; the vehicle follows the route height")
+		end, "Used while No Clip is off and Auto Route Map Vehicle is off; the vehicle follows the route height")
 		local noclip = toggle(tab, "Vehicle No Clip (Fly)", nil, false, function(state)
 			S.flags.NoClip = state == true
 		end, "Flies straight to the target at a fixed height, ignoring obstacles")
 		S.flags.NoClip = noclip.State() == true
-		for _, entry in ipairs({{"Fly Height", "Hover", {10, 150}, 1, " studs"}, {"Drive Speed", "DriveMult", {20, 100}, 5, "% of max speed"}}) do
+		for _, entry in ipairs({{"Fly Height", "Hover", {10, 150}, 1, " studs"}, {"Drive Speed", "DriveMult", {20, 100}, 5, "% of max speed"}, {"Route Lane Offset", "Lane", {0, 8}, 1, " studs right of the road centre"}}) do
 			local key = entry[2]
 			tab:CreateSlider({Name = entry[1], Range = entry[3], Increment = entry[4], CurrentValue = S.num[key], Suffix = entry[5], Flag = "EH_" .. key, Callback = function(value)
 				S.num[key] = tonumber(value) or S.num[key]
@@ -3244,6 +3758,28 @@ function Framework.AddScript(Window, Gui)
 		put(Refs.progress, progressText())
 		put(Refs.power, Power.report())
 		put(Refs.job, jobText())
+		if Refs.roads then
+			-- load the road graph as soon as the Route Map switch is on
+			if S.flags.RouteMap and not Roads.pieces and not Roads.loading and not Handle.Unloaded then
+				Roads.loading = true
+				task.spawn(function()
+					local ok = pcall(Roads.ensure)
+					Roads.loading = false
+					if not ok then
+						Roads.failedAt = os.clock()
+					end
+				end)
+			end
+			local text = "Road graph: loading"
+			if Roads.pieces then
+				text = string.format("Road graph: %d road pieces (from %s)", #Roads.pieces, Roads.source)
+			elseif Roads.failedAt > 0 then
+				text = "Road graph: unavailable, vehicles drive directly to the target"
+			elseif not S.flags.RouteMap then
+				text = "Road graph: loads when Auto Route Map Vehicle is on"
+			end
+			put(Refs.roads, text)
+		end
 	end
 
 	local function newTab(name)
