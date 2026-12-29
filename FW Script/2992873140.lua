@@ -8,6 +8,7 @@ function Framework.AddScript(Window, Gui)
 	local TweenService = game:GetService("TweenService")
 	local PathfindingService = game:GetService("PathfindingService")
 	local CollectionService = game:GetService("CollectionService")
+	local HttpService = game:GetService("HttpService")
 	local Lighting = game:GetService("Lighting")
 	local LP = Players.LocalPlayer
 	local UI = Gui or Window
@@ -62,19 +63,20 @@ function Framework.AddScript(Window, Gui)
 		end
 	end
 
-	local K = {ActionDelay = 1, PostMoveDelay = 1, InvokeTimeout = 5, JobTimeout = 60, StallTimeout = 8, BlacklistTime = 30, MaxStepAttempts = 2, PowerStepCap = 150}
+	local K = {ActionDelay = 1, PostMoveDelay = 1, InvokeTimeout = 5, JobTimeout = 60, StallTimeout = 8, BlacklistTime = 30, MaxStepAttempts = 2, PowerStepCap = 150, JobListWait = 12, SeatWait = 6, SpawnWait = 10, DriverJobTimeout = 1200}
 
 	local S = {
 		flags = {},
-		sel = {Method = "Teleport"},
-		num = {TweenMult = 1, Arrive = 3, Timeout = 30},
-		opt = {Marker = true, Path = false, Click = false},
+		sel = {Method = "Click To Move", Destination = nil, Department = "Truck Driver", Vehicle = "Auto", Priority = "Highest Reward", Route = "Pathfinding"},
+		num = {TweenMult = 1, Arrive = 3, Timeout = 30, Hover = 40, DriveMult = 100},
+		opt = {Marker = true, Path = true, Click = false},
 		power = {Cap = "Default"},
 		paused = {},
 		attempts = {},
 		action = "None",
 		blocked = "None",
 		reward = "Waiting for player data",
+		job = {phase = "Idle", text = "Idle", runs = 0, pickups = 0, completions = 0, dropAt = 0, retries = 0, lost = 0, docks = 0, nudges = 0, enterFails = 0},
 	}
 
 	local D = {
@@ -93,6 +95,7 @@ function Framework.AddScript(Window, Gui)
 			Drop = {tag = "Money Drop Interactable", id = "M4d", hold = 2.5},
 			Seat = {tag = "Drive Seat Interactable", id = "QL0", hold = 0},
 			Shift = {tag = "Shift Interactable", id = "NQx", hold = 0},
+			Dealership = {tag = "Dealership Interactable", id = "prq", hold = 0},
 		},
 		MechanicShift = {team = "HARS", department = "Car Mechanic", place = "HARS"},
 		Departments = {"Patrol Police", "City Bus Driver", "Truck Driver", "Fire Department", "Car Mechanic"},
@@ -105,7 +108,6 @@ function Framework.AddScript(Window, Gui)
 			firefighter = {reward = "80 XP"},
 			["truck-driver"] = {reward = "80 XP"},
 			["bus-driver"] = {reward = "80 XP"},
-			["car-mechanic"] = {reward = "80 XP"},
 		},
 		Reward = {group = 12563021, attribute = "CommunityRewardEligible", amount = 2000, claimed = "joinCommunity"},
 		Rank = {
@@ -127,6 +129,37 @@ function Framework.AddScript(Window, Gui)
 			{"Bank", "Bank"}, {"Prison", "Prison"}, {"Harbor", "Harbor"}, {"Shipping Container 1", "ShippingContainer1"},
 			{"Shipping Container 2", "ShippingContainer2"}, {"Club", "Club"}, {"Christmas Market", "ChristmasMarket"},
 		},
+		Driver = {
+			["Truck Driver"] = {
+				team = "TruckCompany",
+				place = "TruckCompany",
+				tutorial = "truck-driver",
+				task = "Delivery Completed",
+				starter = "Mercedes Atego Tractor Unit Truck Driver",
+				unlocks = {{6, "MAN TGX Tractor Unit Truck Driver"}, {12, "Mercedes Actros Tractor Unit Truck Driver"}, {22, "Volvo FH16 Tractor Unit Truck Driver"}},
+				vehicles = {"Mercedes Atego Tractor Unit Truck Driver", "MAN TGX Tractor Unit Truck Driver", "Mercedes Actros Tractor Unit Truck Driver", "Volvo FH16 Tractor Unit Truck Driver", "Scania S730 Electric Tractor Unit Truck Driver"},
+			},
+			["City Bus Driver"] = {
+				team = "BusCompany",
+				place = "BusCompany",
+				tutorial = "bus-driver",
+				task = "Stop Reached",
+				starter = "Mercedes Citaro Bus Driver",
+				unlocks = {},
+				vehicles = {"Mercedes Citaro Bus Driver", "Mercedes Tourismo Bus Driver", "Mercedes Citaro Articulated Bus Driver", "Mercedes eCitaro Bus Driver"},
+			},
+		},
+		Speeds = {
+			["Mercedes Atego Tractor Unit Truck Driver"] = 95,
+			["MAN TGX Tractor Unit Truck Driver"] = 95,
+			["Mercedes Actros Tractor Unit Truck Driver"] = 95,
+			["Volvo FH16 Tractor Unit Truck Driver"] = 95,
+			["Scania S730 Electric Tractor Unit Truck Driver"] = 100,
+			["Mercedes Citaro Bus Driver"] = 95,
+			["Mercedes Citaro Articulated Bus Driver"] = 95,
+			["Mercedes Tourismo Bus Driver"] = 110,
+			["Mercedes eCitaro Bus Driver"] = 110,
+		},
 	}
 
 	local function schema(uuid, params, interval)
@@ -136,7 +169,7 @@ function Framework.AddScript(Window, Gui)
 	local Schema = {
 		Interact = schema("70bc0d6c-4552-4252-b2f0-3bff7274ee21", {
 			{name = "instance", type = "Instance"},
-			{name = "identifier", type = "string", values = {"BoE", "E1p", "n5m", "ZA6", "M4d", "QL0", "NQx"}},
+			{name = "identifier", type = "string", values = {"BoE", "E1p", "n5m", "ZA6", "M4d", "QL0", "NQx", "prq"}},
 			{name = "phase", type = "string", values = {"start", "stop", "cancel"}},
 		}, 0.1),
 		Punch = schema("7f5ec0ae-a8d7-43b4-806b-4ceb65d76132", {}, D.Punch.time),
@@ -146,6 +179,8 @@ function Framework.AddScript(Window, Gui)
 		EndShift = schema("cac30af1-3912-41e2-946f-a486f9229b1f", {}, 474),
 		SkipTutorial = schema("5e6eedbd-866a-4a87-a57e-762f9be42b81", {}, 143),
 		ClaimReward = schema("b468d304-ee35-45fb-9cdf-cc765e81e7db", {}, K.InvokeTimeout),
+		SpawnVehicle = schema("aef6d6f9-e0e1-4639-8679-d9bbf603d38d", {{name = "vehicle", type = "string"}}, 3),
+		Ignition = schema("e6b80867-acc9-49d8-bea7-8d0ff9a0ddfc", {{name = "vehicle", type = "Instance"}, {name = "on", type = "boolean"}}, 1),
 	}
 
 	local Signals = {
@@ -154,11 +189,20 @@ function Framework.AddScript(Window, Gui)
 		TutorialData = "5919bd0d-6c01-4ba3-a384-2ccf44084436",
 		Incident = "4c44112b-4dc6-48c8-88be-9b8b57b2790c",
 		RemoveIncident = "93451623-32e9-4ec4-81b3-6ebf03da1ffc",
+		Jobs = "6e5dd0a5-5a65-47c4-b647-0763ffb983c6",
+		HideJobs = "b9f5d8f3-5f00-4152-9f23-0f696ed9cf43",
+		ShiftData = "df08413d-78b9-489d-9c67-bcbd55fe54d0",
+		Notify = "e65f00e1-ac9e-4c5f-8a83-26c87c4d03cb",
+		BusStop = "e8051f7f-ae56-418e-9e8e-2d23f140c823",
 	}
 
 	local Remotes, lastFire = {}, {}
-	local Cache = {data = {}, tutorial = nil, incidents = {}}
+	local Refs = {toggles = {}, auto = {}, text = {}, driver = {}, driverMaster = nil}
+	local Cache = {data = {}, tutorial = nil, incidents = {}, jobs = {}, jobsAt = 0, shift = nil, jobEnd = nil, spawnedName = nil, busStop = nil}
 	local Store = nil
+	local VehicleConfigs = nil
+	local AcceptRemote = nil
+	local acceptSeq = 0
 
 	local function resolve(root, ...)
 		for _, name in ipairs({...}) do
@@ -305,6 +349,21 @@ function Framework.AddScript(Window, Gui)
 		return LP.Team and LP.Team.Name or "None"
 	end
 
+	local function rankOf(team)
+		local xp = playerData("xp")
+		local value = type(xp) == "table" and xp[team]
+		if type(value) ~= "number" then
+			return 1
+		end
+		local rank = 1
+		for index, need in ipairs(D.Rank.xp) do
+			if value >= need then
+				rank = index
+			end
+		end
+		return rank
+	end
+
 	local function connectSignals(folder)
 		local function on(name, fn)
 			local remote = folder:FindFirstChild(Signals[name])
@@ -340,6 +399,35 @@ function Framework.AddScript(Window, Gui)
 				Cache.incidents[id] = nil
 			end
 		end)
+		on("Jobs", function(list)
+			if type(list) == "table" then
+				Cache.jobs = list
+				Cache.jobsAt = os.clock()
+				S.job.retries = 0
+			end
+		end)
+		on("HideJobs", function()
+			Cache.jobs = {}
+		end)
+		on("ShiftData", function(data)
+			Cache.shift = data
+		end)
+		on("Notify", function(note, key)
+			local title = type(note) == "table" and type(note.title) == "table" and note.title.key or nil
+			if key == "pickupDelivery" or title == "notifications.delivery.started.title" then
+				Cache.jobs = {}
+			end
+			if title == "notifications.delivery.aborted.title" then
+				S.job.phase = "Idle"
+				S.job.text = "Delivery aborted by the server"
+			end
+		end)
+		on("BusStop", function(seat, name)
+			local _, hum = getCharacter()
+			if hum and seat and hum.SeatPart == seat then
+				Cache.busStop = name
+			end
+		end)
 	end
 
 	local missingWarned, resolved = {}, false
@@ -354,6 +442,11 @@ function Framework.AddScript(Window, Gui)
 				end
 			end
 			connectSignals(folder)
+		end
+		local namespace = ReplicatedStorage:WaitForChild("4qz", 5)
+		local accept = namespace and namespace:WaitForChild("8ba10c18-770a-4dcf-a76a-5488370fe50c", 2)
+		if accept and accept:IsA("RemoteEvent") then
+			AcceptRemote = accept
 		end
 		local found, missing, names = 0, 0, {}
 		local function count(key)
@@ -382,6 +475,13 @@ function Framework.AddScript(Window, Gui)
 				Store = result.producer
 			end
 		end
+		local configs = resolve(ReplicatedStorage, "Code", "vehicles", "configs")
+		if configs and configs:IsA("ModuleScript") then
+			local ok, result = pcall(require, configs)
+			if ok and type(result) == "table" and type(result.VehicleConfigurations) == "table" then
+				VehicleConfigs = result.VehicleConfigurations
+			end
+		end
 	end
 
 	local function has(...)
@@ -400,6 +500,7 @@ function Framework.AddScript(Window, Gui)
 	end
 
 	local Chain = {Tutorial = true, PickCash = true, Shift = true, Lights = true, Crossings = true}
+	local DriverChain = {DriverShift = true, TakeVehicle = true, AcceptJob = true, DriveJob = true, FinishJob = true}
 	local Movers = {"PickCash", "Shift", "Lights", "Crossings", "CollectLoot", "RobRegisters"}
 
 	local function isEnabled(name)
@@ -545,25 +646,33 @@ function Framework.AddScript(Window, Gui)
 			return false
 		end
 
-		local function teleport(root, target, live)
-			local deadline, tries = os.clock() + S.num.Timeout, 0
-			while live() and os.clock() < deadline do
-				tries = tries + 1
-				root.CFrame = CFrame.new(target) * root.CFrame.Rotation
-				if settle(root, live) then
-					local offset = root.Position - target
-					if Vector3.new(offset.X, 0, offset.Z).Magnitude <= math.max(S.num.Arrive, 4) and math.abs(offset.Y) <= 10 then
-						if tries > 1 then
-							S.blocked = "None"
-						end
-						return true
+		local function teleport(hum, root, target, live)
+			local started = os.clock()
+			local calm, pulled = started, false
+			Move.goal = CFrame.new(target) * root.CFrame.Rotation
+			task.spawn(function()
+				while live() and Move.goal and not hum.SeatPart do
+					root.CFrame = Move.goal
+					root.AssemblyLinearVelocity = Vector3.zero
+					task.wait()
+					if Move.goal and (root.Position - Move.goal.Position).Magnitude > 4 then
+						calm, pulled = os.clock(), true
 					end
-					S.blocked = "Teleport retry " .. tries
-					stream(target)
 				end
+			end)
+			while live() and os.clock() - calm < K.PostMoveDelay and os.clock() - started < S.num.Timeout do
+				task.wait(0.05)
 			end
-			S.blocked = live() and "Teleport failed" or "None"
-			return false
+			local held = live() and os.clock() - calm >= K.PostMoveDelay
+			if held then
+				Move.delayEnd = os.clock()
+			else
+				Move.goal = nil
+			end
+			if pulled then
+				S.blocked = (not held and live()) and "Teleport failed" or "None"
+			end
+			return held
 		end
 
 		local function glide(hum, root, target, live)
@@ -673,7 +782,7 @@ function Framework.AddScript(Window, Gui)
 						elseif method == "Tween" then
 							arrived = glide(hum, root, position, live)
 						else
-							arrived = teleport(root, position, live)
+							arrived = teleport(hum, root, position, live)
 						end
 					end
 				end
@@ -716,6 +825,364 @@ function Framework.AddScript(Window, Gui)
 		end
 	end
 
+	-- Vehicle driving: moves the whole vehicle (body, wheels, seat and a coupled trailer)
+	-- along a path at the vehicle's own maximum speed. With No Clip on, the vehicle
+	-- flies in a straight line at a fixed height; with it off, the path follows the
+	-- ground height (route Y) and collisions stay enabled.
+	local Drive = {ticket = 0, running = false, speed = 0, left = 0}
+	local Rig = {vehicle = nil, root = nil, list = {}, lift = 3, collide = {}}
+	local GroundRay = RaycastParams.new()
+	GroundRay.FilterType = Enum.RaycastFilterType.Exclude
+	GroundRay.RespectCanCollide = true
+	GroundRay.IgnoreWater = true
+
+	local function seatedVehicle()
+		local _, hum = getCharacter()
+		local seat = hum and hum.SeatPart
+		if seat and seat.Name == "DriveSeat" and seat.Parent and seat.Parent:IsA("Model") then
+			return seat.Parent
+		end
+		return nil
+	end
+
+	local function ownedVehicle()
+		local folder = workspace:FindFirstChild("Vehicles")
+		local mine = folder and folder:FindFirstChild(LP.Name)
+		if mine and mine:IsA("Model") and mine:FindFirstChild("DriveSeat") then
+			return mine
+		end
+		return nil
+	end
+
+	local function vehicleRoot(vehicle)
+		if not vehicle then
+			return nil
+		end
+		local body = vehicle:FindFirstChild("Body")
+		local root = body and body:FindFirstChild("Main")
+		root = root or vehicle:FindFirstChild("Main") or vehicle.PrimaryPart or vehicle:FindFirstChild("DriveSeat")
+		if root and root:IsA("BasePart") then
+			return root
+		end
+		return vehicle:FindFirstChildWhichIsA("BasePart")
+	end
+
+	local function hasTrailer(vehicle)
+		for _, child in ipairs(vehicle:GetChildren()) do
+			if child.Name == "Trailer" or child:HasTag("Trailer") then
+				return true
+			end
+		end
+		return false
+	end
+
+	local function captureRig(vehicle)
+		local root = vehicleRoot(vehicle)
+		if not root then
+			return false
+		end
+		local list, seen, wheels, bottom = {}, {}, {}, nil
+		for _, inst in ipairs(vehicle:GetDescendants()) do
+			if inst.Name == "Wheels" and inst:IsA("Model") then
+				wheels[#wheels + 1] = inst
+			end
+		end
+		for _, part in ipairs(vehicle:GetDescendants()) do
+			if part:IsA("BasePart") then
+				local assembly = part.AssemblyRootPart or part
+				if assembly:IsA("BasePart") and not seen[assembly] then
+					seen[assembly] = true
+					list[#list + 1] = {assembly, root.CFrame:ToObjectSpace(assembly.CFrame)}
+				end
+				for _, wheelModel in ipairs(wheels) do
+					if part:IsDescendantOf(wheelModel) then
+						local low = part.Position.Y - part.Size.Y / 2
+						if not bottom or low < bottom then
+							bottom = low
+						end
+					end
+				end
+			end
+		end
+		Rig.vehicle, Rig.root, Rig.list = vehicle, root, list
+		Rig.lift = bottom and math.max(1, root.Position.Y - bottom) or 3
+		return true
+	end
+
+	local function applyRig(cf)
+		for _, entry in ipairs(Rig.list) do
+			entry[1].CFrame = cf * entry[2]
+		end
+	end
+
+	local function setNoclip(on)
+		local parts = {}
+		if Rig.vehicle and Rig.vehicle.Parent then
+			for _, part in ipairs(Rig.vehicle:GetDescendants()) do
+				if part:IsA("BasePart") then
+					parts[#parts + 1] = part
+				end
+			end
+		end
+		if LP.Character then
+			for _, part in ipairs(LP.Character:GetDescendants()) do
+				if part:IsA("BasePart") then
+					parts[#parts + 1] = part
+				end
+			end
+		end
+		if on then
+			for _, part in ipairs(parts) do
+				if Rig.collide[part] == nil then
+					Rig.collide[part] = part.CanCollide
+				end
+				part.CanCollide = false
+			end
+		else
+			for part, value in pairs(Rig.collide) do
+				pcall(function()
+					part.CanCollide = value
+				end)
+			end
+			table.clear(Rig.collide)
+		end
+	end
+
+	local function groundAt(x, z, fromY)
+		local exclude = {}
+		local folder = workspace:FindFirstChild("Vehicles")
+		if folder then
+			exclude[#exclude + 1] = folder
+		end
+		if LP.Character then
+			exclude[#exclude + 1] = LP.Character
+		end
+		GroundRay.FilterDescendantsInstances = exclude
+		-- a low cast first so bridges above the road are ignored; a high cast
+		-- only when the low one starts inside a slope or over a gap
+		local hit = workspace:Raycast(Vector3.new(x, fromY + 8, z), Vector3.new(0, -140, 0), GroundRay)
+		if not hit then
+			hit = workspace:Raycast(Vector3.new(x, fromY + 60, z), Vector3.new(0, -200, 0), GroundRay)
+		end
+		return hit and hit.Position.Y or nil
+	end
+
+	local function vehicleSpeed()
+		local name = Cache.spawnedName or LP:GetAttribute("VehicleConfig")
+		local config = VehicleConfigs and name and VehicleConfigs[name]
+		local speed = config and config.maxSpeed
+		if type(speed) ~= "number" then
+			speed = D.Speeds[name]
+		end
+		if type(speed) ~= "number" then
+			speed = 95
+		end
+		return speed
+	end
+
+	local function makePath(points)
+		local path = {points = points, at = {[1] = 0}, total = 0}
+		for i = 2, #points do
+			path.total = path.total + (points[i] - points[i - 1]).Magnitude
+			path.at[i] = path.total
+		end
+		return path
+	end
+
+	local function pathPoint(path, distance)
+		local points, at = path.points, path.at
+		if distance <= 0 then
+			return points[1]
+		end
+		if distance >= path.total then
+			return points[#points]
+		end
+		local low, high = 1, #at
+		while low < high do
+			local mid = math.floor((low + high + 1) / 2)
+			if at[mid] <= distance then
+				low = mid
+			else
+				high = mid - 1
+			end
+		end
+		local i = low
+		local segment = at[i + 1] - at[i]
+		local alpha = segment > 0 and (distance - at[i]) / segment or 0
+		return points[i]:Lerp(points[i + 1], alpha)
+	end
+
+	local function wrapAngle(angle)
+		return math.atan2(math.sin(angle), math.cos(angle))
+	end
+
+	local function buildPath(from, target, hover)
+		local lift = Rig.lift
+		local targetGround = groundAt(target.X, target.Z, target.Y)
+		local finalY = (targetGround or target.Y - lift) + lift + 0.75
+		if hover then
+			local top = math.max(from.Y, finalY) + S.num.Hover
+			return makePath({from, Vector3.new(from.X, top, from.Z), Vector3.new(target.X, top, target.Z), Vector3.new(target.X, finalY, target.Z)})
+		end
+		local flat = Vector3.new(target.X - from.X, 0, target.Z - from.Z)
+		local length = flat.Magnitude
+		local samples = {}
+		if S.sel.Route == "Pathfinding" and length > 50 then
+			local ok, path = pcall(function()
+				local built = PathfindingService:CreatePath({AgentRadius = 3, AgentHeight = 5, AgentCanJump = false, WaypointSpacing = 12})
+				built:ComputeAsync(from, target)
+				return built
+			end)
+			if ok and path.Status == Enum.PathStatus.Success then
+				for _, waypoint in ipairs(path:GetWaypoints()) do
+					samples[#samples + 1] = Vector3.new(waypoint.Position.X, 0, waypoint.Position.Z)
+				end
+			end
+		end
+		if #samples == 0 then
+			local count = math.max(1, math.ceil(length / 14))
+			for i = 1, count do
+				local alpha = i / count
+				samples[#samples + 1] = Vector3.new(from.X + flat.X * alpha, 0, from.Z + flat.Z * alpha)
+			end
+		end
+		local points = {from}
+		local previous = from
+		local groundY = from.Y - lift
+		for _, sample in ipairs(samples) do
+			local hit = groundAt(sample.X, sample.Z, groundY)
+			if hit then
+				groundY = hit
+			end
+			local y = groundY + lift + 0.75
+			local run = (Vector3.new(sample.X, 0, sample.Z) - Vector3.new(previous.X, 0, previous.Z)).Magnitude
+			local limit = math.max(1.5, run * 0.45)
+			y = previous.Y + math.clamp(y - previous.Y, -limit, limit)
+			previous = Vector3.new(sample.X, y, sample.Z)
+			if (previous - points[#points]).Magnitude > 2 then
+				points[#points + 1] = previous
+			end
+		end
+		local last = Vector3.new(target.X, finalY, target.Z)
+		if (last - points[#points]).Magnitude > 0.5 then
+			points[#points + 1] = last
+		else
+			points[#points] = last
+		end
+		return makePath(points)
+	end
+
+	function Drive.stop()
+		Drive.ticket = Drive.ticket + 1
+		Drive.running = false
+		Drive.speed, Drive.left = 0, 0
+		setNoclip(false)
+	end
+
+	function Drive.release()
+		Drive.stop()
+		Rig.vehicle, Rig.root, Rig.list = nil, nil, {}
+	end
+
+	function Drive.nudge(delta)
+		if Rig.root and Rig.root.Parent then
+			applyRig(Rig.root.CFrame + delta)
+		end
+	end
+
+	function Drive.to(target, options)
+		local alive = options.alive
+		local vehicle = seatedVehicle()
+		local root = vehicleRoot(vehicle)
+		if not root then
+			return "noseat"
+		end
+		Drive.stop()
+		local ticket = Drive.ticket
+		local function live()
+			return alive() and Drive.ticket == ticket and not Handle.Unloaded and seatedVehicle() == vehicle
+		end
+		if not live() then
+			return "cancelled"
+		end
+		if not captureRig(vehicle) then
+			return "noroot"
+		end
+		local hover = S.flags.NoClip == true
+		setNoclip(hover)
+		local path = buildPath(root.Position, target, hover)
+		local topSpeed = vehicleSpeed() * (S.num.DriveMult / 100)
+		local travelled, yaw, pitch = 0, math.atan2(-root.CFrame.LookVector.X, -root.CFrame.LookVector.Z), 0
+		local finalYaw
+		if options.final then
+			local _, ry = options.final:ToOrientation()
+			finalYaw = ry
+		end
+		local lastStream = 0
+		Drive.running = true
+		local conn
+		conn = RunService.Heartbeat:Connect(function(dt)
+			if not live() then
+				Drive.running = false
+				return
+			end
+			local remaining = path.total - travelled
+			local pos
+			if remaining <= 0.05 then
+				pos = pathPoint(path, path.total)
+				if finalYaw then
+					local diff = wrapAngle(finalYaw - yaw)
+					if math.abs(diff) < 0.02 then
+						Drive.running = false
+						return
+					end
+					yaw = yaw + math.clamp(diff, -1.6 * dt, 1.6 * dt)
+				else
+					Drive.running = false
+					return
+				end
+				pitch = 0
+				applyRig(CFrame.new(pos) * CFrame.Angles(0, yaw, 0))
+				return
+			end
+			local speed = topSpeed * math.clamp(remaining / 40, 0.15, 1)
+			travelled = math.min(path.total, travelled + speed * dt)
+			pos = pathPoint(path, travelled)
+			local ahead = pathPoint(path, math.min(path.total, travelled + math.max(4, speed * 0.35)))
+			local delta = ahead - pos
+			local flat = Vector3.new(delta.X, 0, delta.Z)
+			if flat.Magnitude > 0.5 then
+				local wanted = math.atan2(-delta.X, -delta.Z)
+				yaw = yaw + math.clamp(wrapAngle(wanted - yaw), -math.pi * dt * 1.5, math.pi * dt * 1.5)
+				pitch = math.atan2(delta.Y, flat.Magnitude)
+			else
+				pitch = 0
+			end
+			applyRig(CFrame.new(pos) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, 0))
+			Drive.speed, Drive.left = speed, remaining
+			if os.clock() - lastStream > 2 then
+				lastStream = os.clock()
+				stream(pathPoint(path, math.min(path.total, travelled + 220)))
+			end
+		end)
+		while Drive.running and live() do
+			task.wait(0.1)
+		end
+		conn:Disconnect()
+		Drive.running = false
+		Drive.speed, Drive.left = 0, 0
+		setNoclip(false)
+		if not live() then
+			return "cancelled"
+		end
+		if (S.flags.NoClip == true) ~= hover then
+			return "retry"
+		end
+		return "arrived"
+	end
+
+	onCleanup(Drive.release)
+
 	local Seq = {queue = {}, current = nil, origin = nil}
 
 	function Seq.find(owner)
@@ -754,6 +1221,7 @@ function Framework.AddScript(Window, Gui)
 		if current and match(current) then
 			current.cancelled = true
 			Move.stop()
+			Drive.stop()
 		end
 	end
 
@@ -766,7 +1234,8 @@ function Framework.AddScript(Window, Gui)
 		if job.preempt and current and current.priority == 1 and not current.requeued and not current.cancelled then
 			current.cancelled = true
 			Move.stop()
-			Seq.queue[#Seq.queue + 1] = {owner = current.owner, priority = 1, run = current.run, enabled = current.enabled, moves = current.moves, created = current.created, requeued = true}
+			Drive.stop()
+			Seq.queue[#Seq.queue + 1] = {owner = current.owner, priority = 1, run = current.run, enabled = current.enabled, moves = current.moves, created = current.created, requeued = true, timeout = current.timeout}
 		end
 		return Seq.submit(job)
 	end
@@ -777,6 +1246,7 @@ function Framework.AddScript(Window, Gui)
 		end)
 		Seq.origin = nil
 		Move.stop()
+		Drive.stop()
 		Marker.hide()
 	end
 
@@ -789,7 +1259,7 @@ function Framework.AddScript(Window, Gui)
 
 	local function runJob(job)
 		local char = LP.Character
-		local deadline = os.clock() + K.JobTimeout
+		local deadline = os.clock() + (job.timeout or K.JobTimeout)
 		local function alive()
 			return not Handle.Unloaded and not job.cancelled and os.clock() < deadline and LP.Character == char and getCharacter() ~= nil and (job.enabled == nil or job.enabled())
 		end
@@ -1087,6 +1557,7 @@ function Framework.AddScript(Window, Gui)
 	onCleanup(Power.restoreAll)
 
 	local say, tutorialActive, rewardState, claimReward, skipTutorial, endShift, moveToSelected, isManualMove, orchestrate, bindEvents
+	local exitSeat, driveToSelected, stopJob, stopDriver, jobText
 
 	do
 		local Teams = game:GetService("Teams")
@@ -1150,17 +1621,17 @@ function Framework.AddScript(Window, Gui)
 		local function interact(part, info, alive)
 			local sent = false
 			if info.hold <= 0 then
-				sent = fireWhenReady("Interact", alive, part, info.id, "stop")
+				sent = fireWhenReady("Interact", alive, part, info.id, "stop") == true
 			elseif fireWhenReady("Interact", alive, part, info.id, "start") then
 				if pause(info.hold + 0.3, function()
 					return alive() and part.Parent ~= nil
 				end) then
-					sent = fireWhenReady("Interact", alive, part, info.id, "stop")
+					sent = fireWhenReady("Interact", alive, part, info.id, "stop") == true
 				else
 					fireWhenReady("Interact", always, part, info.id, "cancel")
 				end
 			end
-			return sent == true
+			return sent
 		end
 
 		local function placePosition(key)
@@ -1438,6 +1909,7 @@ function Framework.AddScript(Window, Gui)
 			end
 			if part and approach(part, alive) then
 				interact(part, D.Interact.Shift, alive)
+				Move.stop()
 				if pause(1, alive) and gate("StartShift", spec.department) then
 					if not waitFor(K.InvokeTimeout, alive, function()
 						return teamName() == spec.team
@@ -1505,6 +1977,7 @@ function Framework.AddScript(Window, Gui)
 				if not seat then
 					S.blocked = "Spawn your vehicle"
 				elseif approach(seat, alive) then
+					Move.stop()
 					interact(seat, D.Interact.Seat, alive)
 					return true
 				end
@@ -1527,6 +2000,674 @@ function Framework.AddScript(Window, Gui)
 					end
 				end
 			end
+		end
+
+		-- Driver job helpers -------------------------------------------------
+
+		local function driverSpec()
+			return D.Driver[S.sel.Department] or D.Driver["Truck Driver"]
+		end
+
+		local function autoVehicle(spec)
+			local rank = rankOf(spec.team)
+			local name = spec.starter
+			for _, entry in ipairs(spec.unlocks) do
+				if rank >= entry[1] then
+					name = entry[2]
+				end
+			end
+			return name
+		end
+
+		local function isJobVehicle(model)
+			local name = LP:GetAttribute("VehicleConfig")
+			local config = VehicleConfigs and name and VehicleConfigs[name]
+			local dealer = config and config.dealershipConfig
+			return dealer ~= nil and dealer.team == driverSpec().team
+		end
+
+		local function taskCount(name)
+			local tasks = type(Cache.shift) == "table" and Cache.shift.tasks
+			local count = 0
+			if type(tasks) == "table" then
+				for _, task in ipairs(tasks) do
+					if type(task) == "table" and task.name == name then
+						count = count + 1
+					end
+				end
+			end
+			return count
+		end
+
+		local function enabledFor(zone)
+			local raw = zone:GetAttribute("EnabledPlayers")
+			if type(raw) ~= "string" then
+				return false
+			end
+			local ok, list = pcall(HttpService.JSONDecode, HttpService, raw)
+			return ok and type(list) == "table" and table.find(list, LP.Name) ~= nil
+		end
+
+		local function dropZone()
+			local folder = workspace:FindFirstChild("DeliveryDestinations")
+			local zone = folder and type(Cache.jobEnd) == "string" and folder:FindFirstChild(Cache.jobEnd)
+			if zone and zone:IsA("BasePart") and enabledFor(zone) then
+				return zone
+			end
+			local best, bestDistance = nil, math.huge
+			for _, part in ipairs(CollectionService:GetTagged("Vehicle Destination")) do
+				if part:IsA("BasePart") and part:IsDescendantOf(workspace) and enabledFor(part) then
+					local distance = distanceTo(part.Position)
+					if distance < bestDistance then
+						best, bestDistance = part, distance
+					end
+				end
+			end
+			return best
+		end
+
+		local function busStop()
+			local folder = workspace:FindFirstChild("BusStops")
+			local group = folder and folder:FindFirstChild(S.sel.Department)
+			if group then
+				for _, part in ipairs(group:GetChildren()) do
+					if part:IsA("BasePart") and enabledFor(part) then
+						return part
+					end
+				end
+			end
+			return nil
+		end
+
+		local function pickupTargets()
+			local key = "NavigationPlayer" .. LP.UserId
+			local out = {}
+			for _, inst in ipairs(CollectionService:GetTagged(D.NavigationTag)) do
+				if inst:IsA("BasePart") and inst:GetAttribute(key) == true and inst:GetAttribute("NavigationEnabled") ~= false and inst:GetAttribute("NavigationBehaviour") == "automatic" then
+					local offset = inst:GetAttribute("NavigationOffset")
+					out[#out + 1] = inst.Position + (typeof(offset) == "Vector3" and offset or Vector3.zero)
+				end
+			end
+			return out
+		end
+
+		local function jobTrailer(anchor)
+			local folder = workspace:FindFirstChild("Vehicles")
+			if not folder then
+				return nil
+			end
+			local mine = seatedVehicle()
+			local best, bestDistance = nil, math.huge
+			local origin = anchor
+			if not origin then
+				local _, _, root = getCharacter()
+				origin = root and root.Position or Vector3.zero
+			end
+			for _, model in ipairs(folder:GetChildren()) do
+				local looksLikeTrailer = model:HasTag("Trailer") or model:FindFirstChild("Legs") ~= nil
+				if model ~= mine and model:IsA("Model") and looksLikeTrailer and not model:FindFirstChild("DriveSeat") and not banned(model) then
+					local position = positionOf(model)
+					local distance = position and (position - origin).Magnitude or math.huge
+					if distance < bestDistance then
+						best, bestDistance = model, distance
+					end
+				end
+			end
+			return best
+		end
+
+		local function pickJob(list)
+			local best, bestScore = nil, nil
+			for index, job in ipairs(list) do
+				if type(job) == "table" and type(job.id) == "string" then
+					local score
+					if S.sel.Priority == "Shortest Route" then
+						score = -((job.distance or 0) + (job.startDistance or 0))
+					elseif S.sel.Priority == "First Offered" then
+						score = -index
+					else
+						score = job.reward or 0
+					end
+					if bestScore == nil or score > bestScore then
+						best, bestScore = job, score
+					end
+				end
+			end
+			return best
+		end
+
+		local function callAccept(id)
+			local remote = AcceptRemote
+			if not remote or Handle.Unloaded then
+				return false
+			end
+			acceptSeq = acceptSeq + 1
+			local requestId = 50000 + acceptSeq
+			local answer = nil
+			local conn = remote.OnClientEvent:Connect(function(rid, processed, ok)
+				if rid == requestId then
+					answer = processed ~= false and ok == true
+				end
+			end)
+			local ok = pcall(remote.FireServer, remote, requestId, id)
+			if not ok then
+				conn:Disconnect()
+				return false
+			end
+			local stop = os.clock() + K.InvokeTimeout
+			while answer == nil and os.clock() < stop and not Handle.Unloaded do
+				task.wait(0.05)
+			end
+			conn:Disconnect()
+			return answer == true
+		end
+
+		local function startDriverShift(spec, alive)
+			local function find()
+				return nearest(D.Interact.Shift.tag, function(part)
+					return part:GetAttribute("Team") == spec.team
+				end)
+			end
+			local part = find()
+			if not part then
+				local position = placePosition(spec.place)
+				if position then
+					stream(position)
+					Move.to(groundPoint(position), {alive = alive})
+					waitFor(3, alive, function()
+						part = find()
+						return part ~= nil
+					end)
+				end
+			end
+			if part and approach(part, alive) then
+				if has("StartShift") and ready("StartShift") then
+					interact(part, D.Interact.Shift, alive)
+					Move.stop()
+					if pause(1, alive) and gate("StartShift", S.sel.Department) then
+						if not waitFor(K.InvokeTimeout, alive, function()
+							return teamName() == spec.team
+						end) and alive() then
+							attempt("DriverShift")
+						end
+					end
+				end
+			elseif alive() then
+				S.blocked = spec.team .. " shift point not found"
+			end
+		end
+
+		local function spawnVehicle(spec, alive)
+			local name = S.sel.Vehicle ~= "Auto" and S.sel.Vehicle or autoVehicle(spec)
+			if not has("SpawnVehicle") then
+				S.blocked = "Spawn vehicle remote missing"
+				return false
+			end
+			local dealer = nearest(D.Interact.Dealership.tag, function(part)
+				return part:GetAttribute("Team") == spec.team
+			end)
+			if dealer then
+				if approach(dealer, alive) then
+					interact(dealer, D.Interact.Dealership, alive)
+					pause(0.6, alive)
+				end
+			end
+			local before = ownedVehicle()
+			local ok = gate("SpawnVehicle", name)
+			if not ok then
+				S.blocked = "Spawn vehicle not sent"
+				return false
+			end
+			Cache.spawnedName = name
+			local spawned = waitFor(K.SpawnWait, alive, function()
+				local vehicle = ownedVehicle()
+				return vehicle ~= nil and vehicle ~= before and vehicle:FindFirstChild("DriveSeat") ~= nil
+			end)
+			if not spawned and before and isJobVehicle(before) then
+				-- the server kept an existing department vehicle: use it
+				spawned = before:FindFirstChild("DriveSeat") ~= nil
+				Cache.spawnedName = LP:GetAttribute("VehicleConfig") or name
+			end
+			if spawned then
+				pause(1.5, alive)
+			else
+				S.blocked = name .. " did not spawn"
+			end
+			return spawned
+		end
+
+		local function enterVehicle(alive)
+			local vehicle = ownedVehicle()
+			local seat = vehicle and vehicle:FindFirstChild("DriveSeat")
+			if not seat then
+				S.blocked = "No vehicle to enter"
+				return false
+			end
+			if not approach(seat, alive, 2.5) then
+				S.blocked = "Driver seat out of reach"
+				return false
+			end
+			if not interact(seat, D.Interact.Seat, alive) then
+				return false
+			end
+			return waitFor(K.SeatWait, alive, function()
+				return seatedVehicle() ~= nil
+			end)
+		end
+
+		local function ignition()
+			local vehicle = seatedVehicle()
+			if vehicle and vehicle:GetAttribute("IsOn") ~= true and has("Ignition") then
+				gate("Ignition", vehicle, true)
+			end
+		end
+
+		function exitSeat(alive)
+			local _, hum = getCharacter()
+			if not hum or not hum.SeatPart then
+				return true
+			end
+			for _ = 1, 12 do
+				if not alive() then
+					return false
+				end
+				hum.Jump = true
+				if waitFor(0.5, alive, function()
+					return hum.SeatPart == nil
+				end) then
+					return true
+				end
+			end
+			return hum.SeatPart == nil
+		end
+
+		-- distance from the vehicle root to its rear and front bumper, measured on
+		-- the body assembly only (wheels, the seat and a trailer are excluded)
+		local function bodyExtent(vehicle)
+			local root = vehicleRoot(vehicle)
+			if not root then
+				return 6, 6
+			end
+			local assembly = root.AssemblyRootPart or root
+			local minZ, maxZ = 0, 0
+			for _, part in ipairs(vehicle:GetDescendants()) do
+				if part:IsA("BasePart") and (part.AssemblyRootPart or part) == assembly then
+					local offset = root.CFrame:VectorToObjectSpace(part.Position - root.Position)
+					minZ = math.min(minZ, offset.Z - part.Size.Z / 2)
+					maxZ = math.max(maxZ, offset.Z + part.Size.Z / 2)
+				end
+			end
+			return math.max(1, maxZ), math.max(1, -minZ)
+		end
+
+		local function parkInZone(zone, alive)
+			local look = zone.Size.Z >= zone.Size.X and zone.CFrame.LookVector or zone.CFrame.RightVector
+			look = Vector3.new(look.X, 0, look.Z)
+			local vehicle = seatedVehicle()
+			local root = vehicleRoot(vehicle)
+			if look.Magnitude < 0.1 then
+				look = root and root.CFrame.LookVector or Vector3.new(0, 0, -1)
+				look = Vector3.new(look.X, 0, look.Z)
+			end
+			if root and (look.Unit:Dot(Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)) < 0) then
+				look = -look
+			end
+			local yaw = math.atan2(-look.Unit.X, -look.Unit.Z)
+			local center = zone.Position
+			return Drive.to(center, {alive = alive, final = CFrame.new(center) * CFrame.Angles(0, yaw, 0)})
+		end
+
+		local function dockTrailer(trailer, alive)
+			local vehicle = seatedVehicle()
+			local root = vehicleRoot(vehicle)
+			if not root then
+				return false
+			end
+			local main = trailer:FindFirstChild("Main") or trailer.PrimaryPart or trailer:FindFirstChildWhichIsA("BasePart", true)
+			local legs = trailer:FindFirstChild("Legs")
+			local legsPosition = legs and (legs:IsA("BasePart") and legs.Position or legs:GetPivot().Position) or nil
+			local front
+			if main and legsPosition then
+				front = legsPosition - main.Position
+			elseif main then
+				front = -main.CFrame.LookVector
+			else
+				front = Vector3.new(0, 0, -1)
+			end
+			front = Vector3.new(front.X, 0, front.Z)
+			front = front.Magnitude > 0.5 and front.Unit or Vector3.new(0, 0, -1)
+			local anchor = legsPosition or (main and main.Position) or positionOf(trailer)
+			if not anchor then
+				return false
+			end
+			local rear = bodyExtent(vehicle)
+			local yaw = math.atan2(-front.X, -front.Z)
+			local side = Vector3.new(-front.Z, 0, front.X)
+			for attempt = 1, 3 do
+				if not alive() then
+					return false
+				end
+				local shift = attempt == 2 and 2.5 or (attempt == 3 and -2.5 or 0)
+				local stand = anchor + front * (rear + 8) + side * shift
+				local result = Drive.to(stand, {alive = alive, final = CFrame.new(stand) * CFrame.Angles(0, yaw, 0)})
+				if result ~= "arrived" then
+					return false
+				end
+				if not captureRig(vehicle) then
+					return false
+				end
+				local travelled = 0
+				while alive() and travelled < rear + 18 do
+					if hasTrailer(vehicle) or taskCount("Delivery Pickup") > S.job.pickups then
+						return true
+					end
+					Drive.nudge(-front * 0.4)
+					travelled = travelled + 0.4
+					task.wait(0.05)
+				end
+			end
+			return hasTrailer(vehicle)
+		end
+
+		local function jobWanted()
+			for name in pairs(DriverChain) do
+				if isEnabled(name) and not S.paused[name] then
+					return true
+				end
+			end
+			return false
+		end
+
+		local function jobStep(alive)
+			local spec = driverSpec()
+			local J = S.job
+			local vehicle = seatedVehicle()
+			local done = taskCount(spec.task)
+
+			if J.phase == "Done" then
+				J.text = "Job loop finished (Auto Finish Job is off)"
+				if isEnabled("FinishJob") then
+					J.phase = "Idle"
+				end
+				return 2
+			end
+			if J.phase ~= "Idle" and not vehicle then
+				J.text = "Left the vehicle, resetting"
+				J.phase = "Idle"
+				return 1
+			end
+
+			if J.phase == "ToPickup" then
+				if hasTrailer(vehicle) or taskCount("Delivery Pickup") > J.pickups then
+					J.phase, J.text = "ToDropoff", "Trailer coupled"
+					J.completions, J.dropAt, J.nudges = taskCount(spec.task), os.clock(), 0
+					return 1
+				end
+				if not isEnabled("DriveJob") then
+					J.text = "Drive to the trailer manually (auto drive is off)"
+					return 2
+				end
+				local nav = pickupTargets()
+				local trailer = jobTrailer(nav[1])
+				local target = nav[1] or (trailer and positionOf(trailer))
+				if not target then
+					J.text = "Looking for the pickup trailer"
+					J.lost = J.lost + 1
+					if J.lost > 20 then
+						J.lost, J.phase = 0, "Idle"
+					end
+					return 2
+				end
+				J.lost = 0
+				local trailerPosition = trailer and positionOf(trailer)
+				if trailer and trailerPosition and distanceTo(trailerPosition) < 70 then
+					J.text = "Coupling the trailer"
+					if dockTrailer(trailer, alive) then
+						J.phase, J.text = "ToDropoff", "Trailer coupled"
+						J.completions, J.dropAt, J.nudges = taskCount(spec.task), os.clock(), 0
+						return 1
+					end
+					if not alive() then
+						return 1
+					end
+					J.docks = J.docks + 1
+					if J.docks > 3 then
+						J.docks, J.phase = 0, "Idle"
+						ban(trailer)
+					end
+					return 1
+				end
+				J.text = "Driving to the pickup"
+				local result = Drive.to(target, {alive = alive})
+				if result == "retry" then
+					return 0.1
+				end
+				return 0.3
+			end
+
+			if J.phase == "ToDropoff" then
+				if done > J.completions then
+					J.runs = J.runs + 1
+					J.phase = isEnabled("FinishJob") and "Idle" or "Done"
+					J.text = "Job finished (" .. J.runs .. " done)"
+					Cache.jobsAt = os.clock()
+					return 2
+				end
+				if spec.task == "Delivery Completed" and os.clock() - J.dropAt > 5 and not hasTrailer(vehicle) then
+					J.phase, J.text = "Idle", "Delivery ended without completion"
+					return 2
+				end
+				if not isEnabled("DriveJob") then
+					J.text = "Drive to the destination manually (auto drive is off)"
+					return 2
+				end
+				local zone = dropZone() or busStop()
+				if not zone then
+					J.text = "Waiting for the destination"
+					return 2
+				end
+				J.text = "Driving to " .. zone.Name
+				local result = parkInZone(zone, alive)
+				if result == "retry" then
+					return 0.1
+				end
+				if result == "arrived" then
+					J.text = "At " .. zone.Name .. ", waiting for confirmation"
+					J.nudges = J.nudges + 1
+					pause(2.5, alive)
+					if J.nudges % 3 == 0 and J.nudges < 9 then
+						local look = zone.CFrame.LookVector
+						local flat = Vector3.new(look.X, 0, look.Z)
+						flat = flat.Magnitude > 0.1 and flat.Unit or Vector3.new(0, 0, -1)
+						Drive.nudge(flat * ((J.nudges % 2 == 0) and 6 or -6))
+					elseif J.nudges >= 9 then
+						J.phase, J.text = "Idle", "Destination check failed, retrying"
+					end
+				end
+				return 0.5
+			end
+
+			-- Idle
+			if teamName() ~= spec.team then
+				S.attempts.DriverShift = 0
+				if not isEnabled("DriverShift") then
+					J.text = "Start the " .. S.sel.Department .. " shift (auto shift is off)"
+					return 2
+				end
+				J.text = "Starting the " .. S.sel.Department .. " shift"
+				if onShift() and teamName() ~= "Citizen" and has("EndShift") and ready("EndShift") then
+					gate("EndShift")
+					pause(2, alive)
+				end
+				startDriverShift(spec, alive)
+				return 2
+			end
+			S.attempts.DriverShift = 0
+			S.paused.DriverShift = nil
+			local zone = dropZone() or busStop()
+			local nav = pickupTargets()
+			if vehicle and not Cache.spawnedName and not hasTrailer(vehicle) and LP:GetAttribute("VehicleConfig") ~= nil and not isJobVehicle(vehicle) then
+				-- seated in a private car: leave it so the job vehicle can be taken
+				J.text = "Leaving the " .. tostring(LP:GetAttribute("VehicleConfig"))
+				exitSeat(alive)
+				return 2
+			end
+			if vehicle and (zone or hasTrailer(vehicle)) then
+				J.phase, J.text = "ToDropoff", (spec.task == "Delivery Completed") and "Delivery active" or "Bus route active"
+				J.completions, J.dropAt, J.nudges = taskCount(spec.task), os.clock(), 0
+				return 0.2
+			end
+			if vehicle and #nav > 0 then
+				J.phase, J.text = "ToPickup", "Pickup target found"
+				J.pickups = taskCount("Delivery Pickup")
+				return 0.2
+			end
+			if not vehicle then
+				if not isEnabled("TakeVehicle") then
+					J.text = "Enter your vehicle (auto take vehicle is off)"
+					return 2
+				end
+				J.text = "Taking the vehicle"
+				if not ownedVehicle() or not Cache.spawnedName then
+					if not spawnVehicle(spec, alive) then
+						return 3
+					end
+				end
+				if enterVehicle(alive) then
+					J.text = "Vehicle ready"
+					ignition()
+					Cache.jobsAt = os.clock()
+					J.enterFails = 0
+				else
+					J.enterFails = J.enterFails + 1
+					J.text = "Could not enter the vehicle"
+					if J.enterFails >= 3 then
+						J.enterFails = 0
+						Cache.spawnedName = nil
+						local stale = ownedVehicle()
+						if stale then
+							ban(stale)
+						end
+					end
+				end
+				return 2
+			end
+			if not isEnabled("AcceptJob") or spec.task ~= "Delivery Completed" then
+				J.text = spec.task == "Stop Reached" and "Waiting for the next bus stop" or "Accept a job manually (auto accept is off)"
+				return 2
+			end
+			if type(Cache.jobs) == "table" and #Cache.jobs > 0 then
+				J.text = "Accepting a job"
+				local job = pickJob(Cache.jobs)
+				Cache.jobs = {}
+				if job and callAccept(job.id) then
+					J.phase, J.text = "ToPickup", "Job accepted: " .. tostring(job.start) .. " to " .. tostring(job["end"])
+					J.pickups = taskCount("Delivery Pickup")
+					J.retries = 0
+					Cache.jobEnd = job["end"]
+				else
+					J.text = "Job offer rejected, waiting for a new list"
+					Cache.jobsAt = 0
+				end
+				return 2
+			end
+			J.text = "Waiting for the job list"
+			if os.clock() - Cache.jobsAt > K.JobListWait then
+				if J.retries < 3 then
+					J.retries = J.retries + 1
+					J.text = "Re-entering the vehicle to request jobs"
+					Cache.jobsAt = os.clock()
+					if exitSeat(alive) and pause(2, alive) then
+						if enterVehicle(alive) then
+							ignition()
+						end
+					end
+				else
+					J.retries = 0
+					Cache.jobsAt = os.clock() + 20
+				end
+			end
+			return 3
+		end
+
+		local function driverRun(alive)
+			while alive() do
+				local wait = jobStep(alive) or 1
+				if alive() then
+					pause(wait, alive)
+				end
+			end
+			Drive.stop()
+		end
+
+		function stopJob()
+			Drive.stop()
+			S.job.phase, S.job.text = "Idle", "Stopped by user"
+			S.job.nudges, S.job.docks = 0, 0
+		end
+
+		function stopDriver()
+			-- turns every driver toggle off, stops the vehicle and leaves the seat
+			Seq.cancel(function(job)
+				return job.owner == "DriverJob" or job.owner == "DriveSelected"
+			end)
+			for _, object in ipairs(Refs.driver) do
+				pcall(object.Set, false)
+			end
+			if Refs.driverMaster then
+				pcall(Refs.driverMaster.Set, false)
+			end
+			S.flags.DriverJob = false
+			for name in pairs(DriverChain) do
+				S.flags[name] = false
+			end
+			stopJob()
+			task.spawn(function()
+				exitSeat(function()
+					return not Handle.Unloaded
+				end)
+			end)
+		end
+
+		function jobText()
+			local J = S.job
+			local lines = {
+				"Phase: " .. J.text,
+				"Jobs finished: " .. J.runs,
+				"Vehicle: " .. (Cache.spawnedName or (seatedVehicle() and "seated") or "none"),
+				"Top speed: " .. math.floor(vehicleSpeed() * S.num.DriveMult / 100 + 0.5) .. " studs/s (" .. S.num.DriveMult .. "%)",
+				"No clip: " .. (S.flags.NoClip and "ON, flying " .. S.num.Hover .. " studs up" or "OFF, following the route height"),
+			}
+			if Drive.running then
+				lines[#lines + 1] = "Moving: " .. math.floor(Drive.speed + 0.5) .. " studs/s, " .. math.floor(Drive.left + 0.5) .. " studs left"
+			end
+			return table.concat(lines, "\n")
+		end
+
+		function driveToSelected()
+			local position = nil
+			for _, place in ipairs(D.Places) do
+				if place[1] == S.sel.Destination then
+					position = placePosition(place[2])
+				end
+			end
+			if not position then
+				say("Destination unavailable")
+				return
+			end
+			Seq.manual({owner = "DriveSelected", preempt = true, timeout = K.DriverJobTimeout, run = function(alive)
+				if not seatedVehicle() then
+					say("Sit in a vehicle first")
+					return
+				end
+				local point = groundPoint(position)
+				local ticket = Marker.show(point)
+				local result = Drive.to(point, {alive = alive})
+				if result == "retry" then
+					Drive.to(point, {alive = alive})
+				end
+				Marker.hide(ticket)
+			end})
 		end
 
 		local Actions = {}
@@ -1573,17 +2714,22 @@ function Framework.AddScript(Window, Gui)
 			return teamName() == "Citizen" and healthy() and has("Interact", "Punch", "Unequip") and nearest(D.CashRegisterTag) ~= nil
 		end, rob)
 
+		action("DriverJob", 1, function()
+			local spec = driverSpec()
+			return jobWanted() and has("Interact") and (teamName() == spec.team or isEnabled("DriverShift"))
+		end, driverRun)
+
 		local function allowed(name)
-			return isEnabled(name) and not S.paused[name] and (name == "Tutorial" or not tutorialBlocks())
+			return isEnabled(name) and not S.paused[name] and (name == "Tutorial" or name == "DriverJob" or not tutorialBlocks())
 		end
 
 		function orchestrate()
 			for _, entry in ipairs(Actions) do
 				local name = entry.name
 				if allowed(name) and not Seq.find(name) and entry.canRun() then
-					Seq.submit({owner = name, priority = entry.priority, moves = entry.resources.move, run = entry.run, enabled = function()
+					Seq.submit({owner = name, priority = entry.priority, moves = entry.resources.move and name ~= "DriverJob", run = entry.run, enabled = function()
 						return allowed(name)
-					end})
+					end, timeout = name == "DriverJob" and K.DriverJobTimeout or nil})
 				end
 			end
 		end
@@ -1675,7 +2821,7 @@ function Framework.AddScript(Window, Gui)
 		end
 
 		function isManualMove(job)
-			return job.owner == "ManualClick" or job.owner == "MoveSelected"
+			return job.owner == "ManualClick" or job.owner == "MoveSelected" or job.owner == "DriveSelected"
 		end
 
 		local lastWarn = 0
@@ -1699,6 +2845,8 @@ function Framework.AddScript(Window, Gui)
 			track(LP.CharacterAdded:Connect(function()
 				Seq.origin = nil
 				stamina.value, stamina.at = 1, os.clock()
+				Drive.stop()
+				S.job.phase, S.job.text = "Idle", "Character respawned"
 			end))
 			track(UserInputService.InputBegan:Connect(function(input, processed)
 				if not Handle.Unloaded and S.opt.Click and not processed and input.UserInputType == Enum.UserInputType.MouseButton1 then
@@ -1717,8 +2865,6 @@ function Framework.AddScript(Window, Gui)
 			end))
 		end
 	end
-
-	local Refs = {toggles = {}, auto = {}, text = {}}
 
 	local function commas(number)
 		local sign = number < 0 and "-" or ""
@@ -1885,12 +3031,7 @@ function Framework.AddScript(Window, Gui)
 		end
 		local value = type(xp) == "table" and xp[team]
 		if type(value) == "number" then
-			local rank = 1
-			for index, need in ipairs(D.Rank.xp) do
-				if value >= need then
-					rank = index
-				end
-			end
+			local rank = rankOf(team)
 			lines[#lines + 1] = "Rank " .. rank .. ", XP " .. commas(value)
 			local need = D.Rank.xp[rank + 1]
 			if need then
@@ -1978,8 +3119,68 @@ function Framework.AddScript(Window, Gui)
 		Refs.power = paragraph(tab, "Power Saver Status", "Active: None")
 	end
 
+	local function buildDriver(tab)
+		tab:CreateSection("Driver Job Chain")
+		local master = toggle(tab, "Auto Driver Job (All Steps)", "DriverJob", false, function(state)
+			S.flags.DriverJob = state == true
+			-- the master switch turns every driver step on or off together
+			for _, object in ipairs(Refs.driver) do
+				pcall(object.Set, state == true)
+			end
+		end, "Shift, vehicle, job, driving and finishing in one switch")
+		S.flags.DriverJob = master.State() == true
+		Refs.toggles[#Refs.toggles + 1] = master
+		Refs.driverMaster = master
+		for _, entry in ipairs({{"Auto Start Driver Shift", "DriverShift"}, {"Auto Take Vehicle", "TakeVehicle"}, {"Auto Accept Job", "AcceptJob"}, {"Auto Drive To Job Target", "DriveJob"}, {"Auto Finish Job (Loop)", "FinishJob"}}) do
+			Refs.driver[#Refs.driver + 1] = farmToggle(tab, entry[1], entry[2], false)
+		end
+		tab:CreateSection("Settings")
+		local departments = {}
+		for name in pairs(D.Driver) do
+			departments[#departments + 1] = name
+		end
+		table.sort(departments)
+		choose(tab, "Department", "Department", departments, "Truck Driver", function(value)
+			if S.sel.Department ~= value then
+				S.sel.Department = value
+				stopJob()
+			end
+		end)
+		local vehicles = {"Auto"}
+		for _, name in ipairs(D.Driver["Truck Driver"].vehicles) do
+			vehicles[#vehicles + 1] = name
+		end
+		for _, name in ipairs(D.Driver["City Bus Driver"].vehicles) do
+			vehicles[#vehicles + 1] = name
+		end
+		choose(tab, "Job Vehicle", "JobVehicle", vehicles, "Auto", function(value)
+			S.sel.Vehicle = value
+		end, "Auto picks the best vehicle unlocked for your rank")
+		choose(tab, "Job Priority", "Priority", {"Highest Reward", "Shortest Route", "First Offered"}, "Highest Reward", function(value)
+			S.sel.Priority = value
+		end)
+		choose(tab, "Ground Route", "Route", {"Pathfinding", "Straight Line"}, "Pathfinding", function(value)
+			S.sel.Route = value
+		end, "Used while No Clip is off; the vehicle follows the route height")
+		local noclip = toggle(tab, "Vehicle No Clip (Fly)", nil, false, function(state)
+			S.flags.NoClip = state == true
+		end, "Flies straight to the target at a fixed height, ignoring obstacles")
+		S.flags.NoClip = noclip.State() == true
+		for _, entry in ipairs({{"Fly Height", "Hover", {10, 150}, 1, " studs"}, {"Drive Speed", "DriveMult", {20, 100}, 5, "% of max speed"}}) do
+			local key = entry[2]
+			tab:CreateSlider({Name = entry[1], Range = entry[3], Increment = entry[4], CurrentValue = S.num[key], Suffix = entry[5], Flag = "EH_" .. key, Callback = function(value)
+				S.num[key] = tonumber(value) or S.num[key]
+			end})
+		end
+		tab:CreateSection("Controls")
+		button(tab, "Stop Driver Job And Exit", "Stop", stopDriver)
+		button(tab, "Drive Vehicle To Selected", "Go", driveToSelected)
+		tab:CreateSection("Status")
+		Refs.job = paragraph(tab, "Job Status", "Idle")
+	end
+
 	local function buildTeleport(tab)
-		choose(tab, "Movement Method", "Method", {"Click To Move", "Teleport", "Tween"}, "Teleport", function(value)
+		choose(tab, "Movement Method", "Method", {"Click To Move", "Teleport", "Tween"}, "Click To Move", function(value)
 			S.sel.Method = value
 		end)
 		local places = {}
@@ -2010,9 +3211,9 @@ function Framework.AddScript(Window, Gui)
 			end
 		end)
 		S.opt.Marker = marker.State() == true
-		local path = toggle(tab, "Use Pathfinding", "Path", false, function(state)
+		local path = toggle(tab, "Use Pathfinding When Walking", "Path", true, function(state)
 			S.opt.Path = state == true
-		end)
+		end, "Click To Move walks around obstacles like the game's own click to move")
 		S.opt.Path = path.State() == true
 		for _, entry in ipairs({{"Tween Speed Multiplier", "TweenMult", {0.25, 4}, 0.05, "x"}, {"Arrival Distance", "Arrive", {1, 6}, 0.5, " studs"}, {"Move Timeout", "Timeout", {5, 60}, 1, " s"}}) do
 			local key = entry[2]
@@ -2033,6 +3234,7 @@ function Framework.AddScript(Window, Gui)
 			table.clear(S.paused)
 			table.clear(S.attempts)
 			Seq.clear()
+			stopJob()
 		end)
 	end
 
@@ -2041,6 +3243,7 @@ function Framework.AddScript(Window, Gui)
 		put(Refs.goal, nextGoal())
 		put(Refs.progress, progressText())
 		put(Refs.power, Power.report())
+		put(Refs.job, jobText())
 	end
 
 	local function newTab(name)
@@ -2053,6 +3256,7 @@ function Framework.AddScript(Window, Gui)
 	local function setup()
 		buildStats(newTab("Statistics"))
 		buildFarm(newTab("Auto Farm"))
+		buildDriver(newTab("Driver Job"))
 		buildProgress(newTab("Progress"))
 		buildSkip(newTab("Progress Skip"))
 		buildPower(newTab("Animations"))
