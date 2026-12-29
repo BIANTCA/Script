@@ -539,6 +539,27 @@ function Framework.AddScript(Window, Gui)
 			return false
 		end
 
+		local function teleport(root, target, live)
+			local deadline, tries = os.clock() + S.num.Timeout, 0
+			while live() and os.clock() < deadline do
+				tries = tries + 1
+				root.CFrame = CFrame.new(target) * root.CFrame.Rotation
+				if settle(root, live) then
+					local offset = root.Position - target
+					if Vector3.new(offset.X, 0, offset.Z).Magnitude <= math.max(S.num.Arrive, 4) and math.abs(offset.Y) <= 10 then
+						if tries > 1 then
+							S.blocked = "None"
+						end
+						return true
+					end
+					S.blocked = "Teleport retry " .. tries
+					stream(target)
+				end
+			end
+			S.blocked = live() and "Teleport failed" or "None"
+			return false
+		end
+
 		local function glide(hum, root, target, live)
 			local used, finish
 			local function start()
@@ -646,8 +667,7 @@ function Framework.AddScript(Window, Gui)
 						elseif method == "Tween" then
 							arrived = glide(hum, root, position, live)
 						else
-							root.CFrame = CFrame.new(position) * root.CFrame.Rotation
-							arrived = settle(root, live)
+							arrived = teleport(root, position, live)
 						end
 					end
 				end
