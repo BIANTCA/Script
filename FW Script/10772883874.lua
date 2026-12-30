@@ -59,7 +59,7 @@ function Framework.AddScript(Window, Gui)
 
 		local State = {
 			flags = {},
-			selections = {method = "Teleport", eggSize = "Normal", priority = "Highest Value", rarity = "Common", collect = "Any", trigger = "20%", resume = "100%", finish = "Surface", target = "Hole Entrance", fps = "Default"},
+			selections = {jumpMethod = "Teleport", method = "Teleport", eggSize = "Normal", priority = "Highest Value", rarity = "Common", collect = "Any", trigger = "20%", resume = "100%", finish = "Surface", target = "Hole Entrance", fps = "Default"},
 			numbers = {speed = 1, arrival = 5, timeout = 20},
 			anim = {},
 			power = {},
@@ -377,7 +377,8 @@ function Framework.AddScript(Window, Gui)
 			return alive(job) and flat.Magnitude <= num.arrival + 2
 		end
 
-		local function moveTo(job, position)
+		local function moveTo(job, position, method)
+			method = method or sel.method
 			local _, _, root = getCharacter()
 			if not (position and root) then
 				return false
@@ -386,14 +387,14 @@ function Framework.AddScript(Window, Gui)
 				gateWhenReady(job, "GymEvent", "Stop")
 				waitFor(job, function() return not attr("GymTraining") end, 3)
 			end
-			if sel.method == "Click To Move" then
+			if method == "Click To Move" then
 				if walkTo(job, position, flags.pathfinding) then
 					return true
 				end
 				if not (alive(job) and tweenTo(job, position)) then
 					return false
 				end
-			elseif sel.method == "Tween" then
+			elseif method == "Tween" then
 				if not tweenTo(job, position) then
 					return false
 				end
@@ -566,7 +567,7 @@ function Framework.AddScript(Window, Gui)
 			if attr("InRun") == true then
 				return true
 			end
-			if position and moveTo(job, position + Vector3.new(0, 3, 0)) then
+			if position and moveTo(job, position + Vector3.new(0, 3, 0), sel.jumpMethod) then
 				return leap(job, GameData.holeCenter)
 			end
 			return false
@@ -1259,6 +1260,7 @@ function Framework.AddScript(Window, Gui)
 			farmToggle(tab, "Auto Progress", "Master")
 			tab:CreateSection("Run")
 			farmToggle(tab, "Auto Jump In Hole", "Start")
+			dropdown(tab, "Auto Jump Method", "jumpMethod", {"Teleport", "Tween"}, sel)
 			dropdown(tab, "Egg Priority", "priority", GameData.priorities, sel)
 			farmToggle(tab, "Auto Pick Up Nearby Eggs", "Pickup")
 			dropdown(tab, "Minimum Egg Size", "eggSize", GameData.sizes, sel)
