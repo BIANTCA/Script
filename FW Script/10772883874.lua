@@ -59,7 +59,7 @@ function Framework.AddScript(Window, Gui)
 
 		local State = {
 			flags = {},
-			selections = {method = "Teleport", eggSize = "Normal", rarity = "Common", collect = "Any", trigger = "20%", resume = "100%", finish = "Surface", target = "Hole Entrance", fps = "Default"},
+			selections = {method = "Teleport", eggSize = "Normal", priority = "Highest Value", rarity = "Common", collect = "Any", trigger = "20%", resume = "100%", finish = "Surface", target = "Hole Entrance", fps = "Default"},
 			numbers = {speed = 1, arrival = 5, timeout = 20},
 			anim = {},
 			power = {},
@@ -77,6 +77,13 @@ function Framework.AddScript(Window, Gui)
 			},
 			upgradeOrder = {"Weights", "Gym", "Regen", "Hotbar", "Plot"},
 			baseHotbarSlots = 1,
+			holeCenter = Vector3.new(0, 0, 0),
+			topY = -11,
+			terminalVelocity = 130,
+			descentGrace = 150,
+			zoneIncomeGrowth = 4.2,
+			sizeIncomeExponent = 3.2,
+			priorities = {"Highest Value", "Biggest Size", "Deepest Zone"},
 			maxIncubators = 8,
 			sizes = {"Normal", "Huge", "Giant", "Titanic"},
 			rarities = {"Common", "Rare", "Epic", "Legendary", "Mythic", "Secret"},
@@ -114,6 +121,7 @@ function Framework.AddScript(Window, Gui)
 			BuyUpgrade = {kind = "RemoteFunction", params = {{"name", "string", GameData.upgradeOrder}, {"robux", "boolean", {false}}}, minInterval = 1, status = "files"},
 			IncubatorAction = {kind = "RemoteFunction", params = {{"action", "string", {"InstantHatch"}}, {"slot", "number"}, {"uid", "string"}}, minInterval = 1, status = "files"},
 			PetAction = {kind = "RemoteFunction", params = {{"action", "string", {"EquipBest", "Sell"}}, {"uid", "string"}}, minInterval = 1, status = "files"},
+			EggEvent = {kind = "RemoteEvent", params = {{"action", "string", {"Ready"}}}, minInterval = 2, status = "files"},
 			ShopAction = {kind = "RemoteFunction", params = {{"action", "string", {"Get", "Buy"}}, {"slot", "number"}}, minInterval = 1, status = "files"}
 		}
 		for name, entry in pairs(RemoteSchema) do
@@ -396,6 +404,36 @@ function Framework.AddScript(Window, Gui)
 			return pause(job, PostMoveDelay)
 		end
 
+		local function leap(job, toward)
+			local _, humanoid, root = getCharacter()
+			if not root then
+				return false
+			end
+			local issued = 0
+			local stop = os.clock() + num.timeout
+			while alive(job) and os.clock() < stop and attr("InRun") ~= true do
+				if os.clock() - issued > 1 then
+					issued = os.clock()
+					humanoid:MoveTo(Vector3.new(toward.X, root.Position.Y, toward.Z))
+					humanoid.Jump = true
+					humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+				end
+				task.wait(0.1)
+			end
+			return attr("InRun") == true
+		end
+
+		local function blink(job, position)
+			pcall(function() LP:RequestStreamAroundAsync(position, 3) end)
+			local _, _, root = getCharacter()
+			if not (root and alive(job)) then
+				return false
+			end
+			root.CFrame = CFrame.new(position)
+			root.AssemblyLinearVelocity = Vector3.zero
+			return pause(job, PostMoveDelay)
+		end
+
 		onCleanup(function()
 			stopMovement()
 			if marker then
@@ -523,11 +561,15 @@ function Framework.AddScript(Window, Gui)
 			return positionOf(resolve(myPlot(), "HoleEntrance"))
 		end
 
-		local function startRun(job)
+		local function jumpIn(job)
 			local position = entrance()
-			if position and moveTo(job, position) then
-				waitFor(job, function() return attr("InRun") == true end, 6)
+			if attr("InRun") == true then
+				return true
 			end
+			if position and moveTo(job, position + Vector3.new(0, 3, 0)) then
+				return leap(job, GameData.holeCenter)
+			end
+			return false
 		end
 
 		local function incubator(state)
@@ -646,7 +688,7 @@ function Framework.AddScript(Window, Gui)
 			end
 		end
 
-		local eggSizes = {}
+		local eggInfo, skippedEggs = {}, {}
 
 		local function nearestEgg(reachableOnly, sameLevel)
 			local eggs = workspace:FindFirstChild("ClientEggs")
@@ -655,7 +697,7 @@ function Framework.AddScript(Window, Gui)
 			for _, egg in ipairs(root and eggs and eggs:GetChildren() or {}) do
 				local id = egg:IsA("Model") and egg:GetAttribute("SpawnId")
 				local prompt = id and egg:FindFirstChild("PickupPrompt", true)
-				local size = id and eggSizes[id]
+				local size = id and eggInfo[id] and eggInfo[id].sizeTier
 				local sizeOk = sel.eggSize == "Normal" or (size and rank(GameData.sizes, size) and rank(GameData.sizes, size) >= rank(GameData.sizes, sel.eggSize))
 				if prompt and sizeOk and (prompt.Enabled or not reachableOnly) then
 					local offset = egg:GetPivot().Position - root.Position
@@ -672,6 +714,90 @@ function Framework.AddScript(Window, Gui)
 			if egg and not slotsFull() then
 				gate("PickupEgg", egg:GetAttribute("SpawnId"), egg:GetAttribute("EggSetId"))
 			end
+		end
+
+		local function eggScore(info)
+			if sel.priority == "Biggest Size" then
+				return info.sizePercent
+			end
+			if sel.priority == "Deepest Zone" then
+				return info.zone * 1000 + info.sizePercent
+			end
+			return GameData.zoneIncomeGrowth ^ (info.zone - 1) * (info.sizePercent / 100) ^ GameData.sizeIncomeExponent
+		end
+
+		local function bestEgg()
+			local eggs = workspace:FindFirstChild("ClientEggs")
+			local best, bestScore
+			for _, egg in ipairs(eggs and eggs:GetChildren() or {}) do
+				local id = egg:IsA("Model") and egg:GetAttribute("SpawnId")
+				local info = id and eggInfo[id]
+				local skippedAt = skippedEggs[egg]
+				if info and (not skippedAt or os.clock() - skippedAt > 30) and rank(GameData.sizes, info.sizeTier) and rank(GameData.sizes, info.sizeTier) >= rank(GameData.sizes, sel.eggSize) then
+					local score = eggScore(info)
+					if not bestScore or score > bestScore then
+						best, bestScore = egg, score
+					end
+				end
+			end
+			return best
+		end
+
+		local runStarted
+		local function depthWait(job, height)
+			local depth = GameData.topY - height
+			local needed = math.max(0, (depth - GameData.descentGrace) / GameData.terminalVelocity) + 0.5
+			runStarted = runStarted or os.clock()
+			local remaining = needed - (os.clock() - runStarted)
+			if remaining > 0 then
+				job.deadline = job.deadline + remaining
+				return pause(job, remaining)
+			end
+			return alive(job)
+		end
+
+		local function huntEggs(job)
+			while alive(job) and inRun() and not slotsFull() and not paused.finish do
+				local egg = bestEgg()
+				if not egg then
+					break
+				end
+				job.deadline = os.clock() + JobTimeout
+				if not depthWait(job, egg:GetPivot().Position.Y) or not inRun() then
+					break
+				end
+				if egg.Parent then
+					local held = number("HotbarCount")
+					if blink(job, egg:GetPivot().Position + Vector3.new(0, 4, 0)) then
+						local prompt = egg:FindFirstChild("PickupPrompt", true)
+						if prompt and waitFor(job, function() return prompt.Enabled or not egg.Parent end, 3) and egg.Parent then
+							gateWhenReady(job, "PickupEgg", egg:GetAttribute("SpawnId"), egg:GetAttribute("EggSetId"))
+							waitFor(job, function() return number("HotbarCount") > held end, 3)
+						end
+					end
+					if number("HotbarCount") <= held then
+						skippedEggs[egg] = os.clock()
+					end
+				end
+			end
+		end
+
+		local function startRun(job)
+			local fresh = attr("InRun") ~= true
+			if not jumpIn(job) then
+				return
+			end
+			if not waitFor(job, function() return inRun() and number("RunDepth") > 0 end, 10) then
+				return
+			end
+			if fresh then
+				runStarted = os.clock()
+				table.clear(skippedEggs)
+				if not pause(job, 1) then
+					return
+				end
+			end
+			huntEggs(job)
 		end
 
 		local function walkToEgg(job)
@@ -710,7 +836,9 @@ function Framework.AddScript(Window, Gui)
 		for _, name in ipairs(GameData.upgradeOrder) do
 			table.insert(actions, {name = name, resources = "coins", canRun = function() return home() and affordable(name) ~= nil end, run = function(job) buy(job, name) end})
 		end
-		table.insert(actions, {name = "Start", resources = "character", canRun = canStart, run = startRun})
+		table.insert(actions, {name = "Start", resources = "character", canRun = function()
+			return canStart() or (inRun() and not slotsFull() and not paused.finish and bestEgg() ~= nil)
+		end, run = startRun})
 		table.insert(actions, {name = "Train", resources = "character", canRun = function()
 			return home() and not attr("GymTraining") and gymPrompt() ~= nil and not (isEnabled("Start") and canStart())
 		end, run = train})
@@ -724,7 +852,7 @@ function Framework.AddScript(Window, Gui)
 				return string.find(text, part, 1, true) ~= nil
 			end
 			if has("Jump") then
-				return "Jump in", home() and startRun
+				return "Jump in", home() and jumpIn
 			elseif has("Pick up") then
 				return "Pick up egg", inRun() and walkToEgg
 			elseif has("End run") then
@@ -854,12 +982,18 @@ function Framework.AddScript(Window, Gui)
 		end)
 		listen("EggEvent", function(kind, data)
 			if type(data) == "table" then
-				for _, egg in ipairs(kind == "Spawns" and data.eggs or {data.egg or data}) do
-					if type(egg) == "table" and egg.id and egg.sizeTier then
-						eggSizes[egg.id] = egg.sizeTier
+				if kind == "Spawns" then
+					table.clear(eggInfo)
+				end
+				for _, egg in ipairs(kind == "Spawns" and data.eggs or {data.egg}) do
+					if type(egg) == "table" and egg.id and egg.sizeTier and tonumber(egg.zone) and tonumber(egg.sizePercent) then
+						eggInfo[egg.id] = {sizeTier = egg.sizeTier, zone = egg.zone, sizePercent = egg.sizePercent}
 					end
 				end
 			end
+		end)
+		task.spawn(function()
+			gate("EggEvent", "Ready")
 		end)
 
 		local healthLow = false
@@ -920,6 +1054,9 @@ function Framework.AddScript(Window, Gui)
 			if run ~= lastRun then
 				lastRun = run
 				origin = nil
+				if run ~= "Run" then
+					runStarted = nil
+				end
 			end
 		end
 
@@ -1122,6 +1259,7 @@ function Framework.AddScript(Window, Gui)
 			farmToggle(tab, "Auto Progress", "Master")
 			tab:CreateSection("Run")
 			farmToggle(tab, "Auto Jump In Hole", "Start")
+			dropdown(tab, "Egg Priority", "priority", GameData.priorities, sel)
 			farmToggle(tab, "Auto Pick Up Nearby Eggs", "Pickup")
 			dropdown(tab, "Minimum Egg Size", "eggSize", GameData.sizes, sel)
 			farmToggle(tab, "Auto End Run When Full", "Surface")
