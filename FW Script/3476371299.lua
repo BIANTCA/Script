@@ -47,7 +47,6 @@ function Framework.AddScript(Window, Gui)
 		Worlds = {["Home"]=0,["Space"]=1,["Ocean"]=2,["Candy"]=4,["Hell"]=9,["Pirate"]=12,["Castle"]=15,["Robot"]=18,["Forest"]=21,["Circus"]=23,["Nuclear"]=26,["Sky River"]=29,["Theme Park"]=31,["Water Park"]=40,["School"]=55,["Bank"]=70,["Airport"]=85,["Zoo World"]=100,["Pool"]=125,["Iceberg"]=135,["Coral"]=145,["Underwater"]=155,["Atlantis"]=175,["Wild West"]=185,["Mine"]=200,["Toy"]=215,["Prison"]=230,["Race Track"]=245,["Olympus"]=260},
 		GiftWaits = {300,600,900,1200,1500,1800,2100,2400,2700,3000,3300,3600},
 		ShopOrder = {"Wins", "Acceleration", "HatchSpeed", "HatchLuck", "X3Hatch", "+1PetEquip", "+50PetInv", "PetSlots"},
-		-- X tiap checkpoint per stage (dari spy log). Posisi 1 = index remote 0.
 		Checkpoints = {
 			{-623, -7159, -10822, -20520, -41060, -68838, -103762, -144859, -176865, -228258, -291007, -362521, -452145},
 			{-114488, -144839, -308937, -480382},
@@ -619,7 +618,6 @@ function Framework.AddScript(Window, Gui)
 		local list = GameData.Checkpoints[stage]
 
 		if Win.waitUntil then
-			-- semua checkpoint sudah dikirim, tunggu server pindah stage / tambah Wins
 			if os.clock() < Win.waitUntil then return end
 			if winProof() == Win.mark then
 				Win.misses += 1
@@ -999,8 +997,9 @@ function Framework.AddScript(Window, Gui)
 			S.winMethod = v or "Remote"
 			winReset()
 		end)
-		dropdown(tab, "Win Delay", "WinDelay", {"0.2s", "0.5s", "1s", "2s"}, "1s", function(v)
+		dropdown(tab, "Win Delay", "WinDelay", {"0.0001s", "0.001s", "0.2s", "0.5s", "1s", "2s"}, "1s", function(v)
 			S.winDelay = tonumber((string.gsub(v or "1s", "s", ""))) or 1
+			RemoteSchema.Checkpoint.minInterval = math.min(0.15, S.winDelay)
 		end)
 		paragraph(tab, "Farm", "Auto Status")
 	end
