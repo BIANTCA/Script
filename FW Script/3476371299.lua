@@ -585,7 +585,7 @@ function Framework.AddScript(Window, Gui)
 		end},
 	}
 
-	local Win = {stage = nil, index = 1, mark = nil, waitUntil = nil, misses = 0, state = "Off", sent = 0}
+	local Win = {stage = nil, index = 1, mark = nil, waitUntil = nil, misses = 0, state = "Off", sent = 0, mode = 1}
 
 	local function raceActive()
 		local frame = resolve(LP:FindFirstChildOfClass("PlayerGui"), "TimerUI", "RaceTimer")
@@ -611,51 +611,55 @@ function Framework.AddScript(Window, Gui)
 			Win.state = "Waiting for movement"
 			return
 		end
-		local stage = math.clamp(tonumber(LP:GetAttribute("Stage")) or 1, 1, #GameData.Checkpoints)
-		if stage ~= Win.stage then
-			Win.stage, Win.index, Win.mark, Win.waitUntil = stage, 1, winProof(), nil
+		local current = math.clamp(tonumber(LP:GetAttribute("Stage")) or 1, 1, #GameData.Checkpoints)
+		if current ~= Win.stage then
+			Win.stage, Win.index, Win.mark, Win.waitUntil = current, 1, winProof(), nil
 		end
+		local stage = Win.mode == 1 and #GameData.Checkpoints or current
 		local list = GameData.Checkpoints[stage]
 
 		if Win.waitUntil then
-			if os.clock() < Win.waitUntil then return end
-			if winProof() == Win.mark then
-				Win.misses += 1
-				if Win.misses >= C.MaxAttempts then
-					Win.misses = 0
-					S.paused.Win = true
-					Win.state = "Rejected"
-					notify("Auto Win", teleport and "Server menolak, Wins tidak naik. Toggle ulang untuk coba lagi."
-						or "Remote saja ditolak server. Ganti Win Method ke Teleport, lalu toggle ulang.")
-					return
-				end
-			else
+			local changed = winProof() ~= Win.mark
+			if not changed and os.clock() < Win.waitUntil then return end
+			if changed then
 				Win.misses = 0
+			else
+				Win.misses += 1
+				if Win.misses >= C.MaxAttempts and Win.mode < 3 then
+					Win.misses = 0
+					Win.mode += 1
+					notify("Auto Win", Win.mode == 2 and "Stage terakhir ditolak, coba finish stage sekarang."
+						or "Langsung finish ditolak, kembali ke semua checkpoint.")
+				end
 			end
 			Win.index, Win.mark, Win.waitUntil = 1, winProof(), nil
+			return
 		end
+
+		local index = Win.mode < 3 and #list or math.min(Win.index, #list)
 
 		if teleport then
 			local _, _, root = getCharacter()
 			if not root then return end
-			local x = Win.index == #list and GameData.FinishX[stage] or list[Win.index]
+			local x = index == #list and GameData.FinishX[stage] or list[index]
 			root.AssemblyLinearVelocity = Vector3.zero
 			root.CFrame = CFrame.new(x, root.Position.Y, 0)
 			task.wait(0.25)
 			if not isEnabled("Win") then return end
 		end
 
-		local ok, reason = gate("Checkpoint", stage, Win.index - 1)
+		Win.mark = winProof()
+		local ok, reason = gate("Checkpoint", stage, index - 1)
 		if not ok then
 			if reason ~= "rate" then Win.state = "Remote failed: " .. tostring(reason) end
 			return
 		end
 		Win.sent += 1
-		Win.state = "Stage " .. stage .. " checkpoint " .. Win.index .. "/" .. #list
-		if Win.index >= #list then
+		Win.state = "Stage " .. stage .. " checkpoint " .. index .. "/" .. #list
+		if index >= #list then
 			Win.waitUntil = os.clock() + 5
 		else
-			Win.index += 1
+			Win.index = index + 1
 		end
 	end
 
@@ -990,11 +994,12 @@ function Framework.AddScript(Window, Gui)
 		end)
 		tab:CreateSection("Auto Win")
 		toggle(tab, "Auto Win", "Win", {note = "Claim race checkpoints directly", onTrue = function()
-			Win.misses = 0
+			Win.misses, Win.mode = 0, 1
 			winReset()
 		end})
 		dropdown(tab, "Win Method", "WinMethod", {"Remote", "Teleport"}, "Remote", function(v)
 			S.winMethod = v or "Remote"
+			Win.misses, Win.mode = 0, 1
 			winReset()
 		end)
 		dropdown(tab, "Win Delay", "WinDelay", {"0.0001s", "0.001s", "0.2s", "0.5s", "1s", "2s"}, "1s", function(v)
