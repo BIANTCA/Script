@@ -51,7 +51,7 @@ local function loadRemote(url, tries)
 	return nil, lastErr
 end
 
-local Tumblr, tumblrErr = loadRemote("https://pastebin.com/raw/2BGUWvbd", 3)
+local Tumblr, tumblrErr = loadRemote("https://raw.githubusercontent.com/BIANTCA/RobloxGui/refs/heads/main/hubGui.lua", 3)
 if not Tumblr then
 	warn("[ScriptLoader] Failed to load GUI library: " .. tostring(tumblrErr))
 	error("[ScriptLoader] GUI library not loaded: " .. tostring(tumblrErr))
