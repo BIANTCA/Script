@@ -10,6 +10,7 @@ function Framework.AddScript(Window, Gui)
 	local FarmState = {flags = {}, AnimSkip = {}, PowerSaver = {Master = false, Particles = false, PostEffects = false, LowQuality = false, FreezePlayers = false, Pause3D = false, fps = "Default"}, options = {method = "Teleport", marker = true, pathfinding = false, tweenMult = 1, arrival = 3, moveTimeout = 15, coinMethod = "Teleport", slideWhen = "Stamina Empty"}, blocked = {}, blocks = {}, action = "Idle", clickMove = false, entity = nil, egg = 1}
 	local Actions, Remotes, Schema, Live, Data, Lines, Build, snapshot, chainAllowed = {}, {}, {}, {}, nil, {}, {}, nil, nil
 	local Order = {"AutoTutorial", "AutoCoin", "AutoCar", "AutoEgg"}
+	local manualRun
 
 	function Handle.Unload()
 		if Ctx.done then
@@ -432,7 +433,7 @@ function Framework.AddScript(Window, Gui)
 					end
 					issued = os.clock()
 				end
-				task.wait(0.1)
+				task.wait()
 			end
 			conn:Disconnect()
 		end
@@ -677,14 +678,15 @@ function Framework.AddScript(Window, Gui)
 	setLoop("SpeedBoost", function()
 		return isEnabled("AutoCoin")
 	end, function()
-		return 0.5
+		return 0.2
 	end, function()
 		snapshot()
 		if Live.climbing and Live.slide then
 			if not Ctx.climbAt then
 				Ctx.climbAt = os.clock()
+				Ctx.boostAt = 0
 			end
-			if os.clock() - Ctx.climbAt >= Data.Slide.BoostCooldown and os.clock() - Ctx.boostAt >= Data.Slide.BoostCooldown then
+			if os.clock() - Ctx.boostAt >= Data.Slide.BoostCooldown then
 				Ctx.boostAt = os.clock()
 				pcall(function()
 					Live.slide.TriggerCarSpeedBoost()
@@ -879,10 +881,10 @@ function Framework.AddScript(Window, Gui)
 
 	Power.apply = function(item)
 		local inst, kind = item.inst, item.kind
-		if inst == nil then
-			return
-		end
 		if kind == "Particles" or kind == "PostEffects" then
+			if inst == nil then
+				return
+			end
 			if Power.powerOn(kind) then
 				local slot = Ctx.original[inst]
 				if not slot then
@@ -912,6 +914,9 @@ function Framework.AddScript(Window, Gui)
 				Ctx.scalar.GlobalShadows = nil
 			end
 		elseif kind == "FreezePlayers" then
+			if inst == nil then
+				return
+			end
 			if Power.powerOn("FreezePlayers") then
 				original(inst, "Speed")
 				inst:AdjustSpeed(0)
@@ -946,11 +951,11 @@ function Framework.AddScript(Window, Gui)
 			end
 			if Power.powerOn("Pause3D") then
 				pcall(function()
-					S.RunService.Set3dRenderingEnabled(false)
+					S.RunService:Set3dRenderingEnabled(false)
 				end)
 			elseif Ctx.scalar.Rendering ~= nil then
 				pcall(function()
-					S.RunService.Set3dRenderingEnabled(true)
+					S.RunService:Set3dRenderingEnabled(true)
 				end)
 				Ctx.scalar.Rendering = nil
 			end
@@ -997,7 +1002,7 @@ function Framework.AddScript(Window, Gui)
 		end
 		if Ctx.scalar.Rendering ~= nil then
 			pcall(function()
-				S.RunService.Set3dRenderingEnabled(true)
+				S.RunService:Set3dRenderingEnabled(true)
 			end)
 			Ctx.scalar.Rendering = nil
 		end
@@ -1200,7 +1205,7 @@ function Framework.AddScript(Window, Gui)
 		end)
 	end
 
-	local function manualRun(char, hum, root, target, abort)
+	manualRun = function(char, hum, root, target, abort)
 		FarmState.action = "Moving"
 		local ok, reason = moveTo(target, {check = abort, marker = true})
 		FarmState.action = "Idle"
@@ -1228,7 +1233,10 @@ function Framework.AddScript(Window, Gui)
 		UIf.addPowerToggle(tab, "Lowest Graphics Quality", "LowQuality")
 		UIf.addPowerToggle(tab, "Freeze Other Players Animations", "FreezePlayers")
 		local pause = UIf.addPowerToggle(tab, "Pause 3D Rendering", "Pause3D", "Blank screen, saves most power")
-		if typeof(S.RunService.Set3dRenderingEnabled) ~= "function" then
+		local canPause = pcall(function()
+			return S.RunService.Set3dRenderingEnabled
+		end)
+		if not canPause then
 			notifyOnce("pause3d", "Power Saver", "Executor lacks 3D pause")
 			pcall(function()
 				pause:Set(false)
@@ -1295,6 +1303,44 @@ function Framework.AddScript(Window, Gui)
 		Ctx.ui.paras.PlayerAttributes = UIf.paragraph(tab, "Player Attributes", "No data")
 	end
 
+	Build.buildFastWalk = function(tab)
+		tab:CreateSection({Name = "Fast Walk"})
+		local enabled, speed = true, 200
+		local boosted, normal = nil, nil
+		local toggle = tab:CreateToggle({Name = "Fast Walk", Flag = "DC_FastWalk", CurrentValue = true, Callback = function(state)
+			enabled = state
+		end})
+		enabled = toggle.State() ~= false
+		local slider = tab:CreateSlider({Name = "Walk Speed", Range = {16, 500}, Increment = 1, CurrentValue = 200, Suffix = "", Flag = "DC_WalkSpeed", Callback = function(value)
+			speed = value
+		end})
+		speed = slider:Get() or 200
+
+		local function restore()
+			if boosted and normal then
+				pcall(function()
+					boosted.WalkSpeed = normal
+				end)
+			end
+			boosted, normal = nil, nil
+		end
+		onCleanup(restore)
+
+		track(S.RunService.Heartbeat:Connect(function()
+			local char, hum = getCharacter()
+			local farming = isEnabled("AutoCoin")
+			if hum and (farming or (enabled and hum.MoveDirection.Magnitude > 0)) then
+				if hum ~= boosted then
+					restore()
+					boosted, normal = hum, hum.WalkSpeed
+				end
+				hum.WalkSpeed = farming and 500 or speed
+			else
+				restore()
+			end
+		end))
+	end
+
 	Build.buildTeleport = function(tab)
 		tab:CreateSection({Name = "Movement"})
 		local drop = tab:CreateDropdown({Name = "Movement Method", Options = {"Click ToMove", "Teleport", "Tween"}, CurrentOption = "Teleport", Flag = "DC_Method", Callback = function(value)
@@ -1339,12 +1385,13 @@ function Framework.AddScript(Window, Gui)
 			end
 		end})
 		tab:CreateButton({Name = "Cancel Movement", Interact = "Cancel", Callback = cancelManual})
+		Build.buildFastWalk(tab)
 	end
 
 	Data = {
 		Leaderstats = {"Cash"},
 		Paths = {RemoteFolder = "Remote", WorldScene = "WorldScene", TouchCheck = "TouchCheck", Race = "Race", Top = "Top", Trophy = "Trophy", Tutorial = "Tutorial", TutorialTargets = {"Tutorial_StartSwim", "Tutorial_CarShop", "Tutorial_ToEgg"}},
-		Slide = {MaxClimbSpeed = 1000, MaxSlideDownSpeed = 1000, StaminaDrain = 4, BoostDuration = 3, BoostCooldown = 12, IdleGap = 3, TopOffset = 10.5, NearCheck = 25, Rotate = 0.5235987755982988, RaceLongDefault = 16900, ShowLongDefault = 70000},
+		Slide = {MaxClimbSpeed = 1000, MaxSlideDownSpeed = 1000, StaminaDrain = 4, BoostDuration = 3, BoostCooldown = 12, IdleGap = 1, TopOffset = 10.5, NearCheck = 25, Rotate = 0.5235987755982988, RaceLongDefault = 16900, ShowLongDefault = 70000},
 		Worlds = {UnlockCost = {0, 90, 15000, 150000, 1000000}, Rows = {{100000, 10000, 0.2222222222222222, 20, 0.3333333333333333}, {100000, 10000, 18, 1000, 0.008333333333333333}, {100000, 10000, 10526.315789473685, 10000, 0.000007692307692307692}, {100000, 10000, 5200000, 100000, 0.00000042399830400678397}, {100000, 10000, 1550000000, 500000, 0.0000000462000462000462}}},
 		Online = {{1, 60}, {2, 150}, {3, 270}, {4, 390}, {5, 600}, {6, 900}, {7, 1200}, {8, 1500}, {9, 1800}, {10, 2400}, {11, 3000}, {12, 3600}},
 		DailyDays = 7,
@@ -1602,7 +1649,7 @@ function Framework.AddScript(Window, Gui)
 		end
 		local pos = part.Position + Vector3.new(target == "top" and Data.Slide.TopOffset or 0, 0, 0)
 		FarmState.action = target == "top" and "Starting slide" or "Starting climb"
-		local ok, reason = moveTo(pos, {method = FarmState.options.coinMethod, check = abort, speed = Data.Slide.MaxClimbSpeed})
+		local ok, reason = moveTo(pos, {method = "Teleport", check = abort, speed = Data.Slide.MaxClimbSpeed})
 		if not ok then
 			return false, reason
 		end
@@ -1818,10 +1865,6 @@ function Framework.AddScript(Window, Gui)
 		tab:CreateSection({Name = "Auto Get Coin"})
 		UIf.addToggle(tab, "Auto Get Coin", "AutoCoin", nil, "Teleports and holds the game speed boost")
 		UIf.addToggle(tab, "Auto Progress (Master)", "Master")
-		local method = tab:CreateDropdown({Name = "Get Coin Method", Options = {"Teleport", "Tween"}, CurrentOption = "Teleport", Flag = "DC_CoinMethod", Callback = function(value)
-			FarmState.options.coinMethod = value
-		end})
-		FarmState.options.coinMethod = method.State() or "Teleport"
 		local when = tab:CreateDropdown({Name = "Slide When", Options = {"Stamina Empty", "Reach Top"}, CurrentOption = "Stamina Empty", Flag = "DC_SlideWhen", Callback = function(value)
 			FarmState.options.slideWhen = value
 		end})
