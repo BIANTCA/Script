@@ -5,7 +5,7 @@ function Framework.AddScript(Window, Gui)
 	S.Workspace = workspace
 	S.LP = S.Players.LocalPlayer
 	local Handle = {Tabs = {}, Tab = nil, Unloaded = false, Unload = nil}
-	local Ctx = {cleanups = {}, conns = {}, gen = {}, gate = {}, attempts = {}, scalar = {}, once = {}, debounce = {}, loops = {}, statusFns = {}, defaultOn = {}, original = setmetatable({}, {__mode = "k"}), ui = {toggles = {}, paras = {}, buttons = {}, drops = {}, sliders = {}}, guard = "DC_Framework_Unload", rr = 0, climbs = 0, slides = 0, idleAt = nil, boostAt = 0, lastPets = nil, inGroup = nil, groupAsked = false}
+	local Ctx = {cleanups = {}, conns = {}, gen = {}, gate = {}, attempts = {}, scalar = {}, once = {}, debounce = {}, loops = {}, statusFns = {}, defaultOn = {}, original = setmetatable({}, {__mode = "k"}), ui = {toggles = {}, paras = {}, buttons = {}, drops = {}, sliders = {}}, guard = "DC_Framework_Unload", rr = 0, climbAt = nil, climbs = 0, slides = 0, idleAt = nil, boostAt = 0, lastPets = nil, inGroup = nil, groupAsked = false}
 	local Const = {ActionDelay = 1, PostMoveDelay = 1, InvokeTimeout = 5, JobTimeout = 60, StallTimeout = 8, BlacklistTime = 30, MaxStepAttempts = 2, PowerStepCap = 150, IntervalCap = 30}
 	local FarmState = {flags = {}, AnimSkip = {}, PowerSaver = {Master = false, Particles = false, PostEffects = false, LowQuality = false, FreezePlayers = false, Pause3D = false, fps = "Default"}, options = {method = "Teleport", marker = true, pathfinding = false, tweenMult = 1, arrival = 3, moveTimeout = 15, coinMethod = "Teleport", slideWhen = "Stamina Empty"}, blocked = {}, blocks = {}, action = "Idle", clickMove = false, entity = nil, egg = 1}
 	local Actions, Remotes, Schema, Live, Data, Lines, Build, snapshot, chainAllowed = {}, {}, {}, {}, nil, {}, {}, nil, nil
@@ -328,7 +328,7 @@ function Framework.AddScript(Window, Gui)
 	end
 	onCleanup(stopMove)
 
-	Move.tweenTo = function(hum, root, target, check)
+	Move.tweenTo = function(hum, root, target, check, speedCap)
 		if Move.tween then
 			pcall(function()
 				Move.tween:Cancel()
@@ -337,6 +337,9 @@ function Framework.AddScript(Window, Gui)
 		end
 		local tween, lastSpeed, elapsed = nil, hum.WalkSpeed, 0
 		local function speed()
+			if speedCap then
+				return speedCap
+			end
 			local ws = hum.WalkSpeed
 			if ws ~= ws or ws < 1 then
 				ws = 1
@@ -389,7 +392,7 @@ function Framework.AddScript(Window, Gui)
 		end
 	end
 
-	Move.walkTo = function(hum, root, target, pos, check)
+	Move.walkTo = function(hum, root, target, pos, check, speedCap)
 		local points = {{pos = target, jump = false}}
 		if FarmState.options.pathfinding then
 			local path = S.PathfindingService:CreatePath({AgentRadius = 3, AgentHeight = 6, AgentCanJump = true})
@@ -416,7 +419,7 @@ function Framework.AddScript(Window, Gui)
 				end
 				if os.clock() - startAt > timeout then
 					conn:Disconnect()
-					local ok, reason = Move.tweenTo(hum, root, target, check)
+					local ok, reason = Move.tweenTo(hum, root, target, check, speedCap)
 					if ok then
 						return true, nil, true
 					end
@@ -461,9 +464,9 @@ function Framework.AddScript(Window, Gui)
 			root.CFrame = CFrame.new(target) * (options.rotation or root.CFrame.Rotation)
 			ok = true
 		elseif method == "Tween" then
-			ok, reason = Move.tweenTo(hum, root, target, aborted)
+			ok, reason = Move.tweenTo(hum, root, target, aborted, options.speed)
 		else
-			ok, reason, waited = Move.walkTo(hum, root, target, pos, aborted)
+			ok, reason, waited = Move.walkTo(hum, root, target, pos, aborted, options.speed)
 		end
 		Move.active = false
 		Move.hideMarker()
@@ -672,16 +675,23 @@ function Framework.AddScript(Window, Gui)
 	end)
 
 	setLoop("SpeedBoost", function()
-		return isEnabled("AutoBoost")
+		return isEnabled("AutoCoin")
 	end, function()
 		return 0.5
 	end, function()
 		snapshot()
-		if Live.climbing and Live.slide and os.clock() - Ctx.boostAt >= Data.Slide.BoostDuration then
-			Ctx.boostAt = os.clock()
-			pcall(function()
-				Live.slide.TriggerCarSpeedBoost()
-			end)
+		if Live.climbing and Live.slide then
+			if not Ctx.climbAt then
+				Ctx.climbAt = os.clock()
+			end
+			if os.clock() - Ctx.climbAt >= Data.Slide.BoostCooldown and os.clock() - Ctx.boostAt >= Data.Slide.BoostCooldown then
+				Ctx.boostAt = os.clock()
+				pcall(function()
+					Live.slide.TriggerCarSpeedBoost()
+				end)
+			end
+		else
+			Ctx.climbAt = nil
 		end
 	end)
 
@@ -1334,7 +1344,7 @@ function Framework.AddScript(Window, Gui)
 	Data = {
 		Leaderstats = {"Cash"},
 		Paths = {RemoteFolder = "Remote", WorldScene = "WorldScene", TouchCheck = "TouchCheck", Race = "Race", Top = "Top", Trophy = "Trophy", Tutorial = "Tutorial", TutorialTargets = {"Tutorial_StartSwim", "Tutorial_CarShop", "Tutorial_ToEgg"}},
-		Slide = {MaxClimbSpeed = 1000, MaxSlideDownSpeed = 1000, StaminaDrain = 4, BoostDuration = 3, IdleGap = 3, TopOffset = 10.5, NearCheck = 25, Rotate = 0.5235987755982988, RaceLongDefault = 16900, ShowLongDefault = 70000},
+		Slide = {MaxClimbSpeed = 1000, MaxSlideDownSpeed = 1000, StaminaDrain = 4, BoostDuration = 3, BoostCooldown = 12, IdleGap = 3, TopOffset = 10.5, NearCheck = 25, Rotate = 0.5235987755982988, RaceLongDefault = 16900, ShowLongDefault = 70000},
 		Worlds = {UnlockCost = {0, 90, 15000, 150000, 1000000}, Rows = {{100000, 10000, 0.2222222222222222, 20, 0.3333333333333333}, {100000, 10000, 18, 1000, 0.008333333333333333}, {100000, 10000, 10526.315789473685, 10000, 0.000007692307692307692}, {100000, 10000, 5200000, 100000, 0.00000042399830400678397}, {100000, 10000, 1550000000, 500000, 0.0000000462000462000462}}},
 		Online = {{1, 60}, {2, 150}, {3, 270}, {4, 390}, {5, 600}, {6, 900}, {7, 1200}, {8, 1500}, {9, 1800}, {10, 2400}, {11, 3000}, {12, 3600}},
 		DailyDays = 7,
@@ -1592,7 +1602,7 @@ function Framework.AddScript(Window, Gui)
 		end
 		local pos = part.Position + Vector3.new(target == "top" and Data.Slide.TopOffset or 0, 0, 0)
 		FarmState.action = target == "top" and "Starting slide" or "Starting climb"
-		local ok, reason = moveTo(pos, {method = FarmState.options.coinMethod, check = abort})
+		local ok, reason = moveTo(pos, {method = FarmState.options.coinMethod, check = abort, speed = Data.Slide.MaxClimbSpeed})
 		if not ok then
 			return false, reason
 		end
@@ -1774,7 +1784,7 @@ function Framework.AddScript(Window, Gui)
 		local row = Data.Worlds.Rows[Live.worldId] or Data.Worlds.Rows[1]
 		local gained = type(Live.cash) == "number" and type(Ctx.cashStart) == "number" and Live.cash - Ctx.cashStart or 0
 		local stamina = type(Live.stamina) == "number" and (string.format("%.0f", Live.stamina) .. "%") or "unknown"
-		return {{"State", Lines.stateText()}, {"Action", FarmState.action}, {"Cash", fmt(Live.cash or 0)}, {"Cash gained", fmt(gained)}, {"Stamina", stamina}, {"World", tostring(Live.worldId) .. " (x" .. tostring(row[3]) .. " coins)"}, {"Climbs", tostring(Ctx.climbs)}, {"Slides", tostring(Ctx.slides)}, {"Move method", FarmState.options.coinMethod}, {"Slide when", FarmState.options.slideWhen}}
+		return {{"State", Lines.stateText()}, {"Action", FarmState.action}, {"Cash", fmt(Live.cash or 0)}, {"Cash gained", fmt(gained)}, {"Stamina", stamina}, {"World", tostring(Live.worldId) .. " (x" .. tostring(row[3]) .. " coins)"}, {"Climbs", tostring(Ctx.climbs)}, {"Slides", tostring(Ctx.slides)}, {"Move method", FarmState.options.coinMethod}, {"Slide when", FarmState.options.slideWhen}, {"Speed boost", "every " .. tostring(Data.Slide.BoostCooldown) .. " s while climbing"}, {"Max climb speed", tostring(Data.Slide.MaxClimbSpeed)}}
 	end
 
 	Lines.goalLines = function()
@@ -1806,7 +1816,7 @@ function Framework.AddScript(Window, Gui)
 
 	Build.buildCoins = function(tab)
 		tab:CreateSection({Name = "Auto Get Coin"})
-		UIf.addToggle(tab, "Auto Get Coin", "AutoCoin", nil, "Teleports to the race and slides")
+		UIf.addToggle(tab, "Auto Get Coin", "AutoCoin", nil, "Teleports and holds the game speed boost")
 		UIf.addToggle(tab, "Auto Progress (Master)", "Master")
 		local method = tab:CreateDropdown({Name = "Get Coin Method", Options = {"Teleport", "Tween"}, CurrentOption = "Teleport", Flag = "DC_CoinMethod", Callback = function(value)
 			FarmState.options.coinMethod = value
@@ -1816,7 +1826,6 @@ function Framework.AddScript(Window, Gui)
 			FarmState.options.slideWhen = value
 		end})
 		FarmState.options.slideWhen = when.State() or "Stamina Empty"
-		UIf.addToggle(tab, "Auto Speed Boost", "AutoBoost", nil, "Presses the game speed boost")
 		tab:CreateSection({Name = "Status"})
 		UIf.paragraph(tab, "Race Status", "Loading", function()
 			UIf.setText("Race Status", Lines.raceLines())
