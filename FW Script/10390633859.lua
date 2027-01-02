@@ -6,7 +6,7 @@ function Framework.AddScript(Window, Gui)
 	S.LP = S.Players.LocalPlayer
 	local Handle = {Tabs = {}, Tab = nil, Unloaded = false, Unload = nil}
 	local Ctx = {cleanups = {}, conns = {}, gen = {}, gate = {}, attempts = {}, scalar = {}, once = {}, debounce = {}, loops = {}, statusFns = {}, defaultOn = {}, original = setmetatable({}, {__mode = "k"}), ui = {toggles = {}, paras = {}, buttons = {}, drops = {}, sliders = {}}, guard = "DC_Framework_Unload", rr = 0, climbAt = nil, climbs = 0, slides = 0, idleAt = nil, boostAt = 0, lastPets = nil, inGroup = nil, groupAsked = false}
-	local Const = {ActionDelay = 1, PostMoveDelay = 1, InvokeTimeout = 5, JobTimeout = 60, StallTimeout = 8, BlacklistTime = 30, MaxStepAttempts = 2, PowerStepCap = 150, IntervalCap = 30}
+	local Const = {ActionDelay = 0.1, PostMoveDelay = 0.1, InvokeTimeout = 5, JobTimeout = 60, StallTimeout = 8, BlacklistTime = 30, MaxStepAttempts = 2, PowerStepCap = 150, IntervalCap = 30}
 	local FarmState = {flags = {}, AnimSkip = {}, PowerSaver = {Master = false, Particles = false, PostEffects = false, LowQuality = false, FreezePlayers = false, Pause3D = false, fps = "Default"}, options = {method = "Teleport", marker = true, pathfinding = false, tweenMult = 1, arrival = 3, moveTimeout = 15, coinMethod = "Teleport", slideWhen = "Stamina Empty"}, blocked = {}, blocks = {}, action = "Idle", clickMove = false, entity = nil, egg = 1}
 	local Actions, Remotes, Schema, Live, Data, Lines, Build, snapshot, chainAllowed = {}, {}, {}, {}, nil, {}, {}, nil, nil
 	local Order = {"AutoTutorial", "AutoCoin", "AutoCar", "AutoEgg"}
@@ -585,7 +585,7 @@ function Framework.AddScript(Window, Gui)
 	end
 
 	setLoop("Sequencer", yes, function()
-		return 0.2
+		return 0.05
 	end, function()
 		local job = Seq.running
 		if job then
@@ -625,7 +625,7 @@ function Framework.AddScript(Window, Gui)
 	end)
 
 	setLoop("Orchestrator", yes, function()
-		return 0.3
+		return 0.1
 	end, function()
 		snapshot()
 		local count = #Order
@@ -1391,7 +1391,7 @@ function Framework.AddScript(Window, Gui)
 	Data = {
 		Leaderstats = {"Cash"},
 		Paths = {RemoteFolder = "Remote", WorldScene = "WorldScene", TouchCheck = "TouchCheck", Race = "Race", Top = "Top", Trophy = "Trophy", Tutorial = "Tutorial", TutorialTargets = {"Tutorial_StartSwim", "Tutorial_CarShop", "Tutorial_ToEgg"}},
-		Slide = {MaxClimbSpeed = 1000, MaxSlideDownSpeed = 1000, StaminaDrain = 4, BoostDuration = 3, BoostCooldown = 12, IdleGap = 1, TopOffset = 10.5, NearCheck = 25, Rotate = 0.5235987755982988, RaceLongDefault = 16900, ShowLongDefault = 70000},
+		Slide = {MaxClimbSpeed = 1000, MaxSlideDownSpeed = 1000, StaminaDrain = 4, BoostDuration = 3, BoostCooldown = 12, IdleGap = 0.2, TopOffset = 10.5, NearCheck = 25, Rotate = 0.5235987755982988, RaceLongDefault = 16900, ShowLongDefault = 70000},
 		Worlds = {UnlockCost = {0, 90, 15000, 150000, 1000000}, Rows = {{100000, 10000, 0.2222222222222222, 20, 0.3333333333333333}, {100000, 10000, 18, 1000, 0.008333333333333333}, {100000, 10000, 10526.315789473685, 10000, 0.000007692307692307692}, {100000, 10000, 5200000, 100000, 0.00000042399830400678397}, {100000, 10000, 1550000000, 500000, 0.0000000462000462000462}}},
 		Online = {{1, 60}, {2, 150}, {3, 270}, {4, 390}, {5, 600}, {6, 900}, {7, 1200}, {8, 1500}, {9, 1800}, {10, 2400}, {11, 3000}, {12, 3600}},
 		DailyDays = 7,
@@ -1595,6 +1595,10 @@ function Framework.AddScript(Window, Gui)
 		end
 		if Live.climbing then
 			Ctx.idleAt = nil
+			local _, _, climber = getCharacter()
+			if Live.topPart and (Live.topPart.Position - climber.Position).Magnitude <= 20 then
+				return "exit"
+			end
 			if FarmState.options.slideWhen == "Stamina Empty" and type(Live.stamina) == "number" and Live.stamina <= 0 then
 				return "exit"
 			end
@@ -1865,6 +1869,78 @@ function Framework.AddScript(Window, Gui)
 		tab:CreateSection({Name = "Auto Get Coin"})
 		UIf.addToggle(tab, "Auto Get Coin", "AutoCoin", nil, "Teleports and holds the game speed boost")
 		UIf.addToggle(tab, "Auto Progress (Master)", "Master")
+		UIf.addToggle(tab, "Auto Win", "AutoWin", function(state)
+			if state then
+				for _, key in ipairs({"AutoCoin", "Master", "AutoTutorial"}) do
+					local other = Ctx.ui.toggles[key]
+					if other then
+						pcall(function()
+							other:Set(false)
+						end)
+					end
+				end
+			end
+		end, "Teleports to the race trophy")
+		local climbStart, lastStart, lastTouch = nil, 0, 0
+		setLoop("AutoWin", function()
+			return isEnabled("AutoWin")
+		end, function()
+			return 0.1
+		end, function()
+			snapshot()
+			local char, hum, root = getCharacter()
+			if not root or Live.sliding then
+				climbStart = nil
+				return
+			end
+			local now = os.clock()
+			if not Live.climbing then
+				climbStart = nil
+				if Live.racePart and Live.anim ~= "Dance" and now - lastStart >= 1 then
+					lastStart = now
+					moveTo(Live.racePart.Position, {method = "Teleport"})
+				end
+				return
+			end
+			climbStart = climbStart or now
+			local scene = S.Workspace:FindFirstChild(Data.Paths.WorldScene)
+			local world = scene and scene:FindFirstChild(tostring(Live.worldId))
+			local trophy = world and world:FindFirstChild(Data.Paths.Trophy, true)
+			if not trophy or not (trophy:IsA("BasePart") or trophy:IsA("Model")) then
+				notifyOnce("trophy", "Auto Win", "Trophy part not found")
+				return
+			end
+			if now - lastTouch >= 1 then
+				lastTouch = now
+				root.CFrame = CFrame.new(trophy:GetPivot().Position) * root.CFrame.Rotation
+			end
+			if now - climbStart >= 3 and Live.slide then
+				climbStart = now
+				pcall(function()
+					Live.slide.ExitClimbEarly()
+				end)
+			end
+		end)
+		local force = 300
+		local slider = tab:CreateSlider({Name = "Forced Climb Speed", Range = {0, 2000}, Increment = 10, CurrentValue = 300, Suffix = " studs/s", Flag = "DC_ForceClimb", Callback = function(value)
+			force = value
+		end})
+		force = slider:Get() or 300
+		track(S.RunService.Heartbeat:Connect(function(dt)
+			if not isEnabled("AutoCoin") or force <= 0 or S.LP:GetAttribute("IsRaceClimbing") ~= true then
+				return
+			end
+			local char, hum, root = getCharacter()
+			local top = Live.topPart
+			if not root or not top or not top.Parent then
+				return
+			end
+			local offset = top.Position - root.Position
+			local distance = offset.Magnitude
+			if distance > 15 then
+				root.CFrame = root.CFrame + offset.Unit * math.min(force * dt, distance - 15)
+			end
+		end))
 		local when = tab:CreateDropdown({Name = "Slide When", Options = {"Stamina Empty", "Reach Top"}, CurrentOption = "Stamina Empty", Flag = "DC_SlideWhen", Callback = function(value)
 			FarmState.options.slideWhen = value
 		end})
