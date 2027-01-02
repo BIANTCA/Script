@@ -6,7 +6,7 @@ function Framework.AddScript(Window, Gui)
 	S.LP = S.Players.LocalPlayer
 	local Handle = {Tabs = {}, Tab = nil, Unloaded = false, Unload = nil}
 	local Ctx = {cleanups = {}, conns = {}, gen = {}, gate = {}, attempts = {}, scalar = {}, once = {}, debounce = {}, loops = {}, statusFns = {}, defaultOn = {}, original = setmetatable({}, {__mode = "k"}), ui = {toggles = {}, paras = {}, buttons = {}, drops = {}, sliders = {}}, guard = "DC_Framework_Unload", rr = 0, climbAt = nil, climbs = 0, slides = 0, idleAt = nil, boostAt = 0, lastPets = nil, inGroup = nil, groupAsked = false}
-	local Const = {ActionDelay = 0.1, PostMoveDelay = 0.1, InvokeTimeout = 5, JobTimeout = 60, StallTimeout = 8, BlacklistTime = 30, MaxStepAttempts = 2, PowerStepCap = 150, IntervalCap = 30}
+	local Const = {ActionDelay = 0.05, PostMoveDelay = 0, InvokeTimeout = 5, JobTimeout = 60, StallTimeout = 8, BlacklistTime = 30, MaxStepAttempts = 2, PowerStepCap = 150, IntervalCap = 30}
 	local FarmState = {flags = {}, AnimSkip = {}, PowerSaver = {Master = false, Particles = false, PostEffects = false, LowQuality = false, FreezePlayers = false, Pause3D = false, fps = "Default"}, options = {method = "Teleport", marker = true, pathfinding = false, tweenMult = 1, arrival = 3, moveTimeout = 15, coinMethod = "Teleport", slideWhen = "Stamina Empty"}, blocked = {}, blocks = {}, action = "Idle", clickMove = false, entity = nil, egg = 1}
 	local Actions, Remotes, Schema, Live, Data, Lines, Build, snapshot, chainAllowed = {}, {}, {}, {}, nil, {}, {}, nil, nil
 	local Order = {"AutoTutorial", "AutoCoin", "AutoCar", "AutoEgg"}
@@ -535,7 +535,7 @@ function Framework.AddScript(Window, Gui)
 		elseif reason and reason ~= "cancelled" and reason ~= "dead" and reason ~= "rate" then
 			att = att + 1
 			Ctx.attempts[owner] = att
-			if att >= Const.MaxStepAttempts then
+			if att >= Const.MaxStepAttempts and owner ~= "AutoCoin" then
 				FarmState.blocks[owner] = true
 				notify(owner, "Paused after " .. att .. (att == 1 and " failed attempt" or " failed attempts") .. ": " .. tostring(reason) .. ". Toggle off and on to retry.")
 			end
@@ -1391,7 +1391,7 @@ function Framework.AddScript(Window, Gui)
 	Data = {
 		Leaderstats = {"Cash"},
 		Paths = {RemoteFolder = "Remote", WorldScene = "WorldScene", TouchCheck = "TouchCheck", Race = "Race", Top = "Top", Trophy = "Trophy", Tutorial = "Tutorial", TutorialTargets = {"Tutorial_StartSwim", "Tutorial_CarShop", "Tutorial_ToEgg"}},
-		Slide = {MaxClimbSpeed = 1000, MaxSlideDownSpeed = 1000, StaminaDrain = 4, BoostDuration = 3, BoostCooldown = 12, IdleGap = 0.2, TopOffset = 10.5, NearCheck = 25, Rotate = 0.5235987755982988, RaceLongDefault = 16900, ShowLongDefault = 70000},
+		Slide = {MaxClimbSpeed = 1000, MaxSlideDownSpeed = 1000, StaminaDrain = 4, BoostDuration = 3, BoostCooldown = 12, IdleGap = 0, TopOffset = 10.5, NearCheck = 25, Rotate = 0.5235987755982988, RaceLongDefault = 16900, ShowLongDefault = 70000},
 		Worlds = {UnlockCost = {0, 90, 15000, 150000, 1000000}, Rows = {{100000, 10000, 0.2222222222222222, 20, 0.3333333333333333}, {100000, 10000, 18, 1000, 0.008333333333333333}, {100000, 10000, 10526.315789473685, 10000, 0.000007692307692307692}, {100000, 10000, 5200000, 100000, 0.00000042399830400678397}, {100000, 10000, 1550000000, 500000, 0.0000000462000462000462}}},
 		Online = {{1, 60}, {2, 150}, {3, 270}, {4, 390}, {5, 600}, {6, 900}, {7, 1200}, {8, 1500}, {9, 1800}, {10, 2400}, {11, 3000}, {12, 3600}},
 		DailyDays = 7,
@@ -1580,7 +1580,7 @@ function Framework.AddScript(Window, Gui)
 			if fn() then
 				return true
 			end
-			sleep(0.25, check)
+			sleep(0.1, check)
 		end
 		return not check() and fn()
 	end
@@ -1880,8 +1880,8 @@ function Framework.AddScript(Window, Gui)
 					end
 				end
 			end
-		end, "Teleports to the race trophy")
-		local climbStart, lastStart, lastTouch = nil, 0, 0
+		end, "Claims the trophy after reaching the top")
+		local lastStart, lastTouch = 0, 0
 		setLoop("AutoWin", function()
 			return isEnabled("AutoWin")
 		end, function()
@@ -1889,58 +1889,48 @@ function Framework.AddScript(Window, Gui)
 		end, function()
 			snapshot()
 			local char, hum, root = getCharacter()
-			if not root or Live.sliding then
-				climbStart = nil
+			local slide = Live.slide
+			if not root or not slide or Live.sliding then
 				return
 			end
 			local now = os.clock()
-			if not Live.climbing then
-				climbStart = nil
+			if Live.climbing then
+				if type(Live.stamina) == "number" and Live.stamina <= 0 then
+					pcall(function()
+						slide.ExitClimbEarly()
+					end)
+				end
+				return
+			end
+			local atTop = Live.topPart and (root.Position - Live.topPart.Position).Magnitude <= 100
+			if not atTop then
 				if Live.racePart and Live.anim ~= "Dance" and now - lastStart >= 1 then
 					lastStart = now
 					moveTo(Live.racePart.Position, {method = "Teleport"})
 				end
 				return
 			end
-			climbStart = climbStart or now
+			if try(function()
+				return slide.HasClaimedTopTrophy()
+			end, false) then
+				pcall(function()
+					slide.TrySlideFromTop()
+				end)
+				return
+			end
 			local scene = S.Workspace:FindFirstChild(Data.Paths.WorldScene)
 			local world = scene and scene:FindFirstChild(tostring(Live.worldId))
-			local trophy = world and world:FindFirstChild(Data.Paths.Trophy, true)
-			if not trophy or not (trophy:IsA("BasePart") or trophy:IsA("Model")) then
+			local touch = world and world:FindFirstChild(Data.Paths.TouchCheck)
+			local trophy = touch and touch:FindFirstChild(Data.Paths.Trophy)
+			if not trophy or not trophy:IsA("BasePart") then
 				notifyOnce("trophy", "Auto Win", "Trophy part not found")
 				return
 			end
-			if now - lastTouch >= 1 then
+			if now - lastTouch >= 1.2 then
 				lastTouch = now
-				root.CFrame = CFrame.new(trophy:GetPivot().Position) * root.CFrame.Rotation
-			end
-			if now - climbStart >= 3 and Live.slide then
-				climbStart = now
-				pcall(function()
-					Live.slide.ExitClimbEarly()
-				end)
+				root.CFrame = CFrame.new(trophy.Position) * root.CFrame.Rotation
 			end
 		end)
-		local force = 300
-		local slider = tab:CreateSlider({Name = "Forced Climb Speed", Range = {0, 2000}, Increment = 10, CurrentValue = 300, Suffix = " studs/s", Flag = "DC_ForceClimb", Callback = function(value)
-			force = value
-		end})
-		force = slider:Get() or 300
-		track(S.RunService.Heartbeat:Connect(function(dt)
-			if not isEnabled("AutoCoin") or force <= 0 or S.LP:GetAttribute("IsRaceClimbing") ~= true then
-				return
-			end
-			local char, hum, root = getCharacter()
-			local top = Live.topPart
-			if not root or not top or not top.Parent then
-				return
-			end
-			local offset = top.Position - root.Position
-			local distance = offset.Magnitude
-			if distance > 15 then
-				root.CFrame = root.CFrame + offset.Unit * math.min(force * dt, distance - 15)
-			end
-		end))
 		local when = tab:CreateDropdown({Name = "Slide When", Options = {"Stamina Empty", "Reach Top"}, CurrentOption = "Stamina Empty", Flag = "DC_SlideWhen", Callback = function(value)
 			FarmState.options.slideWhen = value
 		end})
